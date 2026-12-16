@@ -1,0 +1,45 @@
+name: Publish verified Alloyium source for v0.1.0
+on:
+  push:
+    branches: ['release/assets-v0.1.0']
+permissions:
+  contents: read
+concurrency: publish-alloyium-v0-1-0
+jobs:
+  source:
+    if: github.repository == 'Alloyium-ai/alloyium' && github.ref == 'refs/heads/release/assets-v0.1.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      SOURCE: e9dd829f9e2d0e6d12dad0f61fdeecdfb309ac3e
+      TREE: 3e809b6e734e3031e93b0574914edb40176cf401
+      ARCHIVE_SHA256: 4804288d63c88f8d8ad321b23b6b64f95f05b3510853f364368605735b300de9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reproduce the archive from the merged tree and verify both inventories
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse "$SOURCE^{tree}")" = "$TREE"
+          git merge-base --is-ancestor "$SOURCE" HEAD
+          export GIT_AUTHOR_DATE=2026-12-16T00:00:00Z GIT_COMMITTER_DATE=2026-12-16T00:00:00Z
+          root=$(git -c user.name=Alloyium -c user.email=build@example.invalid commit-tree "$TREE" -m "Alloyium source distribution")
+          git archive "$root" --prefix=alloyium/ | gzip -n > Alloyium-source.tar.gz
+          echo "$ARCHIVE_SHA256  Alloyium-source.tar.gz" > Alloyium-source.tar.gz.sha256
+          sha256sum --check Alloyium-source.tar.gz.sha256
+          tar -xzf Alloyium-source.tar.gz -C "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP/alloyium" && sha256sum --check --quiet SHA256SUMS && cd enterprise && sha256sum --check --quiet SHA256SUMS)
+      - name: Create the tagged source release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/Alloyium-ai/alloyium/git/refs/heads/main --jq .object.sha)" = "$SOURCE"
+          gh release create v0.1.0 --repo Alloyium-ai/alloyium --target "$SOURCE" \
+            --title 'Alloyium v0.1.0' --latest --notes-file .github/release-v0.1.0.md \
+            Alloyium-source.tar.gz Alloyium-source.tar.gz.sha256
