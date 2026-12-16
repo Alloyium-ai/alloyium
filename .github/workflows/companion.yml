@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Build with a fresh Docker configuration for public pulls
+        run: echo "DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/docker.XXXXXX")" >> "$GITHUB_ENV"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -28,6 +30,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
+      - name: Test the public install without inherited Docker credentials
+        run: echo "DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/docker.XXXXXX")" >> "$GITHUB_ENV"
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
