@@ -1,44 +1,30 @@
+import {
+  frame,
+  assistant,
+  dashboard,
+  navigation,
+  esc,
+  btn,
+  note,
+  tag,
+  icon,
+  brand,
+  select,
+} from "./workspace.js"
+import { overview } from "./overview.js"
+
+const sample = new URLSearchParams(location.search).get("sample") === "1"
+const demo = sample ? await import("./sample.js") : null
+let context = "Current view"
+let questionDraft = ""
+let pinned = null
 const $ = (q) => document.querySelector(q),
   root = $("#root"),
   modal = $("dialog")
-const esc = (x) =>
-  String(x ?? "").replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
-  )
-const glyphs = {
-  "My work": "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
-  Agents: "M5 6h14q2 0 2 2v10H3V8q0-2 2-2 M12 2v4 M8 11v2 M16 11v2 M6 21h12",
-  Rooms: "M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 4v-4H3V6q0-2 2-2Z",
-  "Agent Brain": "M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5",
-  Routines: "M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18 M12 7v5l3 2",
-  Insights: "M3 3v18h18 M8 17v-5 M13 17V6 M18 17V9",
-  Access: "M12 2l9 4v5q0 7-9 11-9-4-9-11V6z M8 12l3 3 5-6",
-  Activity: "M3 12h4l3-8 4 16 3-8h4",
-  Ask: "M12 2q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10",
-}
-const icon = (name) =>
-  `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" fill="none"><path d="${glyphs[name] ?? glyphs["Agent Brain"]}"/></svg>`
-const brand =
-  '<div class="brand"><img src="/logo.svg" width="32" alt="">Alloyium</div>'
-const btn = (label, action, ref = "", cls = "") =>
-  `<button type="button" class="${cls}" data-act="${action}" data-id="${esc(ref)}">${esc(label)}</button>`
-const note = (t) => `<p>${esc(t)}</p>`,
-  tag = (v, c = "") => `<span class="tag ${c}">${esc(v)}</span>`
 const field = (name, title, value = "", type = "text", opt = "") =>
   `<label>${esc(title)}<input type="${type}" name="${name}" value="${esc(value)}" ${opt} required></label>`
 const area = (name, label, v = "", rows = 4) =>
   `<label>${esc(label)}<textarea name="${name}" rows="${rows}" required>${esc(v)}</textarea></label>`
-const select = (name, title, items, chosen = "", multiple = false) =>
-  `<label>${esc(title)}<select name="${name}" ${multiple ? 'multiple size="4"' : ""}>${items
-    .map((v) => {
-      const [id, t] = Array.isArray(v) ? v : [v, v]
-      return `<option value="${esc(id)}" ${(Array.isArray(chosen) ? chosen.includes(id) : chosen === id) ? "selected" : ""}>${esc(t)}</option>`
-    })
-    .join("")}</select></label>`
 const row = (title, desc, action = "", glyph, c = "") =>
   `<div class="row"><span class="indicator ${c}">${icon(glyph)}</span><div class="grow"><h3>${esc(title)}</h3>${note(desc)}</div>${action}</div>`
 const card = (title, content) =>
@@ -80,13 +66,15 @@ const agents = () => [
 ]
 const resources = () => data.releases.map((r) => [r.id, r.title])
 const approvals = () =>
-  data.candidates.filter(
-    (r) =>
-      (r.status === "review" && r.reviewer === data.me) ||
-      (r.status === "verified" &&
-        r.reviewer !== data.me &&
-        r.owner !== data.me),
-  )
+  data.candidates
+    .filter(
+      (r) =>
+        (r.status === "review" && r.reviewer === data.me) ||
+        (r.status === "verified" &&
+          r.reviewer !== data.me &&
+          r.owner !== data.me),
+    )
+    .sort((a, b) => a.submitted - b.submitted)
 function toast(text) {
   const t = $("#toast")
   ;(modal.open ? modal : document.body).append(t)
@@ -98,6 +86,7 @@ function toast(text) {
   }, 4600)
 }
 modal.addEventListener("close", () => {
+  if (modal.open) return // A search result may already have opened the next form.
   const t = $("#toast")
   if (t) document.body.append(t)
   handler = null
@@ -114,6 +103,7 @@ function show(title, html, onSubmit, button = "Save") {
   if (!modal.open) modal.showModal()
 }
 async function api(op, body) {
+  if (sample) throw Error("Sign in to use this operation.")
   const response = await fetch(
     op.startsWith("/") ? op : "/api/" + op,
     body === undefined
@@ -150,48 +140,275 @@ function login() {
   sourceVersion = undefined
   closeEditor()
   data = null
+  pinned = null
+  questionDraft = ""
+  context = "Current view"
   chat = ""
   session = null
-  root.innerHTML = `<div class="center"><div class="login card">${brand}<h1>Welcome back</h1><p>Find shared knowledge, review your team’s work and manage your agents.</p><a class="primary" href="/auth/login">Sign in with ${location.hostname === "alloyium.localhost" ? "Authentik" : "Keycloak"} →</a></div></div>`
+  root.innerHTML = `<div class="center"><div class="login card">${brand}<h1>Welcome back</h1><p>Find shared knowledge, review your team’s work and manage your agents.</p><a class="primary" href="/auth/login">Sign in with ${location.hostname === "alloyium.localhost" ? "Authentik" : "Keycloak"} →</a><a href="/?sample=1">Explore a sample workspace →</a></div></div>`
+}
+function sidePanel() {
+  return assistant(
+    chat,
+    page,
+    askOpen,
+    context,
+    approvals().length,
+    data.charts.length,
+  )
+}
+function pinnedAgents() {
+  const enabled = data.agents.filter((g) => g.enabled)
+  return pinned ? enabled.filter((g) => pinned.has(g.id)) : enabled.slice(0, 4)
 }
 function shell() {
-  const nav = Object.keys(glyphs).filter(
-    (k) =>
-      k !== "Ask" &&
-      (k !== "Insights" || data.charts.length) &&
-      (k !== "Access" || units("role_grant.manage").length),
-  )
-  if (!nav.includes(page)) page = "My work"
+  if (!navigation(data, sample).includes(page)) page = "My work"
+  questionDraft = $("#ask textarea")?.value ?? questionDraft
+  if (location.hash === "#overview" && data.charts.length) {
+    document.title = "Executive overview · Alloyium"
+    root.innerHTML = overview(data, sample)
+    return
+  }
   document.title = page + " · Alloyium"
-  const count = approvals().length
-  root.innerHTML = `<div class="frame"><nav>${brand}<small>Workspace</small>${nav.map((k) => `<button class="${page === k ? "active" : ""}" data-act="nav" data-id="${k}">${icon(k)}${k} ${k === "My work" && count ? tag(count, "gold") : ""}</button>`).join("")}
- <div class="bottom"><small>Personal agents</small>${
-   data.agents
-     .filter((x) => x.enabled)
-     .slice(0, 4)
-     .map(
-       (g) =>
-         `<button data-act="nav" data-id="Agents"><span class="mint">●</span>${esc(g.name)}</button>`,
-     )
-     .join("") || btn("+ Register agent", "register", "", "link")
- }</div>
- </nav><header>${
-   session.orgs.length > 1
-     ? select(
-         "org",
-         "",
-         session.orgs.map((o) => [o.id, o.name]),
-         data.id,
-       )
-     : `<b>${esc(data.name)}</b>`
- }
- <span class="muted desktop">/ &nbsp; ${esc(units("seat").at(-1)?.[1])}</span><div class="grow"></div>${btn("✧ Ask", "ask", "", "mobile")}
- <span class="avatar">${esc(session.name.slice(0, 2).toUpperCase())}</span><b class="desktop">${esc(session.name)}</b>${btn("Sign out", "logout", "", "link")}</header><main></main>
- <aside class="${askOpen ? "open" : ""}"><div class="line"><h2><span class="mint">${icon("Ask")}</span> Ask Alloyium</h2>${btn("Clear", "clear", "", "link")}${btn("Close", "ask", "", "mobile")}</div><p>${esc(page)} &nbsp; / &nbsp; Private answer</p><hr>
- <div id="chat">${chat || `<div class="stack"><h3>What would you like to know?</h3>${["What work is open?", "Show recent skills", "How much knowledge was reused this month?"].map((q) => btn(q, "prompt", q)).join("")}</div>`}</div>
- <form id="ask" class="ask"><textarea name="question" aria-label="Ask Alloyium" placeholder="Ask about your workspace…" rows="3" required></textarea><div class="line"><p>Authorized sources</p><button class="primary">Ask ↑</button></div></form></aside></div>`
+  root.innerHTML = frame({
+    data,
+    session,
+    sample,
+    page,
+    count: approvals().length,
+    side: sidePanel(),
+    pins: pinnedAgents(),
+  })
+  $("#ask textarea").value = questionDraft
   render()
 }
+function goTo(next) {
+  if (location.hash === "#overview")
+    history.pushState(null, "", location.pathname + location.search)
+  askOpen = false
+  page = next
+  shell()
+  window.scrollTo(0, 0)
+}
+window.addEventListener("hashchange", () => {
+  if (!data) return
+  closeEditor()
+  page = "My work"
+  shell()
+  window.scrollTo(0, 0)
+})
+
+function findWork(term = "") {
+  const needle = term.trim().toLowerCase()
+  const results = [
+    ...navigation(data, sample).map((k) => [
+      k,
+      k === "Insights" ? "overview" : "nav",
+      k,
+      "Workspace",
+    ]),
+    ...data.agents
+      .filter((a) => a.enabled)
+      .map((g) => [g.name, "pin", g.id, "Agent"]),
+    ...data.tasks.map((t) => [t.title, "work", t.id, "Task"]),
+    ...data.candidates.map((r) => [r.title, "candidate", r.id, "Review"]),
+    ...data.releases.map((r) => [r.title, "read", r.id, "Agent Brain"]),
+    ...data.drafts.map((d) => [d.title, "draft", d.id, "Private draft"]),
+    ...data.rooms.map((r) => [r.name, "nav", "Rooms", "Room"]),
+  ]
+    .filter(([name, , , type]) =>
+      (name + " " + type).toLowerCase().includes(needle),
+    )
+    .slice(0, 15)
+  $("#matches").innerHTML =
+    results
+      .map(([name, action, id, type]) => btn(name + " · " + type, action, id))
+      .join("") +
+    (needle.length > 1
+      ? btn("Ask Alloyium about “" + term + "”", "prompt", term, "link")
+      : "")
+}
+function openFinder() {
+  show(
+    "Find work or ask Alloyium",
+    '<label>Search your workspace<input id="finder" type="search" maxlength="1200" autocomplete="off"></label><div id="matches" class="stack"></div>',
+  )
+  findWork()
+  $("#finder").focus()
+}
+document.addEventListener("keydown", (e) => {
+  if (!data || e.isComposing || modal.open) return
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && $("main")) {
+    e.preventDefault()
+    openFinder()
+  }
+  if (e.key === "Escape" && askOpen) {
+    askOpen = false
+    $("aside")?.classList.remove("open")
+    $("header [data-act=ask]")?.focus()
+  }
+  if (e.key === "Enter" && e.target.matches("#ask textarea") && !e.shiftKey) {
+    e.preventDefault()
+    $("#ask").requestSubmit()
+  }
+})
+modal.addEventListener("keydown", (e) => {
+  if (!$("#finder") || e.isComposing) return
+  const items = [$("#finder"), ...modal.querySelectorAll("#matches button")]
+  if (e.key === "Enter" && e.target === items[0]) {
+    e.preventDefault()
+    items[1]?.click()
+  }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault()
+    items[
+      (items.indexOf(e.target) +
+        (e.key === "ArrowDown" ? 1 : -1) +
+        items.length) %
+        items.length
+    ].focus()
+  }
+})
+
+function permissions() {
+  show(
+    "Access scope",
+    note("Your current workspace permissions") +
+      data.units
+        .filter((u) => u.member || u.actions.length)
+        .map(
+          (u) =>
+            `<section><h3>${esc(u.name)}</h3>${note(u.actions.map((a) => a.replaceAll("_", " ").replaceAll(".", " · ")).join(", ") || "Member")}</section>`,
+        )
+        .join(""),
+  )
+}
+function agentCard(id) {
+  const g = lookup("agents", id)
+  const work = data.tasks.filter(
+    (t) => t.agent === id && ["open", "running"].includes(t.state),
+  )
+  const decisions = approvals().filter((r) => r.agent === id)
+  show(
+    g.name,
+    note(g.status || "Registered") +
+      decisions
+        .map((r) =>
+          row(
+            r.title,
+            "Waiting for a decision",
+            btn(r.actionLabel, "candidate", r.id),
+          ),
+        )
+        .join("") +
+      work
+        .map((t) =>
+          row(t.title, t.context || t.state, btn("Open", "work", t.id)),
+        )
+        .join("") +
+      (work.length + decisions.length ? "" : note("No active work assigned.")),
+  )
+}
+function sampleDecision(r) {
+  const choice = r.actionLabel === "Choose"
+  show(
+    r.verb + " " + r.title,
+    note("Sample workspace · Changes last until you reload.") +
+      "<pre>" +
+      esc(r.body) +
+      "</pre><h3>Evidence</h3>" +
+      note(r.evidence) +
+      (r.trial ? btn("Test report 8", "report", "8", "link") : "") +
+      "<h3>Audience</h3>" +
+      note(unit(r.scope.unit) + " and its subteams") +
+      (r.status !== "review"
+        ? note(r.decision)
+        : choice
+          ? select("decision", "Test dataset", ["100 rows", "1,000 rows"])
+          : select("decision", "Decision", [
+              "Verify & share",
+              "Request changes",
+            ])),
+    r.status !== "review"
+      ? null
+      : (f) => {
+          r.decision = f.decision
+          r.status = f.decision === "Request changes" ? "rejected" : "active"
+          if (!choice && r.status === "active")
+            data.releases.push({
+              ...r,
+              unit: r.scope.unit,
+              published: Date.now(),
+              meta: ["Verified " + r.kind, "Engineering", "Just now"],
+            })
+          if (r.agent === "atlas") lookup("agents", "atlas").status = "Working"
+          chat = null
+        },
+    choice ? "Choose dataset" : "Confirm decision",
+  )
+}
+
+function showAssistant() {
+  if (!$("aside")) goTo("My work")
+  askOpen = window.matchMedia("(max-width:1100px)").matches
+  $("aside").classList.toggle("open", askOpen)
+}
+function presentAnswer() {
+  if (!$("aside")) return
+  const input = $("#ask textarea")
+  const focused = input === document.activeElement
+  $("aside").outerHTML = sidePanel()
+  $("#ask textarea").value = input.value
+  if (focused) $("#ask textarea").focus({ preventScroll: true })
+}
+
+async function ask(question) {
+  showAssistant()
+  const seq = ++generation
+  chat = { question }
+  presentAnswer()
+  try {
+    let result
+    const prompt =
+      context === "Current view" ? question : context + " — " + question
+    if (sample) result = demo.sampleAnswer(prompt, data)
+    else if (
+      context === "Current view" &&
+      /which .*decision|prioriti[sz]e|pending reviews?|my decisions?/i.test(
+        question,
+      )
+    ) {
+      // Keep unpublished work in the signed-in view, outside model requests.
+      const pending = approvals()
+      result = pending.length
+        ? {
+            answer: "Start with “" + pending[0].title + "”.",
+            detail:
+              "This is the oldest outstanding decision assigned to you. Inspect the submitted revision and its audience before deciding.",
+            sources: pending.slice(0, 4).map((r) => ({
+              action: "candidate",
+              id: r.id,
+              title: r.title,
+              detail: r.status === "review" ? "Review" : "Publish",
+            })),
+          }
+        : { answer: "There are no outstanding decisions assigned to you." }
+    } else result = await api("ask", { question: prompt })
+    if (seq !== generation) return
+    chat = { question, result }
+  } catch (error) {
+    if (seq !== generation) return
+    chat = {
+      question,
+      result: {
+        answer: "I couldn’t retrieve an answer.",
+        detail: error.message,
+      },
+    }
+  }
+  presentAnswer()
+}
+
 function heading(title, summary, button = "") {
   return `<div class="line"><h1>${esc(title)}</h1>${button}</div><p class="sub">${esc(summary)}</p>`
 }
@@ -252,81 +469,35 @@ function reviewQueue(project) {
   )
 }
 function home() {
-  const pending = approvals(),
-    tasks = data.tasks.filter((t) => ["running", "open"].includes(t.state))
-  return (
-    heading(
-      "My work",
-      data.project
-        ? "Review a change in Forgejo and capture what your team learned."
-        : pending.length
-          ? pending.length + " waiting for your decision."
-          : "You're caught up on reviews.",
-      btn("+ New task", "task", "", "primary"),
-    ) +
-    reviewQueue(data.project) +
-    card(
-      "Needs my decision",
-      pending
-        .map((r) =>
-          row(
-            r.title,
-            r.kind + " · " + who(r.owner) + " · " + unit(r.scope.unit),
-            btn(
-              r.status === "review" ? "Review" : "Publish",
-              "candidate",
-              r.id,
-              "primary",
+  const done = data.tasks
+    .filter((t) => t.state === "done")
+    .reverse()
+    .slice(0, 10)
+  const completed = done.length
+    ? card(
+        "Completed work",
+        done
+          .map((t) =>
+            row(
+              t.title,
+              t.result,
+              t.release ? btn("Feedback", "feedback", t.id) : "",
+              "Activity",
             ),
-          ),
-        )
-        .join("") ||
-        note("Assigned reviews and publication requests will appear here."),
-    ) +
-    card(
-      "Working now",
-      tasks
-        .map((t) =>
-          row(
-            t.title,
-            (data.agents.find((g) => g.id === t.agent)?.name ?? "Personal") +
-              " · " +
-              t.state +
-              (t.development_mode === "self" ? " · Self-developed" : ""),
-            btn("Open", "work", t.id),
-            "Routines",
-            "blue",
-          ),
-        )
-        .join("") ||
-        note("Use a task to track work and record how a release helped."),
-    ) +
-    card(
-      "Recently shared",
-      data.releases.slice(-5).reverse().map(releaseRow).join("") ||
-        row(
-          "Publish your first release",
-          "Start with a private draft and choose a verifier.",
-          btn("Open Brain", "brain", "", "link"),
-        ),
-    ) +
-    card(
-      "Completed work",
-      data.tasks
-        .filter((t) => t.state === "done")
-        .reverse()
-        .slice(0, 10)
-        .map((t) =>
-          row(
-            t.title,
-            t.result,
-            t.release ? btn("Feedback", "feedback", t.id) : "",
-            "Activity",
-          ),
-        )
-        .join("") || note("Completed tasks appear here."),
-    )
-  )
+          )
+          .join(""),
+      )
+    : ""
+  return dashboard({
+    data,
+    pending: approvals(),
+    who,
+    unit,
+    date,
+    sample,
+    project: reviewQueue(data.project),
+    completed,
+  })
 }
 function library() {
   const list = (
@@ -391,7 +562,10 @@ function insights() {
   return (
     heading(
       "Insights",
-      "Month-end totals in UTC. The current month is still in progress.",
+      sample
+        ? "Illustrative month-end totals for Northstar."
+        : "Month-end totals in UTC. The current month is still in progress.",
+      btn("Executive overview", "overview", "", "primary"),
     ) +
     `<div class="grid">${select(
       "department",
@@ -494,7 +668,18 @@ function render() {
             row(
               g.name,
               g.enabled ? "Registered" : "Disabled",
-              g.enabled ? btn("Disable", "disable", g.id) : "",
+              g.enabled
+                ? '<div class="actions">' +
+                    btn(
+                      pinnedAgents().includes(g) ? "Unpin" : "Pin",
+                      "togglePin",
+                      g.id,
+                    ) +
+                    (sample
+                      ? btn("Details", "pin", g.id)
+                      : btn("Disable", "disable", g.id)) +
+                    "</div>"
+                : "",
               "Agents",
             ),
           )
@@ -755,23 +940,98 @@ function taskEditor(template, release, title) {
     template ? "Save template" : "Create task",
   )
 }
-async function ask(question) {
-  const seq = generation
-  chat = `<p class="bubble">${esc(question)}</p>`
-  $("#chat").innerHTML = chat + note("Checking your sources…")
-  const result = await api("ask", { question })
-  if (seq !== generation) return
-  chat += `<div class="stack"><span class="mint">✧ &nbsp; Alloyium · ${esc(result.mode)}</span><p>${esc(result.answer)}</p>
- ${result.sources.length ? "<small>Sources</small>" : ""}${result.sources.map((s) => btn(s.title, "read", s.id, "link")).join("")}
- ${result.suggest ? btn("Preview task", "propose", result.suggest.title, "primary") : ""}</div>`
-  $("#chat").innerHTML = chat
+// Only local inspection and the three example decisions are available in the sample.
+function blockedInSample(action) {
+  return (
+    sample &&
+    ![
+      "sample",
+      "permissions",
+      "find",
+      "overview",
+      "details",
+      "pin",
+      "togglePin",
+      "report",
+      "attach",
+      "insert",
+      "close",
+      "ask",
+      "clear",
+      "prompt",
+      "nav",
+      "brain",
+      "filter",
+      "candidate",
+      "work",
+      "read",
+    ].includes(action)
+  )
 }
 async function click(action, id) {
   const d = lookup("drafts", id),
     r = lookup("candidates", id),
     x = lookup("releases", id),
     task = lookup("tasks", id)
+  if (blockedInSample(action))
+    return show(
+      "Sample workspace",
+      note(
+        "Sign in to your workspace to take this action. Your sample decisions stay in this tab until you reload.",
+      ) + '<p><a href="/">Go to workspace</a></p>',
+    )
   switch (action) {
+    case "sample":
+      return show(
+        "Sample workspace",
+        note(
+          "Explore Northstar with fictional records. Decisions reset when you reload. No live messages or changes are sent.",
+        ) + '<p><a href="/">Exit sample</a></p>',
+      )
+    case "permissions":
+      return permissions()
+    case "find":
+      return openFinder()
+    case "overview":
+      if (data.charts.length) location.hash = "overview"
+      return
+    case "details":
+      return goTo("Insights")
+    case "pin":
+      return agentCard(id)
+    case "togglePin": {
+      const ids = new Set(pinnedAgents().map((g) => g.id))
+      if (ids.has(id)) ids.delete(id)
+      else ids.add(id)
+      pinned = ids
+      shell()
+      return
+    }
+    case "report":
+      if (sample)
+        return show(
+          "Test report 8",
+          note(lookup("candidates", "42").trial.evidence),
+        )
+      return
+    case "attach":
+      return show(
+        "Reference a shared release",
+        note("Choose a release to add its title to your question.") +
+          (resources()
+            .map(([k, t]) => row(t, "Agent Brain", btn("Insert", "insert", k)))
+            .join("") || note("No shared releases are available.")),
+      )
+    case "insert": {
+      modal.close()
+      const input = $("#ask textarea")
+      input.value = (input.value + " “" + x.title + "” ")
+        .trimStart()
+        .slice(0, input.maxLength)
+      input.focus()
+      return
+    }
+
     case "close":
       modal.close()
       return
@@ -784,6 +1044,8 @@ async function click(action, id) {
       return
     case "clear":
       generation++
+      $("#ask textarea").value = ""
+      context = "Current view"
       chat = ""
       shell()
       return
@@ -795,8 +1057,7 @@ async function click(action, id) {
       filter = action === "brain" ? "Private" : "Shared"
       search = ""
       kind = "All"
-      askOpen = false
-      shell()
+      goTo(page)
       return
     case "filter":
       filter = id
@@ -874,7 +1135,7 @@ async function click(action, id) {
       )
     }
     case "candidate":
-      return candidate(r)
+      return sample ? sampleDecision(r) : candidate(r)
     case "approve":
     case "reject":
     case "withdraw":
@@ -927,6 +1188,16 @@ async function click(action, id) {
         "Record results",
       )
     case "read":
+      if (sample)
+        return show(
+          x.title,
+          tag(x.kind) +
+            " " +
+            tag(unit(x.unit), "blue") +
+            "<pre>" +
+            esc(x.body) +
+            "</pre>",
+        )
       return show(
         x.title,
         tag(x.kind) +
@@ -998,6 +1269,12 @@ async function click(action, id) {
         }),
       )
     case "work":
+      if (sample)
+        return show(
+          task.title,
+          note(task.context + " · " + lookup("agents", task.agent).name) +
+            note(task.progress.join(" of ") + " steps complete"),
+        )
       return show(
         task.title,
         note(unit(task.unit) + " · " + task.state) +
@@ -1210,6 +1487,7 @@ async function click(action, id) {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-act]")
   if (!b) return
+  if (b.closest("#matches")) modal.close()
   b.disabled = true
   try {
     await click(b.dataset.act, b.dataset.id)
@@ -1227,14 +1505,21 @@ document.addEventListener("submit", async (e) => {
   b.disabled = true
   try {
     if (e.target.id === "ask") {
-      e.target.reset()
+      if (f.question.trim().length < 2) return toast("Enter a question.")
+      if (
+        context !== "Current view" &&
+        context.length + 3 + f.question.length > 1200
+      )
+        return toast("Shorten your question to include this context.")
+      e.target.querySelector("textarea").value = ""
       await ask(f.question)
       return
     }
     if (!handler || (await handler(f, form)) === false) return
     modal.close()
-    await refresh()
-    toast("Saved")
+    if (sample) shell()
+    else await refresh()
+    toast(sample ? "Sample updated for this visit" : "Saved")
   } catch (err) {
     toast(err.message)
   } finally {
@@ -1242,6 +1527,7 @@ document.addEventListener("submit", async (e) => {
   }
 })
 document.addEventListener("input", (e) => {
+  if (e.target.id === "finder") findWork(e.target.value)
   if (e.target.id === "search") {
     search = e.target.value
     render()
@@ -1251,6 +1537,7 @@ document.addEventListener("input", (e) => {
 })
 document.addEventListener("change", async (e) => {
   const { name, value } = e.target
+  if (name === "context") context = value
   if (name === "kindFilter") {
     kind = value
     render()
@@ -1276,15 +1563,26 @@ async function refresh(background = false) {
     const active = session
     const next = await api("query", {})
     if (!active || active !== session) return
-    const boundary = data && (next.me !== data.me || next.epoch !== data.epoch)
-    if (boundary) closeEditor()
+    const boundary =
+      data &&
+      (next.id !== data.id || next.me !== data.me || next.epoch !== data.epoch)
+    if (boundary) {
+      closeEditor()
+      if ($("#ask textarea")) $("#ask textarea").value = ""
+      pinned = null
+      questionDraft = ""
+      context = "Current view"
+    }
     const version = JSON.stringify([
+      next.id,
+      next.me,
       next.epoch,
       next.releases.map((r) => r.digest),
       next.drafts.map((d) => d.etag),
       next.candidates.map((r) => [r.id, r.status]),
       next.rooms.map((r) => r.messages.length),
       next.charts,
+      next.tasks.map((t) => [t.id, t.state]),
     ])
     if (
       background &&
@@ -1308,6 +1606,16 @@ async function refresh(background = false) {
 }
 async function init() {
   try {
+    if (sample) {
+      const snapshot = demo.sampleWorkspace()
+      data = snapshot.data
+      session = snapshot.session
+      const question =
+        "Which of my three decisions should I handle first, and why?"
+      chat = { question, result: demo.sampleAnswer(question, data) }
+      shell()
+      return
+    }
     session = await api("session")
     if (!session.tenant) {
       root.innerHTML = `<div class="center"><div class="card stack">${brand}<h2>${session.orgs.length ? "Choose an organization" : "Request access from your administrator"}</h2>${session.orgs.map((o) => btn(o.name, "select", o.id)).join("")}${btn("Sign out", "logout")}</div></div>`
@@ -1327,10 +1635,15 @@ async function init() {
       if (!data) return
       try {
         await refresh(true)
-        if (delay > 4000 && session) toast("Workspace reconnected")
+        if (delay > 4000 && session) {
+          toast("Workspace reconnected")
+          if ($("#freshness"))
+            $("#freshness").innerHTML = '<i class="dot"></i> Updated now'
+        }
         delay = 4000
       } catch {
         if (!data) return
+        if ($("#freshness")) $("#freshness").textContent = "Offline"
         if (delay === 4000)
           toast("Connection interrupted. Your unsaved changes are still here.")
         delay = Math.min(30000, delay * 2)

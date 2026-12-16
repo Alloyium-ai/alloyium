@@ -1,3 +1,4 @@
+import { assets } from "./assets.ts"
 import { createServer, type IncomingMessage } from "node:http"
 import { readFileSync } from "node:fs"
 import { z } from "zod"
@@ -13,12 +14,6 @@ import { drain, expireRuns, processTenants } from "./compute.ts"
 const config = settings(),
   db = connect()
 const auth = await authorization(db, config)
-const assets: Record<string, string> = {
-  "/": "text/html",
-  "/app.js": "text/javascript",
-  "/style.css": "text/css",
-  "/logo.svg": "image/svg+xml",
-}
 const read = async (req: IncomingMessage) => {
   const chunks: Buffer[] = []
   let length = 0
@@ -52,7 +47,12 @@ const server = createServer(async (req, res) => {
       return json({ ready: true })
     }
     if (!post && Object.hasOwn(assets, path)) {
-      res.setHeader("Content-Type", assets[path] + "; charset=utf-8")
+      res.setHeader(
+        "Content-Type",
+        assets[path].startsWith("text/")
+          ? assets[path] + "; charset=utf-8"
+          : assets[path],
+      )
       return res.end(
         readFileSync(
           new URL(

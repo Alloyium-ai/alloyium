@@ -1,3 +1,4 @@
+import { assets } from "../src/assets.ts"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { example } from "../src/seed.ts"
@@ -98,8 +99,7 @@ try {
               status: 409,
               json: { error: "Refresh and try again" },
             })
-          if (!["/", "/app.js", "/style.css", "/logo.svg"].includes(path))
-            return route.abort()
+          if (!Object.hasOwn(assets, path)) return route.abort()
           return route.fulfill({
             body: await readFile(
               new URL(
@@ -107,12 +107,7 @@ try {
                 import.meta.url,
               ),
             ),
-            contentType: {
-              "/": "text/html",
-              "/app.js": "text/javascript",
-              "/style.css": "text/css",
-              "/logo.svg": "image/svg+xml",
-            }[path],
+            contentType: assets[path],
           })
         })
         await page.goto("http://alloyium.localhost:8088")

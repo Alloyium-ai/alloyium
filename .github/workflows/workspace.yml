@@ -1,0 +1,43 @@
+name: Alloyium workspace
+on:
+  pull_request:
+    paths:
+      - 'enterprise/**'
+      - .github/workflows/workspace.yml
+  push:
+    branches: [main]
+    paths:
+      - 'enterprise/**'
+      - .github/workflows/workspace.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: enterprise
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify source inventory and run workspace tests
+        run: |
+          sha256sum --quiet -c SHA256SUMS
+          git ls-files -z -- ':!SHA256SUMS' | xargs -0 sha256sum | diff -u SHA256SUMS -
+          bin/check
+      - name: Check refresh and account boundaries in Chrome
+        run: |
+          chrome="$(command -v google-chrome)"
+          echo "CHROME_PATH=$chrome" >> "$GITHUB_ENV"
+          CHROMIUM_PATH="$chrome" node test/refresh.mjs
+      - name: Test sample and signed-in workflows on a fresh install
+        run: |
+          export DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/docker.XXXXXX")"
+          bin/compose-test
