@@ -238,7 +238,7 @@ COMPANION_SOURCE_SHA="$(source_revision)"
 [[ "$COMPANION_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || die 'Invalid source revision.'
 export COMPANION_SOURCE_SHA
 if [[ "$cmd" = revision ]]; then printf '%s\n' "$COMPANION_SOURCE_SHA"; exit 0; fi
-docker compose version >/dev/null || die 'Docker Compose v2 is required.'
+docker compose version >/dev/null || die 'The Docker Compose plugin is required.'
 case "$cmd" in
   smoke) exec bash tests/companion-smoke.sh ;;
 esac

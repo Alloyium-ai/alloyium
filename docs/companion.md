@@ -6,7 +6,7 @@ Companion gives a ChatGPT workspace a dedicated Alloyium peer over OpenAI Secure
 
 ## Check a clean installation
 
-Use a trusted Linux x86-64 host with Bash 5, GNU coreutils, GNU tar, flock, Docker Engine with BuildKit and a current Docker Compose v2. Use the default integrated workspace in `compose.yaml`. The provider presets are a separate deployment. Use a clean checkout or verified source archive. Run every command at its root.
+Use a trusted Linux x86-64 host with Bash 5, GNU coreutils, GNU tar, flock, Docker Engine with BuildKit and a current Docker Compose plugin. Check that `docker compose version` and `docker buildx version` both work. Use the default integrated workspace in `compose.yaml`. The provider presets are a separate deployment. Use a clean checkout or verified source archive. Run every command at its root.
 
 ```sh
 sha256sum --quiet -c SHA256SUMS
@@ -19,14 +19,19 @@ The test starts its own Docker project, uses disposable identities and a local c
 
 ## Start the fleet and build Companion
 
+For an isolated test alongside an existing installation, use a disposable VM with a fresh clone and no existing host credentials. The integrated workspace binds loopback ports 3000, 8088, 8901 and 9000 by default. Changing the Compose project name separates volumes and networks, but the host ports can still collide. The optional full-codex preset mounts host logins and is unnecessary for Companion.
+
 ```sh
 docker compose up -d --wait
+bin/alloyium verify
 bin/alloyium companion install
 ```
 
 Use the [operator guide](operator-guide.md) for upgrades and first sign-in. If the base stack uses a custom `COMPOSE_PROJECT_NAME`, export it for every command. Use one Companion installation per project. For multiple projects, also set a different absolute `ALLOYIUM_COMPANION_DIR` outside the checkout for each project. The default is `$HOME/.config/alloyium/companion-local`.
 
 ## Connect your workspace
+
+For a hosted installation test, create a dedicated test tunnel in a test workspace. Use a new runtime key and synthetic peers. Keep the existing installation, its settings directory and its connector separate.
 
 1. In [OpenAI Tunnels](https://platform.openai.com/settings/organization/tunnels), create a tunnel scoped to the intended ChatGPT workspace. Creating it requires Tunnels Read and Manage. Allow about 30 seconds for activation.
 2. Create a [restricted runtime key](https://platform.openai.com/settings/organization/api-keys) with Tunnels Read and Use. Its principal needs those permissions for the tunnel. Keep admin keys out of Companion. See [OpenAI's permission guide](https://github.com/openai/tunnel-client/blob/v0.0.16/docs/permissions.md).

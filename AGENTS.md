@@ -6,14 +6,15 @@ and verify a fully A2A-enabled Codex peer without reconstructing Compose profile
 
 ## Default integrated deployment
 
-Run `docker compose up` at the distribution root. See `README.md` for the one-time login and `GETTING_STARTED.md` for the event contract, isolation model and tests. All instructions below about host logins, profiles and Docker access apply only to the optional host CLI provider deployment.
+Run `docker compose up -d --wait` at the distribution root, then `bin/alloyium verify`. For a credential-free Companion check, run `bin/alloyium companion smoke` as described in [the Companion guide](docs/companion.md). See `README.md` for the one-time login and `GETTING_STARTED.md` for the event contract, isolation model and tests. All instructions below about host logins, profiles and Docker access apply only to the optional host CLI provider deployment.
 
 See the [source guide](src/README.md) for the module layout and source inventory check. Keep new implementation modules under the appropriate feature in `src/`.
 
 ## Primary Entry Points
 
 - `bin/alloyium` - local setup wrapper for init/up/launch/verify/down.
-- `compose.providers.yaml` - base Docker Compose stack.
+- `compose.yaml` - integrated workspace for the default installation.
+- `compose.providers.yaml` - optional host CLI provider stack.
 - `compose.presets/full-codex.yaml` - preset for launcher + fleet + fusion + full Codex node.
 - `docs/full-codex-node.md` - user-facing full-node setup notes.
 - `docs/host-codex-peer.md` - host-level Codex peer setup for e2e bus access.
@@ -24,7 +25,9 @@ See the [source guide](src/README.md) for the module layout and source inventory
 - `a2a_core.ts` - shared MCP-over-UDS A2A tool host.
 - `codex_gateway.ts` / `claude_gateway.ts` - model gateway peers.
 
-Alloyium uses the host user's logged-in CLI sessions. Before running the gateways, the
+## Optional host CLI providers
+
+The full-codex preset uses the host user's logged-in CLI sessions. Before running the gateways, the
 host should have working CLI logins:
 
 ```bash
@@ -41,9 +44,9 @@ The stack mounts host CLI state into containers:
 Do not put API keys, OAuth tokens, private keys, `.env`, generated `a2a/`, or `data/`
 contents into commits.
 
-## Fresh Clone Startup
+### Start the full-codex preset
 
-Preferred full local setup:
+Use a separate provider checkout and review [the host access requirements](docs/full-codex-node.md) first. This setup gives the launcher access to the Docker socket.
 
 ```bash
 # Start in the Alloyium source directory.
@@ -52,7 +55,7 @@ bin/alloyium up full-codex
 bin/alloyium verify full-codex
 ```
 
-`bin/alloyium init` creates `.env`, generates `A2A_LAUNCHER_TOKEN`, sets `CC_UID` and
+`bin/alloyium init` creates `.env`, generates missing `BRAIN_API_TOKEN` and `A2A_LAUNCHER_TOKEN` values, sets `CC_UID` and
 `CC_GID` to the current host user, records `A2A_LAUNCH_PROJECT_DIR`, and prepares
 `data/workspace`.
 

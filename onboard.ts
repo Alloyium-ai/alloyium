@@ -19,9 +19,9 @@ import { runtimePaths } from './runtime_paths.ts'
 //
 // CLI:  bun onboard.ts <agent-id> [--dev|--prod|--unmanaged] [--dir <out>] [--redis <url>]
 //                       [--nats <url>] [--force] [--no-verify]
-//   Profile: --dev (DEFAULT) targets the live dev fleet — bus nodea 192.0.2.45 AND the
-//   complete Alloyium deployment contract; --prod remains fail-closed while production is held.
-//   --unmanaged is required for isolated/local custom buses.
+//   The default --dev profile uses the deployment contract. The public sample address
+//   192.0.2.45 is reserved for documentation. Use --unmanaged with explicit Redis and
+//   NATS URLs for a custom test bus. The integrated workspace handles its own onboarding.
 import { RedisClient } from 'bun'
 import { writeFileSync, readFileSync, existsSync, mkdirSync, chmodSync } from 'node:fs'
 import { join, resolve } from 'node:path'
