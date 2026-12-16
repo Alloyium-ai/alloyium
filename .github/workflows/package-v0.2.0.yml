@@ -1,0 +1,45 @@
+name: Verify and upload Alloyium v0.2.0 source
+on:
+  push:
+    branches: ['release/assets-v0.2.0']
+permissions:
+  contents: read
+concurrency: alloyium-source-v0-2-0
+jobs:
+  source:
+    if: github.repository == 'Alloyium-ai/alloyium' && github.ref == 'refs/heads/release/assets-v0.2.0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      SOURCE: c1fa62ea4db8f1d70c33ea6500758c8c6ef4ecb8
+      TREE: a3ccc00a8bdfe2858a91b30974a7ade2be85fec6
+      ARCHIVE_SHA256: 2fadb7ebf30d82d33574417729aa10ea95ae580a2e262a893d96beca8449fae3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Reproduce the tagged archive and check both source inventories
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse refs/tags/v0.2.0^{commit})" = "$SOURCE"
+          test "$(git rev-parse "$SOURCE^{tree}")" = "$TREE"
+          git merge-base --is-ancestor "$SOURCE" HEAD
+          git -c tar.umask=0022 archive --format=tar --prefix=alloyium/ "$SOURCE" | gzip -n -9 > Alloyium-source.tar.gz
+          echo "$ARCHIVE_SHA256  Alloyium-source.tar.gz" > Alloyium-source.tar.gz.sha256
+          sha256sum --check Alloyium-source.tar.gz.sha256
+          tar -xzf Alloyium-source.tar.gz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/alloyium"
+          sha256sum --check --quiet SHA256SUMS
+          cd enterprise
+          sha256sum --check --quiet SHA256SUMS
+      - name: Upload verified files to the existing release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh release view v0.2.0 --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')" = "$SOURCE"
+          gh release upload v0.2.0 Alloyium-source.tar.gz Alloyium-source.tar.gz.sha256
