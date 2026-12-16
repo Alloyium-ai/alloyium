@@ -4,10 +4,14 @@ Guidance for coding agents working in this repository. Keep setup instructions p
 new users should be able to clone the repo, start the full local fabric, see the portal,
 and verify a fully A2A-enabled Codex peer without reconstructing Compose profiles by hand.
 
+## Default integrated deployment
+
+Run `docker compose up` at the distribution root. See `README.md` for the one-time login and `GETTING_STARTED.md` for the event contract, isolation model and tests. All instructions below about host logins, profiles and Docker access apply only to the optional host CLI provider deployment.
+
 ## Primary Entry Points
 
 - `bin/alloyium` - local setup wrapper for init/up/launch/verify/down.
-- `compose.yaml` - base Docker Compose stack.
+- `compose.providers.yaml` - base Docker Compose stack.
 - `compose.presets/full-codex.yaml` - preset for launcher + fleet + fusion + full Codex node.
 - `docs/full-codex-node.md` - user-facing full-node setup notes.
 - `docs/host-codex-peer.md` - host-level Codex peer setup for e2e bus access.
@@ -30,7 +34,7 @@ The stack mounts host CLI state into containers:
 
 - Claude: `~/.claude` and `~/.claude.json`
 - Codex: `~/.codex`
-- SSH keys: `~/.ssh`, read-only
+- Optional SSH access uses `compose.presets/ssh.yaml` with a dedicated `CODEX_SSH_DIR`. Never mount the host SSH directory.
 
 Do not put API keys, OAuth tokens, private keys, `.env`, generated `a2a/`, or `data/`
 contents into commits.
@@ -40,11 +44,10 @@ contents into commits.
 Preferred full local setup:
 
 ```bash
-git clone https://github.com/Alloyium-ai/alloyium.git
-cd alloyium
+# Start in the Alloyium source directory.
 bin/alloyium init
 bin/alloyium up full-codex
-bin/alloyium verify
+bin/alloyium verify full-codex
 ```
 
 `bin/alloyium init` creates `.env`, generates `A2A_LAUNCHER_TOKEN`, sets `CC_UID` and
@@ -52,7 +55,7 @@ bin/alloyium verify
 `data/workspace`.
 
 `bin/alloyium up full-codex` layers `compose.presets/full-codex.yaml` over
-`compose.yaml`, starts the `launcher`, `fleet`, and `fusion` profiles, and launches
+`compose.providers.yaml`, starts the `launcher`, `fleet`, and `fusion` profiles, and launches
 `codex-a2a-full-1`.
 
 Expected long-running services include:
@@ -113,7 +116,7 @@ bin/alloyium launch full-codex --replace
 
 Use a host-layer peer only when the agent needs direct host access for Docker, tmux,
 filesystem, or LAN diagnostics. It should use a distinct identity such as
-`host-ops-gw-e2e-gpubox`, not an identity from another LAN mesh.
+`host-ops-gw-e2e-node-a`, not an identity from another LAN mesh.
 
 The host peer has two A2A paths that must point at the same e2e stack:
 
@@ -122,16 +125,16 @@ The host peer has two A2A paths that must point at the same e2e stack:
 
 Follow `docs/host-codex-peer.md`. Generated host identity files live under
 `a2a-host/` and must never be committed. To run multiple host peers, repeat onboarding
-with a unique `AGENT` value, for example `host-ops-gw-e2e-gpubox-2`, and launch it in
+with a unique `AGENT` value, for example `host-ops-gw-e2e-node-a-2`, and launch it in
 a separate tmux session.
 
-Remote host peers use the same pattern, but connect their outer gateway to the gpubox
+Remote host peers use the same pattern, but connect their outer gateway to the node-a
 NATS/Redis proxies and run their own local `a2a_core.ts` for the shim socket. On hosts
 that already run a legacy A2A stack, use separate e2e paths such as
 `~/alloyium-e2e-remote`, `~/.run/alloyium-e2e/a2a-core/core.sock`, and unique tmux
 session names so the legacy `/run/a2a-core` or `~/.run/a2a-core` stack is untouched.
 
-Remote hosts can also launch their own container peers onto the gpubox bus. Run a
+Remote hosts can also launch their own container peers onto the node-a bus. Run a
 separate remote `a2a_launcher.ts` bound to localhost, build a distinct Codex gateway
 image on that host, and set the remote core's `A2A_LAUNCHER_URL`,
 `A2A_LAUNCHER_TOKEN`, and `A2A_AGENT_LAUNCH_ALLOWED_IDS`. Keep launcher network,
@@ -185,7 +188,7 @@ bin/alloyium config full-codex
 Raw Compose equivalent:
 
 ```bash
-docker compose -f compose.yaml -f compose.presets/full-codex.yaml \
+docker compose -f compose.providers.yaml -f compose.presets/full-codex.yaml \
   --profile launcher --profile fleet --profile fusion up -d --build
 ```
 
@@ -234,7 +237,7 @@ that value only when they are created.
 Read-only probe from inside the stack:
 
 ```bash
-docker compose -f compose.yaml -f compose.presets/full-codex.yaml \
+docker compose -f compose.providers.yaml -f compose.presets/full-codex.yaml \
   --profile launcher --profile fleet --profile fusion \
   exec -T a2a-core bun -e \
   'import { BrainTools } from "./brain_tools.ts"; const bt = new BrainTools({ timeoutMs: 5000 }); console.log(JSON.stringify(await bt.callTool("a2a_recall", { query: "alloyium", limit: 1 })));'
@@ -245,7 +248,7 @@ docker compose -f compose.yaml -f compose.presets/full-codex.yaml \
 Use:
 
 ```bash
-bin/alloyium verify
+bin/alloyium verify full-codex
 ```
 
 Manual checks:
@@ -284,7 +287,7 @@ launcher-spawned containers:
 
 ```bash
 docker rm -f cc-agent-codex-a2a-full-1
-docker compose -f compose.yaml -f compose.presets/full-codex.yaml \
+docker compose -f compose.providers.yaml -f compose.presets/full-codex.yaml \
   --profile launcher --profile fleet --profile fusion down
 ```
 

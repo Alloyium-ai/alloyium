@@ -1,5 +1,7 @@
 # Spec: Dynamic container UID/GID
 
+> Historical engineering note from the earlier public runtime. See the [operator guide](operator-guide.md) for current startup and configuration.
+
 ## Problem
 
 Every container that runs as the `bun` user is built on `oven/bun:1.3.14-debian`,

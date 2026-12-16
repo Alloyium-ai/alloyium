@@ -1,0 +1,10 @@
+{
+  "role": "project-manager",
+  "expectedLogin": "agent-project-manager",
+  "vaultPath": "forgejo/agent-project-manager/api_token",
+  "vaultField": "password",
+  "authRole": "forgejo-project-manager-materializer",
+  "outputBasename": "forgejo-agent-project-manager-token",
+  "repositoryPageSize": 50,
+  "repositoryMaxPages": 1000
+}

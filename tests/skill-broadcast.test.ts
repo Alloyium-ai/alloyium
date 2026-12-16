@@ -35,19 +35,20 @@ function fakeChannel(opts: Partial<A2AChannelOpts> = {}) {
   return { ch, published, redisCalls }
 }
 
-const skill = (over: Partial<{ name: string; slug: string; source: string; backend: string; body: string; tags: string[] }> = {}) =>
-  ({ name: 'deploy-helper', slug: 'skillpacks/deploy-helper', source: 'skills', body: 'A deploy helper.', tags: [], ...over })
+// globalEligible: true models a save in the curated fleet category, the only save that may be global.
+const skill = (over: Partial<{ name: string; slug: string; source: string; backend: string; body: string; tags: string[]; globalEligible: boolean }> = {}) =>
+  ({ name: 'deploy-helper', slug: 'skillpacks/deploy-helper', source: 'skills', body: 'A deploy helper.', tags: [], globalEligible: true, ...over })
 
 describe('classifySkillScope (§5.2, D3)', () => {
   test('frontmatter scope:global → global', () => {
     expect(classifySkillScope('---\nname: x\nscope: global\n---\nbody', [])).toBe('global')
   })
   test('universal tag → global (case-insensitive)', () => {
-    expect(classifySkillScope('no frontmatter here', ['demo', 'universal'])).toBe('global')
+    expect(classifySkillScope('no frontmatter here', ['mlb', 'universal'])).toBe('global')
     expect(classifySkillScope('plain', ['UNIVERSAL'])).toBe('global')
   })
   test('neither scope:global nor universal tag → tagged', () => {
-    expect(classifySkillScope('plain body', ['demo', 'edge'])).toBe('tagged')
+    expect(classifySkillScope('plain body', ['mlb', 'edge'])).toBe('tagged')
     expect(classifySkillScope('---\nscope: tagged\n---\nb', [])).toBe('tagged')
   })
   test('scope value is case-insensitive', () => {
@@ -86,14 +87,14 @@ describe('skillSummary (§5.2)', () => {
     expect(skillSummary(long).length).toBe(280)
   })
   test('✓R redacts a PEM private-key block', () => {
-    const s = skillSummary('-----BEGIN PRIVATE KEY-----abcDEF12345-----END PRIVATE KEY-----')
+    const s = skillSummary(['-----BEGIN','PRIVATE KEY-----abcDEF12345-----END','PRIVATE KEY-----'].join(' '))
     expect(s).toContain('[redacted]')
     expect(s).not.toContain('abcDEF12345')
   })
   test('✓R redacts sk-/ghp_/AKIA key shapes', () => {
-    expect(skillSummary('token sk-abcdefghijklmnop12345 trailing')).toContain('[redacted]')
-    expect(skillSummary('ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 x')).toContain('[redacted]')
-    expect(skillSummary('aws key AKIAIOSFODNN7EXAMPLE end')).toContain('[redacted]')
+    expect(skillSummary('token sk-' + 'x'.repeat(21) + ' trailing')).toContain('[redacted]')
+    expect(skillSummary('ghp_' + 'X'.repeat(36) + ' x')).toContain('[redacted]')
+    expect(skillSummary('aws key AKIA' + 'A'.repeat(16) + ' end')).toContain('[redacted]')
   })
   test('✓R redacts a 40+ char high-entropy run', () => {
     const s = skillSummary('digest ' + 'a1B2'.repeat(12) + ' tail') // 48-char run
@@ -140,15 +141,15 @@ describe('broadcastSkillCreated (§5.3) — injected fake publish + redis', () =
 
   test('tagged scope → skills topic, no HSET, ✓R HDEL-on-demote', async () => {
     const { ch, published, redisCalls } = fakeChannel()
-    const r = await ch.broadcastSkillCreated(skill({ name: 'demo-edge', body: 'A tagged skill.', tags: ['demo', 'edge'] }))
+    const r = await ch.broadcastSkillCreated(skill({ name: 'mlb-edge', body: 'A tagged skill.', tags: ['mlb', 'edge'] }))
     expect(r).toMatchObject({ ok: true, scope: 'tagged', topic: SKILLS_TOPIC })
     const env = decodeEnv(published[0].payload)
     expect(env.to).toBe(`topic:${SKILLS_TOPIC}`)
-    expect(env.attrs!.skill_tags).toBe('demo,edge') // derived from the capped event.tags
-    expect(JSON.parse(env.body).tags).toEqual(['demo', 'edge'])
+    expect(env.attrs!.skill_tags).toBe('mlb,edge') // derived from the capped event.tags
+    expect(JSON.parse(env.body).tags).toEqual(['mlb', 'edge'])
     expect(redisCalls.some((c) => c.cmd === 'HSET')).toBe(false)
     const hdel = redisCalls.find((c) => c.cmd === 'HDEL')
-    expect(hdel?.args).toEqual(['alloyium:a2a:skills:global', 'demo-edge'])
+    expect(hdel?.args).toEqual(['alloyium:a2a:skills:global', 'mlb-edge'])
   })
 
   test('attrs are present, string-valued, and none collide with RESERVED_ATTRS', async () => {
@@ -217,6 +218,23 @@ describe('broadcastSkillCreated (§5.3) — injected fake publish + redis', () =
   })
 })
 
+describe('broadcastSkillCreated — only a fleet save may be global (ticket 13677)', () => {
+  test('a non-fleet save with the universal tag is tagged and leaves the registry alone', async () => {
+    const { ch, published, redisCalls } = fakeChannel()
+    const r = await ch.broadcastSkillCreated(skill({ name: 'code-review', slug: 'skillpacks/eval-pi-1/code-review', tags: ['universal'], globalEligible: false }))
+    expect(r).toMatchObject({ ok: true, scope: 'tagged', topic: SKILLS_TOPIC })
+    expect(published[0].subject).toBe(topicSubject('alloyium.a2a.', SKILLS_TOPIC))
+    expect(redisCalls).toEqual([])
+  })
+
+  test('a non-fleet save with frontmatter scope: global is tagged and does not demote a fleet entry', async () => {
+    const { ch, redisCalls } = fakeChannel()
+    const r = await ch.broadcastSkillCreated(skill({ name: 'code-review', body: '---\nscope: global\n---\nx', globalEligible: false }))
+    expect(r).toMatchObject({ ok: true, scope: 'tagged' })
+    expect(redisCalls.some((c) => c.cmd === 'HDEL' || c.cmd === 'HSET')).toBe(false)
+  })
+})
+
 describe('publish-confinement invariant (§9)', () => {
   test('no new `.publish(` call site — ALL publishes stay INSIDE publishA2A', async () => {
     const code = (await Bun.file(REPO + 'a2a-channel.ts').text()).replace(/\/\/.*$/gm, '')
@@ -232,14 +250,15 @@ describe('publish-confinement invariant (§9)', () => {
   })
 })
 
-// a2a-launch.sh — static contract checks for the §6 wiring shape.
-describe('a2a-launch.sh — skill-broadcast wiring shape (§6)', () => {
+// a2a-launch-managed.sh — static contract checks for the §6 wiring shape.
+describe('a2a-launch-managed.sh — skill-broadcast wiring shape (§6)', () => {
   let sh = ''
-  beforeAll(async () => { sh = await Bun.file(REPO + 'a2a-launch.sh').text() })
+  beforeAll(async () => { sh = await Bun.file(REPO + 'a2a-launch-managed.sh').text() })
 
   test('§6.1 default-join: A2A_DEFAULT_TOPICS + idempotent EVAL on the topics key, fail-soft', () => {
     expect(sh).toContain('A2A_DEFAULT_TOPICS')
-    expect(sh).toContain('alloyium:a2a:topics:$ID')
+    expect(sh).toContain('TOPICS_KEY_PREFIX="${A2A_TOPICS_KEY_PREFIX:-alloyium:a2a:topics:}"')
+    expect(sh).toContain('"${TOPICS_KEY_PREFIX}$ID"')
     expect(sh).toMatch(/redis-cli .*EVAL/)
     expect(sh).toContain('redis.error_reply("bad_json")') // malformed key ⇒ abort-without-write
     expect(sh).toMatch(/continuing \(agent still launches\)/) // redis down ⇒ warn + continue
@@ -252,11 +271,13 @@ describe('a2a-launch.sh — skill-broadcast wiring shape (§6)', () => {
     expect(execSplitIdx).toBeGreaterThan(joinIdx)
   })
 
-  test('§6.2 autoload: --append-system-prompt-file injected on BOTH claude exec branches', () => {
+  test('§6.2 autoload: one prompt arg is injected on BOTH claude exec branches', () => {
     expect(sh).toContain('--append-system-prompt-file')
+    expect(sh).toContain('system-prompt-combined.md')
     const execLines = sh.split('\n').filter((l) => l.includes('exec claude'))
     expect(execLines).toHaveLength(2) // pm + non-pm
-    expect(execLines.every((l) => l.includes('$APPEND_SKILLS'))).toBe(true)
+    expect(execLines.every((l) => l.includes('$PROMPT_ARG'))).toBe(true)
+    expect(execLines.every((l) => l.includes('$APPEND_SKILLS'))).toBe(false)
   })
 
   test('§6.2 autoload reads the registry via the REG env var, NOT a pipe (the heredoc-stdin bug)', () => {
@@ -268,11 +289,11 @@ describe('a2a-launch.sh — skill-broadcast wiring shape (§6)', () => {
   })
 })
 
-// a2a-launch.sh — RUNTIME shell smoke for the §6 autoload (DoD evidence for Layer-1
+// a2a-launch-managed.sh — RUNTIME shell smoke for the §6 autoload (DoD evidence for Layer-1
 // launch-context injection; codex BLOCK fix). Runs the REAL launcher in
 // A2A_DRY_WIRING mode (skips onboard/trust/tmux) against a seeded registry, fully
 // isolated via temp CHANNELS/AGENTS_ROOT + a throwaway A2A_SKILLS_GLOBAL_KEY.
-const REDIS_URL = process.env.REDIS_URL ?? 'redis://redis:6379'
+const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'
 let redisOk = true
 let redis: RedisClient
 try { redis = new RedisClient(REDIS_URL); await redis.set('a2a:wiring:probe', '1'); await redis.del('a2a:wiring:probe') } catch { redisOk = false }
@@ -289,33 +310,38 @@ function runWiring(id: string, env: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), 'a2a-wiring-'))
   dirsToClean.push(root)
   keysToClean.push(`alloyium:a2a:topics:${id}`)
+  keysToClean.push(`alloyium:a2a:topics:${id}`)
   mkdirSync(join(root, 'channels', 'a2a'), { recursive: true })
   mkdirSync(join(root, 'agents'), { recursive: true })
-  const proc = Bun.spawnSync(['bash', REPO + 'a2a-launch.sh', id, 'claude'], {
+  const proc = Bun.spawnSync(['bash', REPO + 'a2a-launch-managed.sh', id, 'claude'], {
     env: {
-      ...process.env, A2A_DRY_WIRING: '1', A2A_MODE: 'webhook', CHANNELS: join(root, 'channels'), AGENTS_ROOT: join(root, 'agents'),
-      REDIS_HOST: '172.17.0.1', REDIS_PORT: '6379', BRAIN_URL: 'http://127.0.0.1:1', ...env,
+      ...process.env, A2A_TEST_LOCAL_WIRING: '1', A2A_DRY_WIRING: '1', A2A_MODE: 'webhook', CHANNELS: join(root, 'channels'), AGENTS_ROOT: join(root, 'agents'),
+      REDIS_HOST: new URL(REDIS_URL).hostname, REDIS_PORT: new URL(REDIS_URL).port || '6379', BRAIN_URL: 'http://127.0.0.1:1', ...env,
     },
   })
   const agentDir = join(root, 'agents', id)
   const read = (f: string) => (existsSync(join(agentDir, f)) ? readFileSync(join(agentDir, f), 'utf8') : null)
-  return { exitCode: proc.exitCode, gs: read('global-skills.md'), lsh: read('launch.sh') }
+  return { exitCode: proc.exitCode, gs: read('global-skills.md'), combined: read('system-prompt-combined.md'), lsh: read('launch.sh') }
 }
 
-describe.skipIf(!redisOk)('a2a-launch.sh — §6 autoload RUNTIME smoke', () => {
+describe.skipIf(!redisOk)('a2a-launch-managed.sh — §6 autoload RUNTIME smoke', () => {
   test('seeded registry → global-skills.md written AND launch.sh carries --append-system-prompt-file', async () => {
     const id = `wiring-hit-${Math.floor(Math.random() * 1e6)}`
     const key = `alloyium:a2a:skills:global:test-${id}`
     keysToClean.push(key)
     await redis.send('HSET', [key, 'sample-skill', JSON.stringify({ source: 'skills', slug: 'skillpacks/sample-skill', summary: 'A sample global skill.', ts: '2026-06-15T00:00:00Z' })])
-    const { exitCode, gs, lsh } = runWiring(id, { A2A_SKILLS_GLOBAL_KEY: key }) // brain unreachable → summary fallback
+    const { exitCode, gs, combined, lsh } = runWiring(id, { A2A_SKILLS_GLOBAL_KEY: key }) // brain unreachable → summary fallback
     expect(exitCode).toBe(0)
     expect(gs).not.toBeNull()
     expect(gs!.length).toBeGreaterThan(0)
     expect(gs).toContain('sample-skill')
     expect(gs).toContain('A sample global skill.') // summary fallback when brain is down
+    expect(combined).not.toBeNull()
+    expect(combined).toContain('Detached directive')
+    expect(combined).toContain('sample-skill')
     expect(lsh).toContain('--append-system-prompt-file')
-    expect(lsh).toContain('global-skills.md')
+    expect(lsh).toContain('system-prompt-combined.md')
+    expect(lsh).not.toContain('--append-system-prompt ')
   }, 20_000)
 
   test('fail-soft: empty registry → NO global-skills.md, NO flag, launcher still exits 0', async () => {

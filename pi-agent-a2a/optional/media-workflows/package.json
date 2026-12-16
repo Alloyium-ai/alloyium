@@ -1,0 +1,27 @@
+{
+  "name": "pi-media-workflows",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:unit": "bun test tests/unit",
+    "test:integration": "bun test tests/integration",
+    "test": "bun run typecheck && bun run test:unit && bun run test:integration",
+    "test:live:presentation-e2e": "MEDIA_REAL_E2E=1 MEDIA_ALLOW_MODEL_PULL=false bun test tests/live/presentation-full-e2e.test.ts",
+    "check:executables": "bun run bin/check-executables.ts",
+    "fixture:presentation": "bun run bin/media-fixture-runner.ts presentation",
+    "fixture:resume": "bun run bin/media-fixture-runner.ts resume",
+    "fixture:all": "bun run bin/media-fixture-runner.ts all"
+  },
+  "dependencies": {
+    "pptxgenjs": "4.0.1",
+    "typebox": "1.1.38"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "@types/node": "24.0.15",
+    "typescript": "5.8.3"
+  }
+}

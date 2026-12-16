@@ -1,0 +1,39 @@
+{
+  "name": "alloyium-enterprise",
+  "version": "1.0.0",
+  "description": "Alloyium enterprise workspace and local source distribution",
+  "scripts": {
+    "start": "node src/server.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "browser": "playwright test",
+    "verify": "node src/verify.ts",
+    "migrate": "node src/migrate.ts",
+    "schema": "node src/schema.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@nats-io/transport-node": "3.5.0",
+    "ajv": "8.20.0",
+    "cron-parser": "5.10.7",
+    "jose": "6.3.1",
+    "openid-client": "6.9.1",
+    "pg": "8.23.1",
+    "redis": "6.4.0",
+    "zod": "4.6.7"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24.12"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2"
+  },
+  "license": "AGPL-3.0-only"
+}

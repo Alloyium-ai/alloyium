@@ -1,0 +1,80 @@
+{
+  "schema": "alloyium.roles.v1.3",
+  "role_capabilities": {
+    "member": [
+      "private.manage_own",
+      "knowledge.read"
+    ],
+    "contributor": [
+      "candidate.submit",
+      "correction.suggest"
+    ],
+    "verifier": [
+      "review.assigned_read",
+      "review.decide"
+    ],
+    "publisher": [
+      "release.activate",
+      "release.restrict",
+      "release.withdraw"
+    ],
+    "script_runner": [
+      "script.dry_run",
+      "script.run"
+    ],
+    "insights_viewer": [
+      "analytics.growth"
+    ],
+    "auditor": [
+      "audit.read"
+    ],
+    "exporter": [
+      "export.request",
+      "export.download"
+    ],
+    "access_admin": [
+      "membership.manage",
+      "role_grant.manage",
+      "access.preview"
+    ],
+    "org_admin": [
+      "organization.manage",
+      "directory.manage",
+      "administration.delegate"
+    ],
+    "reuse_viewer": [
+      "analytics.reuse"
+    ],
+    "portfolio_reader": [
+      "knowledge.portfolio_read"
+    ],
+    "compute_reader": [
+      "compute.read"
+    ],
+    "compute_proposer": [
+      "compute.propose"
+    ]
+  },
+  "protected_roles": [
+    "access_admin",
+    "org_admin",
+    "portfolio_reader",
+    "compute_proposer"
+  ],
+  "rules": [
+    "Active human membership supplies member baseline. All additional grants carry explicit unit scope.",
+    "Capability is necessary and never sufficient. All actions require full policy evaluation.",
+    "No role grants an audience bypass. Job roles are filters and cannot authorize actions.",
+    "Personal administration is confined to the owning human and explicitly delegated agents.",
+    "Review requires assignment and separation from original responsible human.",
+    "Service and agent rights are ceilings on authorized operations, never new human privileges.",
+    "Export and script execution require read eligibility and additional action-specific checks.",
+    "Administrator changes require explicit delegation boundaries and dual control on protected grants.",
+    "No migration grants analytics.reuse to existing users implicitly. Require visible origin and consumer scopes for cross-department labels.",
+    "An executive read is an explicit alternative audience for department_shared releases bound to a responsible unit. Ordinary membership and executive paths are evaluated independently. Common denials always apply.",
+    "Protect every portfolio grant including mapping-based nominations and renewals. No automatic grant from title or administration. A matching read grant cannot authorize an effect.",
+    "Compute rights are not implied by a portfolio, script, reporting or administration role. Each provider and resource is authorized independently.",
+    "Verified runs require compute.read, knowledge.read, script.run, the reviewed revision, broker policy and a current delegation.",
+    "Ephemeral requests additionally require compute.propose on top of compute.read, an enabled generated-code policy and a one-use decision on exact bytes and inputs. No generic stored artifact execution."
+  ]
+}

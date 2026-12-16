@@ -78,7 +78,7 @@ async function freshAgent(redis: FakeRedis, agentId: string) {
   }
 }
 
-const hello = (agentId: string, toolOnly?: boolean, caps?: string[]) => ({
+const hello = (agentId: string, toolOnly?: boolean, caps?: string[], inboxDbPath?: string, proto?: any) => ({
   t: 'hello',
   v: 1,
   agentId,
@@ -86,7 +86,9 @@ const hello = (agentId: string, toolOnly?: boolean, caps?: string[]) => ({
   pid: 1234,
   subsKey: 'alloyium:test:subs',
   ...(toolOnly === undefined ? {} : { toolOnly }),
+  ...(inboxDbPath === undefined ? {} : { inboxDbPath }),
   ...(caps === undefined ? {} : { caps }),
+  ...(proto === undefined ? {} : { proto }),
 })
 
 async function runScripted(opts: {
@@ -98,11 +100,13 @@ async function runScripted(opts: {
   extraAfterAuth?: any[]
   toolOnly?: boolean
   caps?: string[]
+  inboxDbPath?: string
+  proto?: any
 }) {
   const sent: any[] = []
   let step = 0
   const recvCtrl = async (): Promise<any> => {
-    if (step++ === 0) return hello(opts.agentId, opts.toolOnly, opts.caps)
+    if (step++ === 0) return hello(opts.agentId, opts.toolOnly, opts.caps, opts.inboxDbPath, opts.proto)
     const challenge = sent.find((m) => m.t === 'challenge')
     expect(challenge).toBeTruthy()
     const sig = await opts.authSig(challenge.nonce)
@@ -230,6 +234,50 @@ describe('runHello', () => {
     expect(redis.store.has(PRESENCE_PREFIX + agentId)).toBe(true)
   })
 
+  test('toolOnly session can hand core an owning runtime inbox database path', async () => {
+    const redis = new FakeRedis()
+    const agentId = 'agent-toolonly-inbox'
+    const agent = await freshAgent(redis, agentId)
+
+    const { result } = await runScripted({
+      agentId,
+      redis,
+      toolOnly: true,
+      inboxDbPath: '/tmp/agent-toolonly-inbox/a2a-inbox.sqlite3',
+      proto: {
+        protocol_version: '1.0.14',
+        features: ['a2a.app.version.v1'],
+        app: { name: 'alloyium', version: 'release-test', revision: 'abc123', image: { name: 'cc:abc123', tag: 'abc123' } },
+      },
+      authSig: (nonceB64) => agent.signRaw(new Uint8Array(Buffer.from(nonceB64, 'base64'))),
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.toolOnly).toBe(true)
+    expect(result.protocolVersion).toBe('1.0.14')
+    expect(result.protoFeatures).toContain('a2a.app.version.v1')
+    expect(result.app).toMatchObject({ name: 'alloyium', version: 'release-test', revision: 'abc123', image: { tag: 'abc123' } })
+    expect(result.inboxDbPath).toBe('/tmp/agent-toolonly-inbox/a2a-inbox.sqlite3')
+  })
+
+  test('non-toolOnly hello cannot supply an inbox database path', async () => {
+    const redis = new FakeRedis()
+    const agentId = 'agent-owning-inbox'
+    await freshAgent(redis, agentId)
+
+    const sent: any[] = []
+    const result = await runHello({
+      recvCtrl: async () => hello(agentId, false, undefined, '/tmp/agent-owning-inbox/a2a-inbox.sqlite3'),
+      sendCtrl: (o) => sent.push(o),
+      redis: asRedis(redis),
+      randomBytes: fixedRandomBytes,
+      now: () => 1_000_000,
+    })
+
+    expect(result).toEqual({ ok: false, errCode: 'bad_hello' })
+    expect(sent).toEqual([{ t: 'err', code: 'bad_hello' }])
+  })
+
   test('C.2 reclaim: stale presence key is deleted and session proceeds', async () => {
     const redis = new FakeRedis()
     const agentId = 'agent-reclaim'
@@ -315,4 +363,17 @@ describe('runHello', () => {
     expect(result).toEqual({ ok: false, errCode: 'peercred_mismatch' })
     expect(sent).toEqual([{ t: 'err', code: 'peercred_mismatch' }])
   })
+})
+
+// A signing revision must work immediately, even after the previous key was cached.
+test('an enrolled key rotation accepts the new shim and rejects the retired key', async () => {
+  const redis = new FakeRedis()
+  const agentId = 'live-signing-rotation'
+  const old = await freshAgent(redis, agentId)
+  const auth = (signer: typeof old) => runScripted({ agentId, redis, toolOnly: true,
+    authSig: nonce => signer.signRaw(Buffer.from(nonce, 'base64')) })
+  expect((await auth(old)).result.ok).toBe(true)
+  const revised = await freshAgent(redis, agentId)
+  expect((await auth(revised)).result.ok).toBe(true)
+  expect((await auth(old)).result).toEqual({ ok: false, errCode: 'bad_sig' })
 })

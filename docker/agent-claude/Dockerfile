@@ -3,7 +3,7 @@
 # ── a2a-shim builder ─────────────────────────────────────────────────────────
 # The thin Rust relay (MCP-over-UDS) that connects this agent to the shared
 # a2a-core. Same binary the codex gateway and a2a-core build.
-FROM rust:1-slim-bookworm AS a2a-shim-builder
+FROM rust:1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS a2a-shim-builder
 WORKDIR /src/a2a-shim
 COPY a2a-shim/Cargo.toml a2a-shim/Cargo.lock ./
 COPY a2a-shim/src ./src
@@ -13,7 +13,7 @@ RUN cargo build --release --locked
 # A FIRST-CLASS fabric peer (not the claude-gw inference gateway): a real `claude`
 # session that holds the a2a tools AND receives channel injection in-session, so it
 # talks to other agents. Drives the user's OWN logged-in OAuth session — no API key.
-FROM oven/bun:1.3.14-debian
+FROM oven/bun:1.3.14-debian@sha256:9dba1a1b43ce28c9d7931bfc4eb00feb63b0114720a0277a8f939ae4dfc9db6f
 
 USER root
 ENV DEBIAN_FRONTEND=noninteractive
@@ -34,8 +34,7 @@ RUN apt-get update \
     procps \
     redis-tools \
     tmux \
-  && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-  && apt-get install -y --no-install-recommends nodejs \
+    nodejs npm \
   && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CLI_VERSION}" \
   && npm cache clean --force \
   && rm -rf /var/lib/apt/lists/*

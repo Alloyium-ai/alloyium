@@ -1,0 +1,13 @@
+{
+  "version": "v0.0.16",
+  "archive_url": "https://github.com/openai/tunnel-client/releases/download/v0.0.16/tunnel-client-v0.0.16-linux-amd64.zip",
+  "archive_sha256": "d60cdba019bce451bcc3a15478cc5b9cb11270b049f5b56ea39a80b517f8b117",
+  "executable_sha256": "01260ee973d5510861bc32979739561edd33869f99f9f8cd324f6d0da5b2e692",
+  "registry": {
+    "origin": "https://forge.example.invalid",
+    "owner": "example-team",
+    "package_name": "companion",
+    "writer_username": "sample-owner",
+    "reader_username": "fleet-registry-pull"
+  }
+}

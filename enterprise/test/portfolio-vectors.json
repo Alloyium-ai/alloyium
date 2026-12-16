@@ -1,0 +1,580 @@
+{
+  "purpose": "Test only the additional portfolio authorization path, with no ordinary eligibility. All cases are isolated, use a fictional tenant and start with a reviewed active department_shared release. Group predicates govern the ordinary path. Test it separately using policy-vectors.json.",
+  "cases": [
+    {
+      "id": "PR-001",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-002",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-003",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-004",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-005",
+      "actor": "cto",
+      "unit": "engineering-platform-release-team",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-006",
+      "actor": "cto",
+      "unit": "engineering-platform-release-team",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-007",
+      "actor": "cto",
+      "unit": "legal-commercial-legal-contracts",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-008",
+      "actor": "cto",
+      "unit": "legal-commercial-legal-contracts",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-009",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-010",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-011",
+      "actor": "cfo",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-012",
+      "actor": "cfo",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-013",
+      "actor": "cfo",
+      "unit": "engineering-platform-release-team",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-014",
+      "actor": "cfo",
+      "unit": "engineering-platform-release-team",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-015",
+      "actor": "cfo",
+      "unit": "legal-commercial-legal-contracts",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-016",
+      "actor": "cfo",
+      "unit": "legal-commercial-legal-contracts",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-017",
+      "actor": "chro",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-018",
+      "actor": "chro",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-019",
+      "actor": "chro",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-020",
+      "actor": "chro",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": true,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-021",
+      "actor": "chro",
+      "unit": "engineering-platform-release-team",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-022",
+      "actor": "chro",
+      "unit": "engineering-platform-release-team",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-023",
+      "actor": "chro",
+      "unit": "legal-commercial-legal-contracts",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": false
+    },
+    {
+      "id": "PR-024",
+      "actor": "chro",
+      "unit": "legal-commercial-legal-contracts",
+      "expected": false,
+      "description": "Human or delegated agent with matching portfolio only",
+      "agent": true
+    },
+    {
+      "id": "PR-025",
+      "actor": "cfo",
+      "unit": "finance",
+      "expected": true,
+      "description": "The anchor itself is included"
+    },
+    {
+      "id": "PR-026",
+      "actor": "ceo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "A proposed executive profile conveys no rights"
+    },
+    {
+      "id": "PR-027",
+      "actor": "title_only",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Job title only"
+    },
+    {
+      "id": "PR-028",
+      "actor": "coo",
+      "unit": "procurement",
+      "expected": true,
+      "description": "Separate approved anchors in one test",
+      "activate_proposed": true
+    },
+    {
+      "id": "PR-029",
+      "actor": "coo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Several approved anchors still exclude Finance",
+      "activate_proposed": true
+    },
+    {
+      "id": "PR-030",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": true,
+      "description": "Group-limited ordinary scope has an explicit additional executive audience",
+      "group_limited": true
+    },
+    {
+      "id": "PR-031",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Exact-only departmental grant excludes a team",
+      "exact_only": true
+    },
+    {
+      "id": "PR-032",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": true,
+      "description": "Task narrowed to Finance",
+      "agent": true,
+      "task_anchor": "finance"
+    },
+    {
+      "id": "PR-033",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "Finance-only task excludes People",
+      "agent": true,
+      "task_anchor": "finance"
+    },
+    {
+      "id": "PR-034",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "An overbroad agent task fails issuance",
+      "agent": true,
+      "task_anchor": "root"
+    },
+    {
+      "id": "PR-035",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Agent without a task grant",
+      "agent": true,
+      "task_present": false
+    },
+    {
+      "id": "PR-036",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Different agent owner",
+      "agent": true,
+      "owner_matches": false
+    },
+    {
+      "id": "PR-037",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Unauthorized room member",
+      "agent": true,
+      "recipient_permitted": false
+    },
+    {
+      "id": "PR-038",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Agent grant expired",
+      "agent": true,
+      "task_current": false
+    },
+    {
+      "id": "PR-039",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Unapproved tool/provider",
+      "agent": true,
+      "tool_permitted": false
+    },
+    {
+      "id": "PR-040",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "New delegated agent lacks a fresh grant",
+      "agent": true,
+      "subdelegate": true
+    },
+    {
+      "id": "PR-041",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "protected release",
+      "agent": true,
+      "protected_release": true
+    },
+    {
+      "id": "PR-042",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "private",
+      "agent": true,
+      "private": true
+    },
+    {
+      "id": "PR-043",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "pending",
+      "agent": true,
+      "pending": true
+    },
+    {
+      "id": "PR-044",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "legacy",
+      "agent": true,
+      "legacy": true
+    },
+    {
+      "id": "PR-045",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "revoked",
+      "agent": true,
+      "revoked": true
+    },
+    {
+      "id": "PR-046",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "expired",
+      "agent": true,
+      "expired": true
+    },
+    {
+      "id": "PR-047",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "explicit deny",
+      "agent": true,
+      "explicit_deny": true
+    },
+    {
+      "id": "PR-048",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "foreign tenant",
+      "agent": true,
+      "foreign_tenant": true
+    },
+    {
+      "id": "PR-049",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "withdrawn",
+      "agent": true,
+      "withdrawn": true
+    },
+    {
+      "id": "PR-050",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "stale epoch",
+      "agent": true,
+      "stale_epoch": true
+    },
+    {
+      "id": "PR-051",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "incomplete evidence",
+      "agent": true,
+      "incomplete_evidence": true
+    },
+    {
+      "id": "PR-052",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "dependency blocked",
+      "agent": true,
+      "dependency_blocked": true
+    },
+    {
+      "id": "PR-053",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "unapproved move",
+      "agent": true,
+      "unapproved_move": true
+    },
+    {
+      "id": "PR-054",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "policy unavailable",
+      "agent": true,
+      "policy_unavailable": true
+    },
+    {
+      "id": "PR-055",
+      "actor": "cto",
+      "unit": "people-total-rewards-compensation-payroll",
+      "expected": false,
+      "description": "directory stale",
+      "agent": true,
+      "directory_stale": true
+    },
+    {
+      "id": "PR-056",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "script.run"
+    },
+    {
+      "id": "PR-057",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "script.dry_run"
+    },
+    {
+      "id": "PR-058",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "release.activate"
+    },
+    {
+      "id": "PR-059",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "export.request"
+    },
+    {
+      "id": "PR-060",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "analytics.growth"
+    },
+    {
+      "id": "PR-061",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "analytics.reuse"
+    },
+    {
+      "id": "PR-062",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "membership.manage"
+    },
+    {
+      "id": "PR-063",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "review.decide"
+    },
+    {
+      "id": "PR-064",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "code.install"
+    },
+    {
+      "id": "PR-065",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "document.send"
+    },
+    {
+      "id": "PR-066",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "connector.read"
+    },
+    {
+      "id": "PR-067",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": false,
+      "description": "Portfolio grants reading only",
+      "action": "unknown.action"
+    },
+    {
+      "id": "PR-068",
+      "actor": "cto",
+      "unit": "finance-controllership-general-ledger",
+      "expected": true,
+      "description": "Current scoped discovery",
+      "agent": true,
+      "action": "knowledge.discover"
+    },
+    {
+      "id": "PR-069",
+      "actor": "cfo",
+      "unit": "finance-controllership-general-ledger",
+      "expected": true,
+      "description": "Cite in a private answer to the same owner",
+      "agent": true,
+      "action": "knowledge.cite"
+    }
+  ]
+}

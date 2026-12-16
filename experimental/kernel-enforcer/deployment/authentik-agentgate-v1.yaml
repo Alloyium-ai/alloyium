@@ -1,0 +1,54 @@
+# Proposed Authentik 2025.10.3 blueprint. Apply only after review, merge, and fresh backups.
+version: 1
+metadata:
+  name: AgentGate dedicated OIDC application v1
+entries:
+  - model: authentik_core.group
+    identifiers: {name: AgentGate Editors}
+    attrs: {name: AgentGate Editors}
+  - model: authentik_core.group
+    identifiers: {name: AgentGate Approvers}
+    attrs: {name: AgentGate Approvers}
+  - model: authentik_core.group
+    identifiers: {name: AgentGate Auditors}
+    attrs: {name: AgentGate Auditors}
+  - model: authentik_providers_oauth2.scopemapping
+    id: agentgate-identity
+    identifiers: {name: AgentGate human identity and groups}
+    attrs:
+      name: AgentGate human identity and groups
+      scope_name: groups
+      expression: |
+        user_type = str(request.user.type)
+        return {
+            "groups": [group.name for group in request.user.ak_groups.all()],
+            "actor_kind": "human" if user_type in ("internal", "external") else "service",
+        }
+  - model: authentik_providers_oauth2.oauth2provider
+    id: agentgate-provider
+    identifiers: {name: AgentGate}
+    attrs:
+      name: AgentGate
+      client_type: confidential
+      client_id: agentgate
+      issuer_mode: per_provider
+      sub_mode: hashed_user_id
+      include_claims_in_id_token: true
+      authorization_flow: !Find [authentik_flows.flow, [pk, 8404e30d-9f62-41a6-99d4-3f1f1fe0d239]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      signing_key: !Find [authentik_crypto.certificatekeypair, [pk, b95b94eb-0a13-47db-9947-200033bb7f67]]
+      property_mappings:
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-openid]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
+        - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
+        - !KeyOf agentgate-identity
+      redirect_uris:
+        - matching_mode: strict
+          url: https://gateway.example.invalid/auth/callback
+  - model: authentik_core.application
+    identifiers: {slug: agentgate}
+    attrs:
+      slug: agentgate
+      name: AgentGate
+      provider: !KeyOf agentgate-provider
+      meta_launch_url: https://gateway.example.invalid

@@ -1,6 +1,4 @@
-# syntax=docker/dockerfile:1.7
-
-FROM oven/bun:1.3.14-debian
+FROM oven/bun:1.3.14-debian@sha256:9dba1a1b43ce28c9d7931bfc4eb00feb63b0114720a0277a8f939ae4dfc9db6f
 
 USER root
 ENV DEBIAN_FRONTEND=noninteractive
@@ -19,8 +17,7 @@ RUN apt-get update \
     openssh-client \
     procps \
     redis-tools \
-  && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-  && apt-get install -y --no-install-recommends nodejs \
+    nodejs npm \
   && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CLI_VERSION}" \
   && npm cache clean --force \
   && rm -rf /var/lib/apt/lists/*

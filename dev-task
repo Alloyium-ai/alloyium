@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# dev-task "task title" [input_file] [--wait]
+#   One-line dispatch of a build/spec/fix task to the STANDING dev-pm coordinator
+#   over the A2A bus (mirrors `fusion-ask` → fusion-svc). Awaits dev-pm's prompt-ack
+#   then exits; `--wait` blocks for completion.
+#
+#   Large specs/inputs go in [input_file] — an ABSOLUTE, SAME-HOST path dev-pm reads
+#   (the bus is single-host: 192.0.2.1) — NOT inlined, keeping the bus message small.
+#   Uses the dedicated `dev-task` identity (run once: `bun onboard.ts dev-task
+#   --transport none`); a second concurrent invocation cleanly fails-fast on `dup`.
+set -euo pipefail
+CH=/workspaces
+TITLE="${1:?usage: dev-task \"task title\" [input_file] [--wait]}"; shift || true
+INPUT=""; WAIT=""
+for a in "$@"; do
+  case "$a" in
+    --wait) WAIT="--wait" ;;
+    --*)    echo "dev-task: unknown flag: $a" >&2; exit 2 ;;
+    *)      if [ -n "$INPUT" ]; then echo "dev-task: only one input_file allowed (got '$INPUT' and '$a')" >&2; exit 2; fi
+            INPUT="$(realpath -e "$a" 2>/dev/null)" || { echo "dev-task: input_file not found: $a" >&2; exit 2; } ;;
+  esac
+done
+TQ="$(mktemp /tmp/dev_task.XXXXXX.txt)"; printf '%s\n' "$TITLE" > "$TQ"
+exec env A2A_AGENT_ID=dev-task A2A_SIG_ALG=ed25519 A2A_TRANSPORT_AUTH=none \
+  A2A_SIGNING_KEY="$CH/a2a/dev-task.seed" A2A_MAX_SEND_BYTES=65536 \
+  NATS_URL=nats://192.0.2.45:4222 REDIS_URL=redis://192.0.2.45:16379 \
+  bun "$CH/dev_task_client.ts" "$TQ" ${INPUT:+"$INPUT"} ${WAIT:+"$WAIT"}

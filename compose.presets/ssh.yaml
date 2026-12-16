@@ -1,0 +1,12 @@
+# Optional Vault-provisioned, worker-specific SSH directory. Never mount host ~/.ssh.
+# /home/bun/.ssh is the fixed credential location in the CI image (image ABI).
+services:
+  a2a-launcher:
+    environment:
+      CODEX_SSH_DIR: ${CODEX_SSH_DIR:?Provide a minimal Vault-provisioned SSH directory}
+  codex-gw:
+    volumes:
+      - ${CODEX_SSH_DIR:?Provide a minimal Vault-provisioned SSH directory}:/home/bun/.ssh:ro
+  codex-gw-b:
+    volumes:
+      - ${CODEX_SSH_DIR:?Provide a minimal Vault-provisioned SSH directory}:/home/bun/.ssh:ro

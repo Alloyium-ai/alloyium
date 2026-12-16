@@ -1,0 +1,26 @@
+{
+  "description": "Read and review only on the example protected repository.",
+  "repositories": [
+    "example-team/protected"
+  ],
+  "reviewer_roles": [
+    "code-reviewer",
+    "security-auditor"
+  ],
+  "reviewer_identities": [
+    "example-reviewer"
+  ],
+  "permitted_verbs": [
+    "read",
+    "pr:review"
+  ],
+  "denied_verbs": [
+    "branch:push",
+    "pr:create",
+    "pr:merge"
+  ],
+  "read_only_roles": [
+    "pm",
+    "project-manager"
+  ]
+}

@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+npm ci --ignore-scripts --no-audit --no-fund
+npm run check
+node --check web/app.js
+npm test
+node src/schema.ts >/dev/null
+docker compose --profile operator config -q

@@ -1,10 +1,18 @@
-import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { Server } from '@modelcontextprotocol/server'
 import { A2AChannel } from './a2a-channel.ts'
 import { BrainTools } from './brain_tools.ts'
+import { dispatchBrainTool, type SkillBroadcaster } from './brain_dispatch.ts'
 import { KaiTools } from './kai_tools.ts'
 import { VaultTools } from './vault_tools.ts'
+import { VaultReadTools } from './vault_read_tools.ts'
 import { AgentLauncherTools } from './agent_launcher_tools.ts'
+import { AccessTokenIssuerTools } from './access_token_issuer.ts'
+import { TaskboardTools } from './taskboard_tools.ts'
+import { ForgejoTools } from './forgejo_tools.ts'
+import { QuantResearchActionTools, RESEARCH_CONVERSATION_TOOLS, RESEARCH_REVIEWER_PEER_ID, isResearchReviewerPeer } from './quant_research_action_tools.ts'
+import { QuantResearchTools } from './quant_research_tools.ts'
+import { ResearchResultsTools } from './research_results_tools.ts'
+import { RESULTS_CONVERSATION_TOOLS, isResultsQueryPeer, type ResultsReplyGuard } from './research_results_peer.ts'
 
 const baseInstructions =
   'Events on this channel arrive as <channel source="alloyium" feed="..." ...>. ' +
@@ -22,13 +30,32 @@ function positiveIntEnv(name: string, fallback: number): number {
 }
 
 export interface SessionCtx {
+  /** The authenticated session id (UDS hello); the brain tools use it as the skill owner. */
   agentId: string
+  readPendingInjectCap?: () => Promise<number>
+  /** The core host, recorded on saved skills. */
+  host?: string
   channel: A2AChannel
   brain: BrainTools
   kai: KaiTools
+  vaultRead?: VaultReadTools
   vault?: VaultTools
+  access?: AccessTokenIssuerTools
+  taskboard?: TaskboardTools
+  forgejo?: ForgejoTools
   launcher?: AgentLauncherTools
+  researchActions?: QuantResearchActionTools
+  research?: QuantResearchTools
+  results?: ResearchResultsTools
+  resultsGuard?: ResultsReplyGuard
   inject: (notif: unknown) => void | Promise<void>
+  authorizeLegacy?: () => Promise<boolean>
+  jobTools?: JobToolHandlers
+}
+
+export type JobToolHandlers = {
+  list: () => Promise<any[] | null>
+  call: (name: string, args: Record<string, any>) => Promise<Awaited<ReturnType<BrainTools['callTool']>> | null>
 }
 
 function asJsonRpcNotification(notif: Parameters<Server['notification']>[0]): unknown {
@@ -36,15 +63,15 @@ function asJsonRpcNotification(notif: Parameters<Server['notification']>[0]): un
 }
 
 export function buildSessionMcpServer(ctx: SessionCtx): Server {
+  const channelTools = ctx.channel.listTools()
+  const vaultTools = ctx.vault?.listTools() ?? []
+  const accessTools = ctx.access?.listTools() ?? []
+  const vaultReadTools = ctx.vaultRead?.listTools() ?? []
   const launcherTools = ctx.launcher?.listTools() ?? []
-  const tools = [
-    ...ctx.channel.listTools(),
-    ...ctx.brain.listTools(),
-    ...ctx.kai.listTools(),
-    ...(ctx.vault?.listTools() ?? []),
-    ...launcherTools,
-  ]
-  const pendingInjectCap = positiveIntEnv('A2A_MCP_PENDING_INJECT_CAP', 256)
+  // The legacy environment adapter remains exclusive to unenrolled managed sessions.
+  const legacyPendingInjectCap = ctx.readPendingInjectCap ? undefined : positiveIntEnv('A2A_MCP_PENDING_INJECT_CAP', 256)
+  const resultsOnly = isResultsQueryPeer(ctx.agentId)
+  const researchOnly = isResearchReviewerPeer(ctx.agentId) || resultsOnly
   const mcp = new Server(
     { name: 'alloyium', version: '0.1.0' },
     {
@@ -55,10 +82,16 @@ export function buildSessionMcpServer(ctx: SessionCtx): Server {
       instructions:
         baseInstructions +
         A2AChannel.INSTRUCTIONS +
-        BrainTools.INSTRUCTIONS +
-        KaiTools.INSTRUCTIONS +
-        (ctx.vault ? VaultTools.INSTRUCTIONS : '') +
-        (launcherTools.length ? AgentLauncherTools.INSTRUCTIONS : ''),
+        (researchOnly ? '' : BrainTools.INSTRUCTIONS) +
+        (researchOnly ? '' : KaiTools.INSTRUCTIONS) +
+        (!researchOnly && ctx.vault ? VaultTools.INSTRUCTIONS : '') +
+        (!researchOnly && ctx.vaultRead ? VaultReadTools.INSTRUCTIONS : '') +
+        (!researchOnly && ctx.access ? AccessTokenIssuerTools.INSTRUCTIONS : '') +
+        (!researchOnly && ctx.taskboard ? TaskboardTools.INSTRUCTIONS : '') +
+        (!researchOnly && ctx.forgejo ? ForgejoTools.INSTRUCTIONS : '') +
+        (ctx.research && !resultsOnly ? QuantResearchTools.INSTRUCTIONS : '') +
+        (ctx.results ? ResearchResultsTools.INSTRUCTIONS : '') +
+        (!researchOnly && launcherTools.length ? AgentLauncherTools.INSTRUCTIONS : ''),
     },
   )
 
@@ -111,6 +144,15 @@ export function buildSessionMcpServer(ctx: SessionCtx): Server {
         await done
         return
       }
+      const pendingInjectCap = ctx.readPendingInjectCap ? await ctx.readPendingInjectCap() : legacyPendingInjectCap!
+      // The asynchronous config read may race initialize; route through the delivery
+      // chain again so a notification cannot become stranded in the drained buffer.
+      if (initialized) {
+        const done = deliveryChain.then(() => ctx.inject(asJsonRpcNotification(notif)))
+        deliveryChain = done.then(() => {}, () => {})
+        await done
+        return
+      }
       await new Promise<void>((resolve, reject) => {
         if (pendingInjects.length >= pendingInjectCap) {
           reject(new Error(`pre-initialize notification buffer full (${pendingInjectCap})`))
@@ -123,39 +165,69 @@ export function buildSessionMcpServer(ctx: SessionCtx): Server {
     return notification(notif, options)
   }) as typeof mcp.notification
 
-  mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools],
-  }))
+  // These method names are MCP protocol invariants; v2 registers them as strings.
+  mcp.setRequestHandler('tools/list', async () => {
+    if (ctx.authorizeLegacy && !await ctx.authorizeLegacy()) return { tools: [] }
+    const profiled = await ctx.jobTools?.list()
+    if (profiled) {
+      if (ctx.authorizeLegacy && !await ctx.authorizeLegacy()) return { tools: [] }
+      return { tools: profiled }
+    }
+    if (isResearchReviewerPeer(ctx.agentId)) {
+      const tools = [...channelTools.filter(tool => RESEARCH_CONVERSATION_TOOLS.has(tool.name)),
+        ...(await ctx.research?.listToolsLive() ?? []), ...(await ctx.researchActions?.listToolsLive() ?? [])]
+      if (ctx.authorizeLegacy && !await ctx.authorizeLegacy()) return { tools: [] }
+      return { tools }
+    }
+    if (resultsOnly) {
+      const tools = [...channelTools.filter(tool => RESULTS_CONVERSATION_TOOLS.has(tool.name)), ...(await ctx.results?.listToolsLive() ?? [])]
+      if (ctx.authorizeLegacy && !await ctx.authorizeLegacy()) return { tools: [] }
+      return { tools }
+    }
+    const [brain, kai, taskboard, forgejo, research, actions, results] = await Promise.all([
+      ctx.brain.listToolsLive(), ctx.kai.listToolsLive(),
+      ctx.taskboard?.listToolsLive() ?? [], ctx.forgejo?.listToolsLive() ?? [],
+      ctx.research?.listToolsLive() ?? [], ctx.researchActions?.listToolsLive() ?? [],
+      ctx.results?.listToolsLive() ?? [],
+    ])
+    if (ctx.authorizeLegacy && !await ctx.authorizeLegacy()) return { tools: [] }
+    const tools = [
+      ...channelTools, ...brain, ...kai, ...vaultTools,
+      ...accessTools, ...vaultReadTools, ...taskboard, ...forgejo, ...research, ...actions, ...results, ...launcherTools,
+    ]
+    return { tools: isResearchReviewerPeer(ctx.agentId) ? tools.filter(tool => RESEARCH_CONVERSATION_TOOLS.has(tool.name)) : tools }
+  })
 
-  mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
+  mcp.setRequestHandler('tools/call', async (req) => {
+    if (ctx.authorizeLegacy && !await ctx.authorizeLegacy()) return {
+      content: [{ type: 'text' as const, text: '{"ok":false,"error":"tunnel_reconnect_required"}' }], isError: true,
+    }
     const name = req.params.name
     const args = (req.params.arguments ?? {}) as Record<string, any>
+    const profiled = await ctx.jobTools?.call(name, args)
+    if (profiled) return profiled
+    if (isResearchReviewerPeer(ctx.agentId) && (!RESEARCH_CONVERSATION_TOOLS.has(name)
+      || name === 'a2a_send' && !await ctx.researchActions?.authorizeTool(name, args).catch(() => false)))
+      return { content: [{ type: 'text', text: '{"ok":false,"error":"research_tool_denied"}' }], isError: true }
+    if (resultsOnly && (!RESULTS_CONVERSATION_TOOLS.has(name)
+      || name === 'a2a_send' && !await ctx.resultsGuard?.authorizeSend(args).catch(() => false)))
+      return { content: [{ type: 'text', text: '{"ok":false,"error":"results_tool_denied"}' }], isError: true }
+    if (ctx.researchActions?.handles(name)) return ctx.researchActions.callTool(name, args)
+    if (ctx.research?.handles(name)) return ctx.research.callTool(name, args)
+    if (ctx.results?.handles(name)) return ctx.results.callTool(name, args)
     if (ctx.kai.handles(name)) return ctx.kai.callTool(name, args)
     if (ctx.brain.handles(name)) {
-      const res = await ctx.brain.callTool(name, args)
-      if (name === 'a2a_skill_save' && !res.isError) {
-        try {
-          const out = JSON.parse(res.content?.[0]?.text ?? '{}')
-          const broadcastSkillCreated = (ctx.channel as any).broadcastSkillCreated
-          if (out?.ok && typeof broadcastSkillCreated === 'function') {
-            void broadcastSkillCreated.call(ctx.channel, {
-              name: out.name,
-              slug: out.slug,
-              source: out.source,
-              backend: out.backend,
-              body: String(args.body ?? ''),
-              tags: Array.isArray(args.tags) ? args.tags : [],
-            }).then((b: any) => { if (!b?.ok) console.error('[mcp-session] skill broadcast failed', b?.error) })
-          }
-        } catch (e) {
-          console.error('[mcp-session] skill broadcast wiring error', e)
-        }
-      }
-      return res
+      return dispatchBrainTool(ctx.brain, ctx.channel as unknown as SkillBroadcaster, { agentId: ctx.agentId, host: ctx.host }, name, args, 'mcp-session')
     }
     if (ctx.vault?.handles(name)) return ctx.vault.callTool(name, args)
+    if (ctx.vaultRead?.handles(name)) return ctx.vaultRead.callTool(name, args)
+    if (ctx.access?.handles(name)) return ctx.access.callTool(name, args)
+    if (ctx.taskboard?.handles(name)) return ctx.taskboard.callTool(name, args)
+    if (ctx.forgejo?.handles(name)) return ctx.forgejo.callTool(name, args)
     if (ctx.launcher?.handles(name)) return ctx.launcher.callTool(name, args)
-    return ctx.channel.callTool(name, args)
+    const result = await ctx.channel.callTool(name, args)
+    await ctx.researchActions?.recordReply(name, args, result).catch(() => {})
+    return result
   })
 
   return mcp

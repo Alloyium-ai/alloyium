@@ -1,0 +1,20 @@
+#!/bin/sh
+# Creates and removes only this trial's uniquely named Compose project.
+set -eu
+cd "$(dirname "$0")/.."
+export COMPOSE_PROJECT_NAME="alloyium-test-$(node -e 'process.stdout.write(require("node:crypto").randomBytes(8).toString("hex"))')"
+tmp="$(mktemp -d)"
+trap 'docker compose down --volumes --remove-orphans; rm -f "$tmp/users"; rmdir "$tmp"' EXIT
+docker compose up --build --wait --wait-timeout 280
+docker compose run --rm --no-deps -T verify
+umask 077
+# Read the isolated test handoff without ever emitting passwords to CI.
+docker compose run --rm --no-deps -T --entrypoint node first-login -e \
+'const fs=require("node:fs"),p="/state/login/accounts.json";const a=JSON.parse(fs.readFileSync(p));fs.unlinkSync(p);process.stdout.write(JSON.stringify(Object.fromEntries(a.accounts.map(x=>[x.username,x.password]))))' > "$tmp/users"
+if ! TRIAL_ACCOUNTS="$tmp/users" npm run browser; then
+  docker compose logs --no-log-prefix portal | grep -E '^request failed |^workspace polling failed' || true
+  exit 1
+fi
+docker compose down
+docker compose up --wait --wait-timeout 280
+docker compose run --rm --no-deps -T verify

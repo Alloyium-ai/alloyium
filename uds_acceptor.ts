@@ -1,9 +1,9 @@
 import { constants as FS } from 'node:fs'
 import { chmod, lstat, mkdir, unlink } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, resolve, sep } from 'node:path'
 import type { RedisClient } from 'bun'
 import type { A2ACore } from './a2a_core.ts'
-import { runHello } from './uds_hello.ts'
+import { runHello, publicSigningReferenceForPeer } from './uds_hello.ts'
 import {
   FRAME_TYPE_CTRL,
   FRAME_TYPE_MCP,
@@ -15,12 +15,14 @@ import {
 import type { CtrlRequestId, DecodedFrame } from './uds_frame.ts'
 import {
   UdsServerTransport,
+  UdsDrainTimeoutError,
   feedCtrlDelivered,
   feedCtrlSig,
   makeUdsInject,
   makeUdsSign,
 } from './uds_transport.ts'
 import type { DeliveryReply, SignReply } from './uds_transport.ts'
+import type { DeploymentContract } from './deployment_contract.ts'
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -32,14 +34,18 @@ export interface UdsAcceptorOptions {
   redis: RedisClient
   socketPath: string
   socketDir?: string
+  socketMountPath?: string // original directory mount; live references cannot escape it
   expectedUid?: number
   idleTimeoutMs?: number // close a connection that makes no frame progress for this long (0 disables)
   helloTimeoutMs?: number // bound the pre-auth hello/challenge/auth handshake (runHello default 5s)
   maxConnections?: number // total live UDS connections accepted by this core process
+  controlDrainTimeoutMs?: number // test/ops override for bounded CTRL/terminal flushes
+  deploymentContract?: Pick<DeploymentContract, 'deploymentId' | 'busId' | 'hostId'>
 }
 
 export interface UdsAcceptorHandle {
   socketPath: string
+  rebind(socketPath: string): Promise<void>
   close(): Promise<void>
 }
 
@@ -56,12 +62,17 @@ const DELIVERY_ACK_TIMEOUT_MS = Math.max(1_000, Number(process.env.A2A_DELIVERY_
 const DELIVERY_MAX_INFLIGHT = Math.max(1, Number(process.env.A2A_DELIVERY_MAX_INFLIGHT ?? 64) || 64)
 const DEFAULT_MAX_CONNECTIONS = positiveIntEnv('A2A_UDS_MAX_CONNECTIONS', 512)
 type BunSocket = any
-type BunServer = { stop: () => unknown }
+type BunServer = { stop: (closeActiveConnections?: boolean) => unknown }
 
 function positiveIntEnv(name: string, fallback: number): number {
   const raw = process.env[name]
   const parsed = raw === undefined || raw === '' ? fallback : Number(raw)
   const n = Math.trunc(parsed)
+  return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+function positiveDrainTimeout(value: number | undefined, fallback: number): number {
+  const n = Math.trunc(value ?? fallback)
   return Number.isFinite(n) && n > 0 ? n : fallback
 }
 
@@ -166,8 +177,32 @@ class UdsConnection {
       (bytes) => {
         if (this.phase === 'closed') return 0
         try {
-          // Bun's socket.write SHORT-WRITES under backpressure (does NOT buffer the remainder):
-          // return the accepted count so FrameWriter pauses and resumes from onWritableDrain().
+          // Return the count the socket ACTUALLY took, so FrameWriter pauses at that offset and
+          // resumes from onWritableDrain(). Never return a count the socket did not report.
+          //
+          // HISTORY, CORRECTED. The 11711 round rewrote this comment to claim that Bun's
+          // Socket.write() buffers the remainder in USERSPACE and always returns the full
+          // length, and that Bun's own socket therefore does NOT drive the short-write/resume
+          // path. That claim was WRONG, and the sysctl it quoted was not even from the host it
+          // named: 212992 is nodeb's net.core.wmem_default; nodea is 134217728 (128 MiB).
+          // The measurement was an artifact — that run wrote 12 MiB against nodea's 128 MiB
+          // kernel buffer, so it never reached the condition it was built to observe.
+          //
+          // What ticket 11729 measured on nodea (bun 1.3.14, real AF_UNIX stream socket, the
+          // peer deliberately paused mid-session):
+          //   * write() DOES short-write: successive writes returned 262144, then 73088, then 0.
+          //   * socket.bytesWritten IS a real kernel-acceptance counter: it FREEZES while the
+          //     peer stops reading (frozen at 133.07 MiB with 199.5 MiB handed over) and
+          //     advances again once the peer resumes, with the `drain` event firing on resume.
+          // So Bun's own socket DOES drive the short-write/resume path here, on any host whose
+          // AF_UNIX send buffer is smaller than what we push (nodeb: wmem_default 212992).
+          //
+          // The contract is transport-agnostic either way: a transport that reports a short
+          // count must lose no bytes — pause at the reported offset, resume from it. That is no
+          // longer a theoretical guard: tests/uds-backpressure-load.test.ts proves it against a
+          // REAL short-writing OS socket (56 kernel-level short writes on nodeb), not only a
+          // synthetic in-flight window, and returning the requested count instead of the
+          // written count turns that test red on the small-buffer host.
           return this.socket.write(bytes)
         } catch (err) {
           this.fail('socket_write_failed', err)
@@ -275,6 +310,7 @@ class UdsConnection {
       peerUid: peerUidFromSocket(this.socket),
       expectedUid: this.opts.expectedUid,
       helloTimeoutMs: this.opts.helloTimeoutMs,
+      deploymentContract: this.opts.deploymentContract,
     })
 
     if (this.phase === 'closed') return
@@ -296,24 +332,54 @@ class UdsConnection {
 
     const agentId = result.agentId
     const epoch = result.epoch
-    const transport = new UdsServerTransport(this.writer)
+    const onDrainTimeout = (err: Error) => this.fail('uds_drain_timeout', err)
+    const transport = new UdsServerTransport(this.writer, {
+      drainTimeoutMs: DELIVERY_ACK_TIMEOUT_MS,
+      onDrainTimeout,
+    })
     this.transport = transport
+    const flushDelivery = {
+      drainTimeoutMs: DELIVERY_ACK_TIMEOUT_MS,
+      onEvent: (event: string, fields = {}) => log(event === 'a2a_delivery_inflight_full' || event === 'a2a_delivery_drain_timeout' ? 'warn' : 'info', event, { agent_id: agentId, ...fields }),
+      onDrainTimeout,
+    }
     const delivery = result.deliveryCapable === true
       ? {
           pending: this.deliveryPending,
           epoch,
           timeoutMs: DELIVERY_ACK_TIMEOUT_MS,
           maxInflight: DELIVERY_MAX_INFLIGHT,
-          onEvent: (event: string, fields = {}) => log(event === 'a2a_delivery_inflight_full' ? 'warn' : 'info', event, { agent_id: agentId, ...fields }),
+          drainTimeoutMs: DELIVERY_ACK_TIMEOUT_MS,
+          onEvent: flushDelivery.onEvent,
+          onDrainTimeout,
         }
       : undefined
 
     const add = await this.opts.core.addUdsSession(agentId, {
       epoch,
+      authenticatedHello: {
+        sessionId: result.session!, deploymentId: result.deploymentId,
+        busId: result.busId, hostId: result.hostId,
+        publicKeySha256: result.publicKeySha256,
+      },
       transport,
-      ctxInject: makeUdsInject(this.writer, delivery),
-      externalSign: makeUdsSign({ writer: this.writer, pending: this.ctrlPending, timeoutMs: 10_000 }),
-    }, result.toolOnly ? { toolOnly: true } : {})
+      ctxInject: makeUdsInject(this.writer, delivery, flushDelivery),
+      externalSign: makeUdsSign({ writer: this.writer, pending: this.ctrlPending, timeoutMs: 10_000,
+        readSigningReference: () => publicSigningReferenceForPeer(this.opts.redis, result.agentId!),
+      }),
+    }, {
+      ...(result.toolOnly ? { toolOnly: true } : {}),
+      ...(result.toolOnly ? {} : { inboxInjectPaused: true }),
+      ...(result.toolOnly && result.inboxDbPath ? { inboxDbPath: result.inboxDbPath } : {}),
+      runtimeKind: 'shim-session',
+      mcpPath: 'shim',
+      protocolVersion: result.protocolVersion,
+      app: result.app,
+      featureTokens: [
+        ...(result.protoFeatures ?? []),
+        ...(result.deliveryCapable ? ['shim.delivered.v1'] : []),
+      ],
+    })
 
     if (this.phase === 'closed') {
       if (add.ok) {
@@ -351,14 +417,40 @@ class UdsConnection {
         break
       }
     }
+    this.opts.core.resumeUdsSessionInboxInject(agentId, epoch)
   }
 
   // FOLD5: await a real writer flush so a terminal hello CTRL ({t:ok}/{t:err}) reaches the peer
   // before the socket is torn down (otherwise the peer can see EOF instead of the hello result).
   private async flushTerminal(): Promise<void> {
     try {
-      await this.writer.drain()
-    } catch {}
+      await this.drainWriterBounded('terminal')
+    } catch (err) {
+      this.fail('writer_drain_failed', err)
+    }
+  }
+
+  private async drainWriterBounded(path: string): Promise<void> {
+    if (this.phase === 'closed') return
+    const timeoutMs = positiveDrainTimeout(this.opts.controlDrainTimeoutMs, DELIVERY_ACK_TIMEOUT_MS)
+    const startedAt = Date.now()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        this.writer.drain(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new UdsDrainTimeoutError(timeoutMs)), timeoutMs)
+        }),
+      ])
+    } catch (err) {
+      if (err instanceof UdsDrainTimeoutError) {
+        try { this.writer.close(err) } catch {}
+        log('warn', 'uds_acceptor_drain_timeout', { path, phase: this.phase, drain_ms: Date.now() - startedAt, drain_timeout_ms: timeoutMs })
+      }
+      throw err
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
   }
 
   private routeFrame(frame: DecodedFrame): void {
@@ -471,7 +563,7 @@ class UdsConnection {
   private flushWriter(): void {
     this.drainTail = this.drainTail
       .then(() => {
-        if (this.phase !== 'closed') return this.writer.drain()
+        if (this.phase !== 'closed') return this.drainWriterBounded('control')
       })
       .catch((err) => this.fail('writer_drain_failed', err))
   }
@@ -483,52 +575,57 @@ class UdsConnection {
 }
 
 export async function startUdsAcceptor(opts: UdsAcceptorOptions): Promise<UdsAcceptorHandle> {
-  const socketPath = opts.socketPath
+  let socketPath = opts.socketPath
   const socketDir = opts.socketDir ?? dirname(socketPath)
+  const socketMountPath = opts.socketMountPath ?? socketDir
+  const mountPrefix = socketMountPath.endsWith(sep) ? socketMountPath : `${socketMountPath}${sep}`
+  if (resolve(socketMountPath) !== socketMountPath || !socketPath.startsWith(mountPrefix)) {
+    throw new Error('public_local_core_socket_mount_changed')
+  }
   await prepareSocketPath(socketDir, socketPath)
 
   const live = new Set<UdsConnection>()
   const bySocket = new WeakMap<object, UdsConnection>()
   const maxConnections = Math.max(1, Math.trunc(opts.maxConnections ?? DEFAULT_MAX_CONNECTIONS) || DEFAULT_MAX_CONNECTIONS)
 
+  const bind = (path: string): BunServer => Bun.listen({
+    unix: path,
+    socket: {
+      open(socket: BunSocket) {
+        if (live.size >= maxConnections) {
+          log('warn', 'uds_connection_limit_exceeded', { live: live.size, max_connections: maxConnections })
+          destroySocket(socket)
+          return
+        }
+        const conn = new UdsConnection(socket, opts, () => live.delete(conn))
+        bySocket.set(socket, conn)
+        live.add(conn)
+        conn.start()
+      },
+      data(socket: BunSocket, chunk: Uint8Array) {
+        bySocket.get(socket)?.onData(chunk)
+      },
+      drain(socket: BunSocket) {
+        bySocket.get(socket)?.onWritableDrain()
+      },
+      close(socket: BunSocket) {
+        void bySocket.get(socket)?.teardown()
+        bySocket.delete(socket)
+      },
+      end(socket: BunSocket) {
+        void bySocket.get(socket)?.teardown()
+        bySocket.delete(socket)
+      },
+      error(socket: BunSocket, err: unknown) {
+        log('warn', 'uds_socket_error', errFields(err))
+        void bySocket.get(socket)?.teardown()
+        bySocket.delete(socket)
+      },
+    } as any,
+  } as any) as BunServer
   let server: BunServer
   try {
-    server = Bun.listen({
-      unix: socketPath,
-      socket: {
-        open(socket: BunSocket) {
-          if (live.size >= maxConnections) {
-            log('warn', 'uds_connection_limit_exceeded', { live: live.size, max_connections: maxConnections })
-            destroySocket(socket)
-            return
-          }
-          const conn = new UdsConnection(socket, opts, () => live.delete(conn))
-          bySocket.set(socket, conn)
-          live.add(conn)
-          conn.start()
-        },
-        data(socket: BunSocket, chunk: Uint8Array) {
-          bySocket.get(socket)?.onData(chunk)
-        },
-        drain(socket: BunSocket) {
-          bySocket.get(socket)?.onWritableDrain()
-        },
-        close(socket: BunSocket) {
-          void bySocket.get(socket)?.teardown()
-          bySocket.delete(socket)
-        },
-        end(socket: BunSocket) {
-          void bySocket.get(socket)?.teardown()
-          bySocket.delete(socket)
-        },
-        error(socket: BunSocket, err: unknown) {
-          log('warn', 'uds_socket_error', errFields(err))
-          void bySocket.get(socket)?.teardown()
-          bySocket.delete(socket)
-        },
-      } as any,
-    } as any) as BunServer
-
+    server = bind(socketPath)
     await chmod(socketPath, SOCK_MODE)
   } catch (err) {
     if (server!) {
@@ -539,12 +636,58 @@ export async function startUdsAcceptor(opts: UdsAcceptorOptions): Promise<UdsAcc
   }
 
   let closePromise: Promise<void> | undefined
+  let rebindChain = Promise.resolve()
+  const listeners = new Set([server])
+  const rebind = async (nextPath: string): Promise<void> => {
+    if (closePromise) throw new Error('uds_acceptor_closed')
+    if (nextPath === socketPath) return
+    if (resolve(nextPath) !== nextPath || !nextPath.startsWith(mountPrefix)) {
+      throw new Error('public_local_core_socket_mount_changed')
+    }
+    // Reject aliases before creating or chmodding any directory inside the original mount.
+    for (let current = nextPath;; current = dirname(current)) {
+      try {
+        const stat = await lstat(current)
+        if (stat.isSymbolicLink()) throw new Error('public_local_core_socket_mount_changed')
+        if (current === nextPath) throw new Error('uds_revised_socket_path_occupied')
+      } catch (error) { if (!isEnoent(error)) throw error }
+      if (current === socketMountPath) break
+    }
+    await prepareSocketPath(dirname(nextPath), nextPath)
+    let next: BunServer | undefined
+    try {
+      next = bind(nextPath)
+      await chmod(nextPath, SOCK_MODE)
+    } catch (error) {
+      try { await next?.stop() } catch {}
+      await unlinkSocketIfSocket(nextPath)
+      throw error
+    }
+    const previous = socketPath
+    const previousServer = server
+    listeners.add(next)
+    socketPath = nextPath; server = next
+    // Bun listener.stop() closes admission only. Existing authenticated sockets keep
+    // their transport and delivery state; no agent or in-flight MCP call is restarted.
+    await Promise.resolve(previousServer.stop(false))
+    listeners.delete(previousServer)
+    await unlinkSocketIfSocket(previous)
+    log('info', 'uds_listener_live_revision_applied', { previous, socket: nextPath })
+  }
   return {
-    socketPath,
+    get socketPath() { return socketPath },
+    rebind(nextPath): Promise<void> {
+      const operation = rebindChain.then(() => rebind(nextPath))
+      rebindChain = operation.catch(() => {})
+      return operation
+    },
     close(): Promise<void> {
       closePromise ??= (async () => {
+        await rebindChain
         let stopErr: unknown
-        try { await Promise.resolve(server.stop()) } catch (err) { stopErr = err }
+        for (const listener of listeners) {
+          try { await Promise.resolve(listener.stop()) } catch (err) { stopErr = err }
+        }
         await Promise.allSettled([...live].map((conn) => conn.teardown()))
         await unlinkSocketIfSocket(socketPath)
         if (stopErr) throw stopErr

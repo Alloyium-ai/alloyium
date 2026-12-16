@@ -1,0 +1,54 @@
+FROM node@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392 AS web
+WORKDIR /web
+ENV TMPDIR=/web/build-tmp
+RUN mkdir -p "$TMPDIR"
+COPY experimental/kernel-enforcer/web/package.json experimental/kernel-enforcer/web/package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY experimental/kernel-enforcer/web .
+RUN npm run build && npx tsc --noEmit && npm audit
+
+FROM golang@sha256:5cf287a799e6b94384bad13d16b14904c531f51ba65792237e122ce42b392f61 AS checks
+WORKDIR /src
+ENV TMPDIR=/src/build-tmp
+RUN mkdir -p "$TMPDIR"
+COPY experimental/kernel-enforcer/go.mod experimental/kernel-enforcer/go.sum ./
+RUN go mod download
+COPY experimental/kernel-enforcer/cmd cmd
+COPY experimental/kernel-enforcer/internal internal
+COPY experimental/kernel-enforcer/Makefile ./
+RUN --mount=type=cache,id=kernel-poc-go127,target=/home/dev/.cache/go-build,sharing=locked go test -race ./... && CGO_ENABLED=0 go build -trimpath -o /control-plane ./cmd/control-plane
+
+FROM oven/bun@sha256:9dba1a1b43ce28c9d7931bfc4eb00feb63b0114720a0277a8f939ae4dfc9db6f AS config
+WORKDIR /src
+ENV TMPDIR=/src/build-tmp
+RUN mkdir -p "$TMPDIR"
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --ignore-scripts
+COPY *.ts ./
+COPY scripts scripts
+COPY portable portable
+COPY lib lib
+COPY migrations migrations
+# The root modules import JSON contracts from config/ (pm_identity.ts and others); bun build needs them.
+COPY config/*.json config/
+COPY experimental/kernel-enforcer/runtime-config experimental/kernel-enforcer/runtime-config
+COPY experimental/kernel-enforcer/deployment experimental/kernel-enforcer/deployment
+RUN bun test experimental/kernel-enforcer/runtime-config && bun build --compile experimental/kernel-enforcer/runtime-config/adapter.ts --outfile /config-adapter && bun build --compile experimental/kernel-enforcer/runtime-config/fixture.ts --outfile /config-fixture && bun build --compile scripts/runtime-config.ts --outfile /runtime-config-cli && bun build --compile scripts/enroll-runtime-config-consumer.ts --outfile /config-enroll
+
+FROM checks AS tools
+COPY --from=config /config-fixture /config-fixture
+
+FROM ubuntu@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* && groupadd -g 10001 control && useradd -u 10001 -g 10001 -d /var/lib/alloyium-control -s /usr/sbin/nologin control && mkdir -p /var/lib/alloyium-control /var/backups/alloyium-control && chown 10001:10001 /var/lib/alloyium-control /var/backups/alloyium-control
+COPY --from=checks /control-plane /opt/alloyium-control/control-plane
+COPY --from=web /web/dist /opt/alloyium-control/web
+COPY experimental/kernel-enforcer/README.md /opt/alloyium-control/docs/
+COPY experimental/kernel-enforcer/deployment /opt/alloyium-control/deployment/
+COPY --from=config /config-adapter /opt/alloyium-control/config-adapter
+COPY --from=config /runtime-config-cli /opt/alloyium-control/runtime-config-cli
+COPY --from=config /config-enroll /opt/alloyium-control/config-enroll
+ENV CONTROL_DATA_DIR=/var/lib/alloyium-control CONTROL_WEB_DIR=/opt/alloyium-control/web
+LABEL org.opencontainers.image.title="AgentGate" org.opencontainers.image.version="0.2.6" org.opencontainers.image.licenses="AGPL-3.0-only"
+USER 10001:10001
+EXPOSE 8930
+ENTRYPOINT ["/opt/alloyium-control/control-plane"]

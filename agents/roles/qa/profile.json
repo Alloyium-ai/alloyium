@@ -1,0 +1,22 @@
+{
+  "schema": "a2a.agent.profile.v1",
+  "profile_id": "qa",
+  "role": "qa",
+  "display_name": "QA",
+  "soul": {
+    "path": "SOUL.md",
+    "required": true,
+    "max_bytes": 24576,
+    "inject": "bootstrap"
+  },
+  "prompt": {
+    "bootstrap_once": true,
+    "max_bootstrap_bytes": 32768,
+    "max_turn_header_bytes": 2048
+  },
+  "memory": {
+    "namespace": "roles/qa",
+    "save_skills": true,
+    "startup_recall": []
+  }
+}

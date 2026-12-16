@@ -1,0 +1,9 @@
+{
+  "connectTimeoutMs": 1000,
+  "deliveryTimeoutMs": 10000,
+  "pollIntervalMs": 25,
+  "testTimeoutMs": 20000,
+  "probeTimeoutMs": 3000,
+  "unavailableNatsUrl": "nats://127.0.0.1:14222",
+  "unavailableRedisUrl": "redis://127.0.0.1:16379"
+}

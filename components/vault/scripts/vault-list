@@ -1,0 +1,76 @@
+#!/bin/bash
+# vault-list: List/search secrets in the Alloyium vault.
+#
+# Usage:
+#   vault-list                          # List all secrets
+#   vault-list --group api-keys         # List secrets in a group
+#   vault-list --search git-service         # Search by text
+#   vault-list --tag critical           # Filter by tag
+#
+# Environment:
+#   VAULT_URL   - Vault API URL (default: http://localhost:8484)
+#   VAULT_TOKEN - Bearer token for authentication (required)
+
+set -uo pipefail
+
+VAULT_URL="${VAULT_URL:-http://localhost:8484}"
+VAULT_TOKEN="${VAULT_TOKEN:?Error: VAULT_TOKEN environment variable is not set}"
+
+GROUP=""
+SEARCH=""
+TAG=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --group)
+            GROUP="$2"
+            shift 2
+            ;;
+        --search)
+            SEARCH="$2"
+            shift 2
+            ;;
+        --tag)
+            TAG="$2"
+            shift 2
+            ;;
+        *)
+            echo "Usage: vault-list [--group <path>] [--search <query>] [--tag <tag>]" >&2
+            exit 1
+            ;;
+    esac
+done
+
+# Build URL-encoded query string safely using Python
+QUERY_STRING=$(python3 -c "
+import urllib.parse, sys
+params = {}
+if sys.argv[1]: params['group'] = sys.argv[1]
+if sys.argv[2]: params['search'] = sys.argv[2]
+if sys.argv[3]: params['tag'] = sys.argv[3]
+print(urllib.parse.urlencode(params))
+" "$GROUP" "$SEARCH" "$TAG")
+
+RESPONSE=$(curl -sf --max-time 10 \
+    -H "Authorization: Bearer $VAULT_TOKEN" \
+    "$VAULT_URL/v1/secrets/?$QUERY_STRING" 2>/dev/null)
+EXIT_CODE=$?
+
+if [ $EXIT_CODE -ne 0 ]; then
+    echo "Error: Failed to list secrets" >&2
+    exit 1
+fi
+
+# Pretty-print paths
+echo "$RESPONSE" | python3 -c "
+import json, sys
+entries = json.load(sys.stdin)
+if not entries:
+    print('No secrets found.')
+else:
+    print(f'Found {len(entries)} secret(s):')
+    for e in entries:
+        tags = ', '.join(e.get('tags', []))
+        tag_str = f' [{tags}]' if tags else ''
+        print(f'  {e[\"path\"]}{tag_str}')
+"

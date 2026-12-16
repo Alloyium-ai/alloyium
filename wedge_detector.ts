@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { randomUUID } from 'node:crypto'
-import { RedisClient } from 'bun'
+import type { RedisClient } from 'bun'
+import { createResilientRedis } from './redis_client.ts'
 import { A2AChannel } from './a2a-channel.ts'
 import { AGENT_BEAT_SCHEMA, AGENT_BEAT_TOPIC, defaultBeatEmitterId, type AgentBeat } from './agent_beat.ts'
 
@@ -116,7 +117,7 @@ export function loadDetectorConfig(env = process.env): DetectorConfig {
     livenessClassPrefix: env.WEDGE_LIVENESS_CLASS_PREFIX || 'alloyium:a2a:liveness-class:',
     statePrefix: env.WEDGE_STATE_PREFIX || 'alloyium:a2a:wedge-detector:state:',
     highwaterPrefix: env.WEDGE_HIWATER_PREFIX || 'alloyium:a2a:wedge-detector:hiwater:',
-    redisUrl: env.REDIS_URL || 'redis://redis:6379',
+    redisUrl: env.REDIS_URL || 'redis://127.0.0.1:6379',
     redisOpTimeoutMs: num(env.WEDGE_REDIS_TIMEOUT_MS, 2500),
     evalIntervalMs: num(env.WEDGE_EVAL_INTERVAL_MS, 30_000),
     beatCadenceMs: cadence,
@@ -442,7 +443,7 @@ export class WedgeDetector {
     // NB: initialize `redis` inside the ctor body — a class field initializer
     // (`= new RedisClient(this.cfg.redisUrl)`) runs BEFORE the `cfg` parameter
     // property is assigned, so `this.cfg` is undefined there → construction throws.
-    this.redis = new RedisClient(this.cfg.redisUrl)
+    this.redis = createResilientRedis(this.cfg.redisUrl, { label: 'wedge-detector' })
     this.a2a = new A2AChannel((content, attrs) => this.onInbound(content, attrs), {
       enabled: true,
       agentId: cfg.detectorId,

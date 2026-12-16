@@ -1,0 +1,238 @@
+{
+  "stock": [
+    {
+      "name": "Engineering",
+      "icon": "code",
+      "skills": [
+        182,
+        217,
+        249,
+        313,
+        342,
+        418
+      ],
+      "concepts": [
+        104,
+        123,
+        131,
+        168,
+        198,
+        224
+      ],
+      "scripts": [
+        58,
+        68,
+        92,
+        100,
+        132,
+        168
+      ]
+    },
+    {
+      "name": "Operations",
+      "icon": "settings",
+      "skills": [
+        103,
+        142,
+        163,
+        197,
+        264,
+        301
+      ],
+      "concepts": [
+        63,
+        81,
+        114,
+        126,
+        143,
+        177
+      ],
+      "scripts": [
+        29,
+        38,
+        52,
+        79,
+        85,
+        106
+      ]
+    },
+    {
+      "name": "Finance",
+      "icon": "bank",
+      "skills": [
+        76,
+        98,
+        122,
+        129,
+        165,
+        203
+      ],
+      "concepts": [
+        48,
+        65,
+        69,
+        82,
+        109,
+        124
+      ],
+      "scripts": [
+        15,
+        19,
+        32,
+        40,
+        43,
+        59
+      ]
+    },
+    {
+      "name": "Support",
+      "icon": "support",
+      "skills": [
+        111,
+        144,
+        152,
+        201,
+        229,
+        267
+      ],
+      "concepts": [
+        42,
+        51,
+        71,
+        94,
+        108,
+        147
+      ],
+      "scripts": [
+        17,
+        29,
+        32,
+        35,
+        47,
+        55
+      ]
+    }
+  ],
+  "adoption": {
+    "scope": "all depts in the isolated reuse example, one complete month. Every item was active and authorized at event time.",
+    "items": {
+      "s1": {
+        "kind": "skill",
+        "author": "alex",
+        "origin": "engineering",
+        "active_at_close": true
+      },
+      "c1": {
+        "kind": "concept",
+        "author": "alex",
+        "origin": "engineering",
+        "active_at_close": true
+      },
+      "p1": {
+        "kind": "script",
+        "author": "alex",
+        "origin": "engineering",
+        "active_at_close": true
+      },
+      "c2": {
+        "kind": "concept",
+        "author": "alex",
+        "origin": "engineering",
+        "active_at_close": true
+      },
+      "s2": {
+        "kind": "skill",
+        "author": "alex",
+        "origin": "engineering",
+        "active_at_close": false
+      }
+    },
+    "events": [
+      {
+        "task": "j1",
+        "item": "s1",
+        "consumer": "maya",
+        "unit": "engineering",
+        "outcome": "applied"
+      },
+      {
+        "task": "j1",
+        "item": "s1",
+        "consumer": "maya",
+        "unit": "engineering",
+        "outcome": "applied"
+      },
+      {
+        "task": "j1",
+        "item": "c1",
+        "consumer": "maya",
+        "unit": "engineering",
+        "outcome": "decision_accepted"
+      },
+      {
+        "task": "j2",
+        "item": "s1",
+        "consumer": "sam",
+        "unit": "operations",
+        "outcome": "applied"
+      },
+      {
+        "task": "j2",
+        "item": "p1",
+        "consumer": "sam",
+        "unit": "operations",
+        "outcome": "dry_run"
+      },
+      {
+        "task": "j3",
+        "item": "p1",
+        "consumer": "alex",
+        "unit": "engineering",
+        "outcome": "execution_succeeded"
+      },
+      {
+        "task": "j4",
+        "item": "s2",
+        "consumer": "sam",
+        "unit": "operations",
+        "outcome": "applied"
+      },
+      {
+        "task": "j5",
+        "item": "c2",
+        "consumer": "maya",
+        "unit": "engineering",
+        "outcome": "retrieved"
+      },
+      {
+        "task": "j6",
+        "item": "p1",
+        "consumer": null,
+        "unit": "operations",
+        "outcome": "execution_succeeded"
+      },
+      {
+        "task": "j7",
+        "item": "p1",
+        "consumer": "maya",
+        "unit": "engineering",
+        "outcome": "failed"
+      },
+      {
+        "task": "j8",
+        "item": "c2",
+        "consumer": "sam",
+        "unit": "operations",
+        "outcome": "cited"
+      }
+    ],
+    "expected": {
+      "active": 4,
+      "reused": 3,
+      "events": 4,
+      "cross_unit": 2,
+      "reused_active": 2,
+      "reuse_rate": 0.5
+    }
+  }
+}

@@ -1,0 +1,49 @@
+[project]
+name = "alloyium-vault"
+version = "0.1.0"
+description = "Local-first encrypted credential vault for Alloyium agents."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { file = "LICENSE" }
+keywords = ["agent-vault", "alloyium", "fastapi", "keepass", "kdbx", "secrets"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Framework :: FastAPI",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+  "fastapi>=0.115,<1.0",
+  "uvicorn[standard]>=0.34,<1.0",
+  "pykeepass>=4.1,<5.0",
+  "pydantic>=2.0,<3.0",
+  "requests>=2.31,<3.0",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest>=8.0,<9.0",
+  "pytest-asyncio>=0.25,<1.0",
+  "httpx>=0.28,<1.0",
+]
+
+[project.scripts]
+alloyium-vault-init = "scripts.init_vault:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["audit_logger", "vault_api", "vault_auth", "vault_client", "vault_engine"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["scripts*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"

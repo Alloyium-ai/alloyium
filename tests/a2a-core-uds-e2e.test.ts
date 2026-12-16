@@ -1,3 +1,4 @@
+import { agentInboxPath } from '../agent_inbox_storage.ts'
 import { test, expect, describe, beforeAll, afterAll } from 'bun:test'
 import { Buffer } from 'node:buffer'
 import { mkdir, rm } from 'node:fs/promises'
@@ -5,12 +6,13 @@ import { hostname } from 'node:os'
 import { connect, type NatsConnection } from 'nats'
 import { RedisClient } from 'bun'
 import { A2ACore } from '../a2a_core.ts'
+import { A2AInboxStore } from '../a2a_inbox_store.ts'
 import { startUdsAcceptor } from '../uds_acceptor.ts'
 import { FrameDecoder, FrameWriter, FRAME_TYPE_CTRL, FRAME_TYPE_MCP } from '../uds_frame.ts'
 import { requireBus } from './_require_bus.ts'
 
-const NATS_URL = process.env.NATS_URL ?? 'nats://nats:4222'
-const REDIS_URL = process.env.REDIS_URL ?? 'redis://redis:6379'
+const NATS_URL = process.env.NATS_URL ?? 'nats://127.0.0.1:4222'
+const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'
 const PROBE_KEY = 'alloyium:a2a:e2e:probe'
 
 let available = true
@@ -184,7 +186,10 @@ async function nextMcpResponse(client: Awaited<ReturnType<typeof connectClient>>
   }
 }
 
-async function completeHello(client: Awaited<ReturnType<typeof connectClient>>): Promise<{ t: 'ok'; session: string; epoch: number }> {
+async function completeHello(
+  client: Awaited<ReturnType<typeof connectClient>>,
+  opts: { toolOnly?: boolean; inboxDbPath?: string } = {},
+): Promise<{ t: 'ok'; session: string; epoch: number }> {
   await client.sendCtrl({
     t: 'hello',
     v: 1,
@@ -192,6 +197,8 @@ async function completeHello(client: Awaited<ReturnType<typeof connectClient>>):
     host: hostname(),
     pid: process.pid,
     subsKey: `subs-${agentId}-${crypto.randomUUID()}`,
+    ...(opts.toolOnly === undefined ? {} : { toolOnly: opts.toolOnly }),
+    ...(opts.inboxDbPath === undefined ? {} : { inboxDbPath: opts.inboxDbPath }),
   })
 
   const challenge = await client.nextCtrl()
@@ -299,7 +306,7 @@ describe.skipIf(!available)('A2ACore + UDS acceptor E2E', () => {
       expect(Array.isArray(toolsList.result?.tools)).toBe(true)
 
       const names = new Set((toolsList.result.tools as any[]).map((t) => t.name))
-      const coreNames = new Set(core!.listTools(agentId).map((t: any) => t.name))
+      const coreNames = new Set((await core!.listTools(agentId)).map((t: any) => t.name))
       for (const name of requiredTools) {
         expect(names.has(name)).toBe(true)
         expect(coreNames.has(name)).toBe(true)
@@ -322,5 +329,91 @@ describe.skipIf(!available)('A2ACore + UDS acceptor E2E', () => {
 
     expect(await waitFor(() => !core!.hasSession(agentId), 15_000)).toBe(true)
     expect(core!.sessionCount()).toBe(0)
+  }, 45_000)
+
+  test('toolOnly session uses the owning gateway inbox DB for in-turn wait', async () => {
+    expect(core).toBeDefined()
+    expect(acceptor).toBeDefined()
+    expect(signKey).toBeDefined()
+
+    const inboxDbPath = `${tempDir}/toolonly-inbox.sqlite3`
+    const client = await connectClient(acceptor!.socketPath)
+    let writerStore: A2AInboxStore | undefined
+    try {
+      const ok = await completeHello(client, { toolOnly: true, inboxDbPath })
+      expect(ok.epoch).toBeGreaterThanOrEqual(1)
+
+      expect(await waitFor(() => core!.hasSession(agentId))).toBe(true)
+      const tools = await core!.listTools(agentId)
+      expect(tools.map((t: any) => t.name)).toContain('a2a-inbox-messages')
+
+      await client.sendMcp({
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-06-18',
+          capabilities: {},
+          clientInfo: { name: 'toolonly-e2e', version: '1' },
+        },
+      })
+      const init = await nextMcpResponse(client, 11)
+      expect(init.error).toBeUndefined()
+      await client.sendMcp({ jsonrpc: '2.0', method: 'notifications/initialized' })
+
+      await client.sendMcp({
+        jsonrpc: '2.0',
+        id: 12,
+        method: 'tools/call',
+        params: {
+          name: 'a2a-inbox-messages',
+          arguments: {
+            action: 'wait',
+            from: 'worker-a',
+            type: 'reply',
+            corr: 'req-toolonly-1',
+            schema: 'codex.job.completed.v1',
+            job_id: 'job-toolonly-1',
+            timeout_ms: 3000,
+            poll_ms: 50,
+          },
+        },
+      })
+
+      // The receiver owns the mapping. A client-supplied path cannot select another database.
+      const owned = agentInboxPath(core!.inboxRoot,agentId)
+      expect(owned).not.toBe(inboxDbPath)
+      writerStore = new A2AInboxStore(owned)
+      await Bun.sleep(100)
+      writerStore.store({
+        recipient: agentId,
+        envelope: {
+          id: 'env-toolonly-result-1',
+          from: 'worker-a',
+          to: agentId,
+          type: 'reply',
+          corr: 'req-toolonly-1',
+          ts: new Date().toISOString(),
+          body: JSON.stringify({ schema: 'codex.job.completed.v1', job_id: 'job-toolonly-1', verdict: 'pass' }),
+        },
+      })
+
+      const call = await nextMcpResponse(client, 12, 10_000)
+      expect(call.error).toBeUndefined()
+      const parsed = JSON.parse(call.result?.content?.[0]?.text ?? '{}')
+      expect(parsed).toMatchObject({ ok: true, self: agentId, timed_out: false })
+      expect(parsed.messages).toHaveLength(1)
+      expect(parsed.messages[0]).toMatchObject({
+        id: 'env-toolonly-result-1',
+        from: 'worker-a',
+        corr: 'req-toolonly-1',
+        type: 'reply',
+      })
+    } finally {
+      try { writerStore?.close() } catch {}
+      client.close()
+    }
+
+    expect(await waitFor(() => !core!.hasSession(agentId), 15_000)).toBe(true)
   }, 45_000)
 })

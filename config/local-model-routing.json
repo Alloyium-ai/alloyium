@@ -1,0 +1,65 @@
+{
+  "_comment": [
+    "All local inference uses the LiteLLM gateway. Direct model servers are not routing targets.",
+    "Index 0 is primary. Selection matches the requested gateway alias exactly.",
+    "The alias registry is config/oneshot-endpoint-registry.json.",
+    "The launcher and gateway probe GET <baseUrl>/models with the configured API key environment variable.",
+    "Supply each caller own gateway key through its secret environment. Keys never belong in this file.",
+    "An unavailable alias fails closed. Routing never selects a hosted provider as a fallback.",
+    "wireApi remains responses for the Codex CLI.",
+    "The dispatcher explicitly requests the first route alias. An unset worker model uses the separate Codex default."
+  ],
+  "enabled": true,
+  "probeTimeoutMs": 4000,
+  "endpoints": [
+    {
+      "id": "gateway_nodea",
+      "label": "LiteLLM nodea",
+      "baseUrl": "http://127.0.0.1:4000/v1",
+      "model": "nodea-llm",
+      "wireApi": "responses",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "apiKeyEnv": "LLM_GATEWAY_API_KEY"
+    },
+    {
+      "id": "gateway_east",
+      "label": "LiteLLM east",
+      "baseUrl": "http://127.0.0.1:4000/v1",
+      "model": "east-llm",
+      "wireApi": "responses",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "apiKeyEnv": "LLM_GATEWAY_API_KEY"
+    },
+    {
+      "id": "gateway_west",
+      "label": "LiteLLM west",
+      "baseUrl": "http://127.0.0.1:4000/v1",
+      "model": "west-llm",
+      "wireApi": "responses",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra"
+      ],
+      "apiKeyEnv": "LLM_GATEWAY_API_KEY"
+    }
+  ],
+  "gatewayBaseUrl": "http://127.0.0.1:4000/v1"
+}

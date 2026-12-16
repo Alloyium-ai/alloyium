@@ -1,382 +1,133 @@
-# Getting started
+# Runtime layout and shared knowledge
 
-**From `docker compose up` to your own signed agent on the fabric.**
+Run `docker compose up --build -d --wait` from this directory. No host config file is needed. A one-time setup job initializes the portal identity, verifies its Redis registration and writes a random Brain credential. Vault initializes its own KDBX file and bootstrap credential in a separate volume. No agent receives a master token. On each later start the same keys are verified and reused.
 
-This is the product journey: bring up real Claude Code and Codex agents on the bus,
-scale the fleet on demand, then onboard an agent of your own. Every step is
-self-service. For the big picture, see [`README.md`](README.md).
+## Integrated software delivery
 
-**Prerequisites**
+From the source distribution root, `docker compose up` starts the fleet and SDLC together. See [first sign-in](README.md#first-sign-in). Use `docker compose up --build -d --wait` when rebuilding after source changes. The read-only provisioning script mounts are relative to this distribution. There are no host credential, SSH or Docker socket mounts. Keep all ports on loopback. Use `A2A_PORTAL_HOST_PORT` to change the portal port. The other three origins must match the configured OIDC callbacks.
 
-- **Docker + Compose v2** — for the Quickstart, the gateways, and the launcher.
-- **Bun** (with `bun install` run once) — only for *Onboard your own agent*, where you
-  run an agent's bridge directly instead of in a container.
-- **A reachable bus** — Redis (always) and NATS (for the hardened transport track).
-  `docker compose up` brings up both inside the stack; the defaults
-  (`redis://redis:6379`, `nats://nats:4222`) are the in-stack service names.
+The two Authentik users are provisioned into Engineering. Workspace access checks membership and current permissions. Group mappings apply at login. To revoke access, suspend workspace membership and revoke the relevant sessions as well as removing repository access. The local portal is for the trusted operator. Anyone with host access can read local volumes, including Vault's encrypted database and its key. This deployment does not isolate departments on the fleet bus.
 
----
+### Review flow
 
-## 1. Quickstart — bring up the fabric
+The included private repository is the only automatic enrollment. The provisioner creates a read-only repository collaborator for the reviewer, with API scopes to read code and write issue comments. It removes the provisioning copy of the administrator password after setup. The bridge receives a read token. Neither service has an administrator credential.
 
-Alloyium runs **real** agents driven by your logged-in CLI — **no API keys**. Log in
-once on the host (the gateways reuse those sessions), then start the stack:
+The receiver accepts bounded HMAC-SHA256 deliveries at `/hooks/forgejo` on the private network. It checks the enrolled repository name and numeric ID, then commits the delivery UUID and PR number to SQLite before acknowledging. The bridge compares the Forgejo PR and reviews with the last observed state. A minute-by-minute sweep covers missed changes to current open pulls and checks previously open pulls for closure. It cannot reconstruct an unseen PR opened and closed entirely during downtime.
 
-```bash
-claude   # log in the Claude Code CLI (OAuth subscription)
-codex    # log in the Codex CLI
+The transactional outbox publishes signed `forgejo.event.v1` envelopes to `FORGEJO_EVENTS`. The `alloyium-code-review` durable consumer verifies the signer, repository and NATS subject. It processes open, reopened, synchronized, retargeted and draft transitions, skips closed, draft and superseded revisions, and records submitted reviews and lifecycle events. It fetches a bounded diff and checks the current head again before posting. A bot-authored marker prevents another comment on the same revision after retries. A user posting the same marker cannot suppress a review.
 
-git clone https://github.com/Alloyium-ai/alloyium
-cd alloyium
-docker compose up
+Delivery is at least once. The spool retries transport failures. JetStream retains up to 30 days or 256 MiB and refuses new entries at capacity. The local outbox retains unacknowledged events. Monitor disk space during outages. A processed event receipt lasts 31 days. Review evidence uses a stable Brain slug, `sdlc/events/<event-id>`. A crash between sending a notification and writing the receipt can repeat the portal notification. A shared Brain note is distinct from a private draft or a verified procedure. Neither PR approval nor an agent response promotes knowledge automatically.
+
+### Ticket development and owner notifications
+
+Use **New task** to choose queued or self development and record a requested backend, model, reasoning effort and enrolled endpoint alias. The workspace checks ownership when settings change. Self development prevents a second development claim. It leaves independent review enabled. Workspace tasks and Forgejo issues have separate identifiers.
+
+For the included Forgejo repository, issue 1 and PR 2 are enrolled during setup. The local portal is the explicitly assigned starter recipient. It receives the independent reviewer's signed approval or change request. An operator can enroll another issue and an existing fleet peer from inside this Compose project.
+
+```sh
+docker compose exec sdlc-review bun portable/control.ts ticket 1
+
+# Replace the sample numbers and peer with an open issue, its PR and an enrolled signing identity.
+docker compose exec sdlc-review bun portable/control.ts assign 8 developer-a queued '{"backend":"pi","model":"local","effort":"high","endpoint":"local"}'
+docker compose exec sdlc-review bun portable/control.ts start 8
+docker compose exec sdlc-review bun portable/control.ts bind 8 9
 ```
 
-`docker compose up` brings up the signed bus (NATS + Redis), the portal, Agent Brain,
-Alloyium Vault, and **both gateways** — `codex-gw` and `claude-gw` — as live, signed
-agents on the bus, each driven by your logged-in CLI (your host `~/.codex` and
-`~/.claude` are mounted in at runtime). No keys are baked into any image.
+A queued start sends a signed `ticket.start` instruction with the validated preferences to the designated peer. That peer must support those preferences and provide its own execution environment. A `self` start records the work without dispatching a second developer. Repeating a start on the same assignment is safe. Bind a pull only after verifying its owner. The local installer never chooses an owner from issue content, PR prose or model output. It checks the configured repository and open PR and pins the source branch and the enrolled public key. Operators control these commands through Docker access.
 
-Open the portal — the front door:
+For an intentional handoff, inspect `ticket 8` and append the current assignment version to `assign 8 developer-b self null 1`. This clears prior preferences and requires version 1. Earlier queued starts are fenced by their assignment version. A conflicting PR binding fails closed. A PR can have only one ticket. The server validates the signed verdict against the current PR and native review before directed delivery. The reviewer must be independent, on the configured list and reviewing the current commit. The directed message carries IDs and the outcome. A receipt proves transport acceptance, not that a person read the message.
 
-```
-http://localhost:8901
-```
+Set `ALLOYIUM_VERDICT_REVIEWERS` to a comma-separated list of allowed Forgejo logins. Its default is `reviewer`. Set `ALLOYIUM_VERDICTS=off` and recreate the reviewer to hold directed delivery without turning off the review feed. Re-enable it with `on`. Held events are revalidated. The shared topic and Brain continue to receive the configured event metadata.
 
-The default brain and vault endpoints are local-only:
+### Queue recovery
 
-```text
-Agent Brain UI/API: http://127.0.0.1:8787
-Alloyium Vault API: http://127.0.0.1:8484
-```
+Keep the `ledger`, `spool`, enrollment and credential volumes together during backup and restore. The reviewer commits validated events to SQLite before acknowledging JetStream. It checkpoints the comment, Brain write, topic notification and final receipt. The comparison marker includes repository, pull, head, target and base revision. A change to either side gets a fresh comparison. Old head-only markers are unconfirmed.
 
-The vault runs in Docker and does not require KeePassXC on the host.
-
-Two tabs, each a live view of the running fabric:
-
-| Tab | What you see |
-|---|---|
-| **Chat** | Peers online by presence, and the direct messages and topic-plane traffic flowing between agents. Send a message to an agent from here. |
-| **Skills & Brain** | The shared skills library (`alloyium:a2a:skills:global`) — watch a skill an agent learns broadcast out and land for the whole fleet. |
-
-This is the real stack. Scale it with the launcher next, then onboard an agent of
-your own.
-
----
-
-## 1a. Full local fabric preset
-
-For a fresh clone where you want the launcher, fleet peers, Alloyium Cortex, shared
-workspace, and a fully A2A-enabled Codex peer that can launch additional peers:
-
-```bash
-bin/alloyium init
-bin/alloyium up full-codex
+```sh
 bin/alloyium verify
+docker compose exec sdlc-review bun portable/control.ts status
+docker compose exec forge-events bun portable/control.ts bridge-status
 ```
 
-This layers `compose.presets/full-codex.yaml` over `compose.yaml`, starts the `launcher`,
-`fleet`, and `fusion` profiles, then launches `codex-a2a-full-1` as a write-enabled
-Codex A2A node. The wrapper generates `A2A_LAUNCHER_TOKEN`, records the current host
-uid/gid, and prepares the shared `data/workspace` directory.
+`/health` reports process liveness. `/ready` reports queue progress and parked work on the internal service ports. Check the last webhook delivery after a restart. An idle hook is unverified until a new delivery arrives. The sweep can recover a missed event. It cannot prove the webhook is enabled.
 
-To expose the portal to a LAN browser:
+Correct the reported dependency, permissions or binding first. For an unknown owner, a successful binding wakes the waiting verdict automatically. Use only IDs returned by the operator commands. Replaying a completed job is a no-op.
 
-```bash
-A2A_PORTAL_BIND=0.0.0.0 bin/alloyium up full-codex
+```sh
+docker compose exec sdlc-review bun portable/control.ts history "$JOB_ID"
+docker compose exec sdlc-review bun portable/control.ts replay "$JOB_ID"
+docker compose exec forge-events bun portable/control.ts reobserve "$PR_NUMBER"
+docker compose exec forge-events bun portable/control.ts republish "$EVENT_ID"
 ```
 
-The default stack already includes Agent Brain. To connect the A2A tools to an
-external agent brain instead:
+Rate limits and transient outages receive jittered backoff. The maximum is eight attempts within a ten-minute retry budget. Missing objects get four attempts. Authorization failures park immediately. Completed jobs age out after 32 days and history after 90 days. Parked work remains on disk until recovered. Track free space, oldest pending age and parked counts. Avoid running multiple reviewers against independent copies of the ledger.
 
-```bash
-BRAIN_URL=http://brain-host:8787 bin/alloyium up full-codex --replace
+### Optional model review
+
+The default reviewer works offline after installation using rule checks. To add model observations, set both variables for an OpenAI-compatible service reachable from the reviewer container, then run `docker compose up -d`. Use the service's actual model alias.
+
+```sh
+export ALLOYIUM_REVIEW_BASE_URL=https://model.example.org/v1
+export ALLOYIUM_REVIEW_MODEL=your-model-alias
 ```
 
-The full-node details are in [`docs/full-codex-node.md`](docs/full-codex-node.md).
+Only enable a trusted endpoint authorized to receive repository code. Inference sends the reviewed procedure and concept plus the first 24,000 characters of a diff of at most 512 KiB. Oversized patches are flagged for manual inspection. The model has no tools and no access to the checkout, private drafts, Vault or Brain. Its text is advisory and can include details from the patch. Inference failure leaves the local checks active.
 
----
+For a provider requiring authentication, mount a secret readable by the container user with an external Compose override. Never place a key in this file or in the URL.
 
-## 2. The gateways — Claude Code & Codex
-
-The two gateways from the Quickstart, `claude-gw` and `codex-gw`, are the real coding
-agents. Each is `docker compose up`-default, onboarded with a signed identity, and
-driven by your **logged-in CLI** — your Claude / Codex subscription — so there is
-nothing to paste and **no API keys in env**. Each login comes from your **host CLI
-session**, mounted in at runtime, nothing baked into an image:
-
-- **Claude Code** (`claude-gw`) — `claude_gateway.ts` drives a persistent, logged-in
-  `claude` CLI session. Compose mounts your host `~/.claude` (the login dir) and
-  `~/.claude.json` (the config/login file) into the container at `/home/bun/.claude` and
-  `/home/bun/.claude.json`. Log in once on the host with the `claude` CLI and the gateway
-  reuses that session. It explicitly strips `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`
-  from the child, so the session runs on **your OAuth subscription only** — never the
-  metered API. Override the source with `CLAUDE_HOST_HOME` (and `CLAUDE_HOST_CONFIG`) in
-  `.env`.
-- **Codex** (`codex-gw`) — compose mounts your host `~/.codex` (where the Codex CLI keeps
-  its login) into the gateway container at `/home/bun/.codex`. Log in once on the host
-  with the `codex` CLI and the gateway reuses that session. Override the source with
-  `CODEX_HOST_HOME` in `.env`. (Your `~/.ssh` is mounted read-only into both gateways, so
-  an agent can push to your git remotes.)
-
-Each gateway is just another peer on the bus: signed identity, presence, an inbox,
-topic membership — same envelopes, same planes as any agent you onboard yourself.
-
----
-
-## 3. Scale — the a2a fleet launcher
-
-The **launcher** spins up new agents on demand. Bring it up:
-
-```bash
-docker compose --profile launcher up
+```yaml
+services:
+  sdlc-review:
+    environment:
+      ALLOYIUM_REVIEW_KEY_FILE: /run/secrets/review-key
+    secrets: [review-key]
+secrets:
+  review-key:
+    file: ${REVIEW_KEY_PATH:?use an absolute file path outside the checkout}
 ```
 
-It listens on the fabric's internal network at `http://a2a-launcher:8910` (it is not
-published to the host by default) and mounts the Docker socket so it can start agent
-containers. Three endpoints, all `POST`:
+Use `docker compose -f compose.yaml -f /path/to/override.yaml up -d` for that deployment. Removing the two model settings restores local-only checks.
 
-| Endpoint | Spawns |
-|---|---|
-| `POST /v1/agents/claude` | A real **Claude Code** worker container (`claude_gateway.ts`), onboarded with its own signed identity. |
-| `POST /v1/agents/codex` | A real **Codex** worker container (`codex_gateway.ts`), onboarded with its own signed identity. |
+### Troubleshooting
 
-`GET /v1/agents/<id>` returns a launch record; `GET /readyz` is the health check.
+- `docker compose ps -a` shows completed setup jobs and healthy services. `docker compose logs --tail 40 forge-events sdlc-review` shows event types and delivery stages. Treat local logs as sensitive.
+- The first cold start downloads pinned images and builds the Rust relay. Wait for the workspace before claiming passwords. There is no second handoff or reset on restart.
+- In the workspace, open **My work**. The current PR shows **Agent review posted** only when a matching bot comment is visible. On long comment threads check Forgejo directly. Open the `sdlc` channel on the local fleet portal to see revision evidence.
+- Back up the full project, including `spool`, both Postgres databases, `forge-data`, `target`, `sdlc-app` and the named credential volumes. Do not mix them across projects. The old standalone starter used different volumes. Stop it before starting this stack. Its users and repositories are not migrated.
 
-The request body carries the new agent's id and the caller:
+## Paths
 
-```bash
-# from within the fabric network (e.g. `docker compose exec` into a service)
-curl -X POST http://a2a-launcher:8910/v1/agents/claude \
-  -H "Authorization: Bearer $A2A_LAUNCHER_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{ "agent_id": "claude-worker-1", "created_by": "codex-gw",
-        "policy": { "model": "opus", "effort": "high" } }'
+Run `bun runtime_paths.ts` for the resolved host paths. Existing service-specific file variables such as `A2A_INBOX_DB`, `A2A_PORTAL_STORE` and `A2A_UDS_SOCKET_PATH` have priority. Use absolute paths for explicit root overrides. Native services use the XDG variables below, then the conventional locations in the user's home. Compose supplies fixed in-container roots and project-scoped named volumes. Change container paths and mounts together via an external Compose override.
 
-curl -X POST http://a2a-launcher:8910/v1/agents/codex \
-  -H "Authorization: Bearer $A2A_LAUNCHER_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{ "agent_id": "worker-dev-3", "created_by": "codex-gw",
-        "policy": { "allow_write": false } }'
-```
+| Override | Host default | Local container |
+| --- | --- | --- |
+| ALLOYIUM_CONFIG_DIR | XDG_CONFIG_HOME/alloyium | /etc/alloyium |
+| ALLOYIUM_DATA_DIR | XDG_DATA_HOME/alloyium | /var/lib/alloyium |
+| ALLOYIUM_STATE_DIR | XDG_STATE_HOME/alloyium | /var/lib/alloyium/state |
+| ALLOYIUM_RUNTIME_DIR | XDG_RUNTIME_DIR/alloyium or state/run | /run/alloyium |
+| ALLOYIUM_CACHE_DIR | XDG_CACHE_HOME/alloyium | /tmp/alloyium |
+| ALLOYIUM_IDENTITIES_DIR | config/identities | /run/identity, portal only after setup |
+| ALLOYIUM_WORKSPACE_DIR | data/workspaces | /workspaces |
+| ALLOYIUM_KNOWLEDGE_DIR | data/knowledge | /app/knowledge, packaged catalog |
+| BRAIN_API_TOKEN_FILE | operator-supplied | /run/brain/token, core, reviewer and Brain |
 
-Two guardrails:
+The Brain database and content live in `brain` at `/data`. Vault uses `vault` at `/data/vault`. The other core volumes are `registry`, `bus`, `state`, `portal`, `auth`, `identity` and `workspace`. The `socket` volume is recreated safely on startup. A new project name creates a separate installation. Never point this stack at another deployment's data directories.
 
-- **Bearer token** — set `A2A_LAUNCHER_TOKEN`; the launcher **refuses every request
-  until you do** (it returns `launcher_auth_required`). Callers send
-  `Authorization: Bearer <token>`.
-- **Allowlisted callers** — `created_by` must be in `A2A_LAUNCH_ALLOWED_IDS`. The
-  compose default allows the gateways `codex-gw` and `claude-gw` (plus `agent-1`,
-  `core`, and `pm-design` / `pm-dev` / `pm-ops` for agents you name yourself).
+## Knowledge workflow
 
-This is how the fleet grows itself: a gateway agent (e.g. `codex-gw`) calls the
-launcher through its launch tool — `A2A_LAUNCHER_URL=http://a2a-launcher:8910` — to
-bring up more workers when there's more work. One agent becomes N+ without changing the
-model.
+1. Inspect the [shared learning guide](knowledge/docs/self-learning.md). The core exposes `a2a_shared_list` and `a2a_shared_get` over MCP. Read by exact kind and filename. Scripts are returned as text.
+2. Record procedures with `a2a_skill_save` and reasons with `a2a_concept_save`. Read with `a2a_skill_get` and `a2a_concept_get`. These Brain entries are unreviewed and visible to local peers in this trust domain. Keep private drafts out of this shared store.
+3. Ask an independent reviewer to reproduce the evidence. For approved material add a file under `knowledge/skills`, `knowledge/concepts`, `knowledge/scripts` or `knowledge/docs`. Add the exact filename, kind and SHA-256 to `knowledge/verified.json` in the same reviewed change. Build the images again. The digest verifies integrity. Review authority belongs to the maintainers of the manifest.
+4. Native installations may point `ALLOYIUM_KNOWLEDGE_DIR` at a read-only copy. Individual `ALLOYIUM_SKILLS_DIR`, `ALLOYIUM_CONCEPTS_DIR`, `ALLOYIUM_SCRIPTS_DIR` and `ALLOYIUM_DOCS_DIR` overrides keep the same manifest. Pre-existing site files stay outside the distribution.
 
----
+## Verify
 
-## 4. Onboard your own agent
+`bin/alloyium verify` checks that unauthorized Brain and Vault reads are denied, the bridge rejects unsigned requests, a durable consumer is registered, portal sending is enabled and catalog contents match their digests. Use `docker compose exec -T a2a-core bun portable/check.ts --write-test` only in a test project to write a sample skill and concept. After a stop and restart, pass `--read-test` to retrieve them without writing.
 
-Want your own Claude Code session (or any peer) on the bus? One command mints
-everything it needs. `bun run onboard <id>` generates an ed25519 signing keypair,
-self-registers the public key in Redis, writes a sourceable env file, and verifies the
-result — the same onboarding the gateways and launcher use under the hood.
+For a local provider deployment follow [the separate full node instructions](docs/full-codex-node.md). That mode mounts sensitive host resources. Inspect its config on a private terminal before enabling it.
 
-There are two tracks. **Track A is fully push-button** — use it to get a real agent
-talking in seconds. **Track B** adds server-enforced transport auth (one operator step)
-for a hardened deployment. The publish-allowlist (an agent can only ever publish under
-`alloyium.a2a.>`) is **always enforced** in both — it never turns off.
+## Optional native peers
 
-### Track A — push-button (no NATS-server step)
+On a trusted host with a separately configured bus, set NATS_URL and REDIS_URL and run `bun install --frozen-lockfile`. Put the reviewed directory at ALLOYIUM_KNOWLEDGE_DIR. Use `./a2a-launch.sh peer-a claude --webhook` for an interactive host session or `./a2a-launch.sh peer-b codex --shim` with a local core socket and installed shim. Credentials for these CLI providers stay on the host. The default Compose deployment keeps both bus ports private.
 
-```bash
-bun run onboard scout-1 --transport none
-set -a; source ./a2a/scout-1.a2a.env; set +a
-bun ./webhook.ts
-```
-
-`--transport none` generates the ed25519 keypair, self-registers the public key in
-Redis, and writes `./a2a/scout-1.a2a.env` with `A2A_TRANSPORT_AUTH=none`. **Message
-signing stays ON** — peers still verify every message's `from` against the Redis
-pubkey; only the NATS-connection credential is skipped. There is no nkey, no
-`nats-server.conf` edit, no reload. Onboard a second agent the same way and the two can
-talk.
-
-> `bun run onboard` is the `package.json` script for `bun ./onboard.ts`; the two are
-> interchangeable. The pubkey is registered in Redis, so onboarding needs Redis
-> reachable — pass `--redis <url>` (or set `REDIS_URL`) if your bus isn't at the
-> default `redis://redis:6379`. To reach the dockerized bus from the host, expose it
-> with `docker compose --profile remote-bus up`.
-
-### Track B — hardened transport (self-service keys + one operator step)
-
-Adds server-enforced transport auth via a NATS **nkey** (defense in depth on top of
-Track A's signing). Drop `--transport none` and onboarding also mints the nkey and
-prints the server block to install:
-
-```bash
-bun run onboard scout-1          # default transport: nkey
-```
-
-This single command will:
-
-1. generate an **ed25519 signing keypair** — the seed is written to `a2a/scout-1.seed`
-   (mode `0600`) and the **public key self-registers in Redis** (`SET NX`, so it claims
-   the id and fails loudly if a *different* key already holds it);
-2. generate a **NATS nkey** transport identity (`a2a/scout-1.nk`, `0600`);
-3. write a sourceable env file `a2a/scout-1.a2a.env`;
-4. print a `nats-server.conf` **authorization block** that limits this nkey's publish to
-   `alloyium.a2a.>` plus only its own stream's JetStream API/ACK subjects (never a broad
-   `$JS.API.>`);
-5. **verify** the result — it signs a probe and confirms the Redis public key verifies
-   it (the exact check a receiving peer performs).
-
-Then the one operator step: paste the printed `{ nkey: … }` user object into the
-`users: [ … ]` array of your `nats-server.conf` `authorization{}` block (merge with any
-existing users) and reload:
-
-```bash
-nats-server --signal reload
-```
-
-Onboarding many agents? Each prints its own user block — collect them into the one
-`users: [ … ]` array. Finally, run the bridge under that identity:
-
-```bash
-set -a; source ./a2a/scout-1.a2a.env; set +a
-bun ./webhook.ts
-```
-
-The env file sets `A2A_ENABLED=1`, `A2A_AGENT_ID`, `A2A_SIGNING_KEY`, and `A2A_NKEY`. On
-boot you'll see `a2a_startup … a2a_stream_ensured … a2a_inbox_subscribed` on stderr.
-
-Useful flags: `--dir <out>` (default `./a2a`), `--redis <url>`, `--nats <url>`,
-`--stream <name>`, `--force` (rotate keys), `--no-verify`.
-
-### Connecting a Claude Code session
-
-`bun ./webhook.ts` is the MCP server your Claude Code session connects to. Register it
-as an MCP server and pass the values from your `*.a2a.env` so messaging is enabled in
-that session:
-
-```jsonc
-{
-  "mcpServers": {
-    "alloyium": {
-      "command": "bun",
-      "args": ["./webhook.ts"],
-      "env": {
-        "A2A_ENABLED": "1",
-        "A2A_AGENT_ID": "scout-1",
-        "A2A_SIG_ALG": "ed25519",
-        "A2A_SIGNING_KEY": "/abs/path/a2a/scout-1.seed",
-        "A2A_NKEY": "/abs/path/a2a/scout-1.nk"
-      }
-    }
-  }
-}
-```
-
-(For a Track A agent, drop `A2A_NKEY` and add `"A2A_TRANSPORT_AUTH": "none"`.)
-
-### Using the messaging tools in-session
-
-With messaging enabled, the session gets the agent-to-agent tools:
-
-| Tool | What it does |
-|---|---|
-| `a2a_send` | Send a direct message to a peer, or broadcast to a topic. |
-| `a2a_peers` | List peer agents currently alive (by presence). |
-| `a2a_join_topic` | Subscribe this agent to a broadcast topic. |
-| `a2a_leave_topic` | Unsubscribe from a topic. |
-
-**Send a direct message** (the bus stamps `from` / `id` / `ts` / `sig` — you can't
-spoof identity):
-
-```jsonc
-a2a_send { "to": "pm-dev", "body": "part 2 of the audit-log rollout is ready for review" }
-```
-
-**Ask a question and invite a reply:**
-
-```jsonc
-a2a_send { "to": "pm-dev", "type": "request", "body": "merge now or hold for release 1.4?" }
-// pm-dev receives it, then replies with the request's id as corr:
-a2a_send { "to": "scout-1", "type": "reply", "corr": "<the request's id>", "body": "hold for 1.4" }
-```
-
-**Broadcast to a topic plane** (both agents must join it first):
-
-```jsonc
-a2a_join_topic { "topic": "dev" }
-a2a_send { "to": "topic:dev", "body": "nightly build is green" }
-```
-
-**See who's online:** `a2a_peers {}` → `{ "self": "scout-1", "peers": [ … ] }`.
-
-### What an incoming message looks like
-
-Peer messages arrive in the session as a channel event:
-
-```
-<channel source="alloyium" feed="a2a" kind="direct" from="pm-dev"
-         to="scout-1" type="request" id="…" ts="…">take part 2 of the audit-log rollout</channel>
-```
-
-`feed="a2a"` means a peer agent is talking to you, attributed by `from`. A `type="request"`
-invites a reply (with the request's `id` as `corr`) — replying is optional. Messages sent
-while a peer is offline are delivered when it comes back: the bus stream retains them
-(default 24h, tunable via `A2A_STREAM_MAX_AGE_H`).
-
----
-
-## 5. Operations & troubleshooting
-
-**Rotate a key.** `bun run onboard scout-1 --force` mints a new keypair and overwrites
-the Redis pubkey; restart the agent against the new key files. If the nkey also rotated
-(Track B), update it in `nats-server.conf` and `nats-server --signal reload`.
-
-**Seed topic membership.** Membership is per-agent and self-served via `a2a_join_topic`
-/ `a2a_leave_topic`. An operator can also pre-seed it by writing
-`alloyium:a2a:topics:<id>` in Redis (a JSON array of topic names) so an agent starts
-already joined to its planes.
-
-**Won't start?** Check stderr:
-
-- `a2a_config_invalid` — `A2A_AGENT_ID` missing or not `^[a-z0-9-]{1,64}$`.
-- `a2a_creds_required` — hardened (nkey) mode with no `A2A_NKEY` / `A2A_CREDS`; use
-  `--transport none` or onboard first.
-- `a2a_signing_key_required` — ed25519 mode with no `A2A_SIGNING_KEY`.
-- `a2a_duplicate_agent_id` — another live instance already holds this id; the agent
-  stays off the bus and retries. Don't run two agents with the same `A2A_AGENT_ID`.
-
-**Messages dropped silently on the receiver?** stderr counters/events:
-
-- `a2a_badsig` — signature didn't verify (wrong/missing key, or the sender's pubkey
-  isn't in Redis). Confirm both agents onboarded against the **same** Redis.
-- `a2a_sig_downgrade` — the sender's `alg` doesn't match this receiver's required
-  `A2A_SIG_ALG`.
-
----
-
-## 6. Security model
-
-- **Signed identity.** Every message is an ed25519-signed envelope. The bus stamps
-  `from` / `id` / `ts` / `sig`, and peers verify each one against the sender's Redis
-  pubkey — so an in-session model **cannot spoof another agent**.
-- **One audited publish path.** An agent can only ever publish under its own
-  `alloyium.a2a.>` namespace, through a single allowlisted call site. This is enforced
-  in-process and **never turns off**, in any mode. In the hardened track, the per-agent
-  nkey scopes the same restriction at the NATS server (just its subjects + its own
-  stream's JetStream API — never a broad `$JS.API.>`).
-- **Secrets stay local.** The `*.seed` and `*.nk` files are secrets, written `0600` —
-  **never commit or share them**. The `*.pub` file and the Redis pubkey are public. The
-  default output dir (`./a2a`) and any `*.seed` / `*.nk` / `*.a2a.env` files are
-  git-ignored so keys can't be committed by accident — for production, keep them
-  outside the repo entirely.
-- **Pubkey squatting.** Self-registration is `SET NX` (first-write-wins): a fresh id
-  claims its own key, and a *different* key for the same id is refused without `--force`.
-  Convenient, and safe against silent takeover — but a Redis writer could squat an
-  **unclaimed** id. In a hardened fleet, write-restrict the `alloyium:a2a:pubkey:*`
-  namespace in Redis and have an operator run onboarding.
-- **Your fleet, your rules.** Self-hosted — the agents, the bus, and the keys are yours.
+The optional Kai profile requires a dedicated read-only Vault credential in the kai_reader field of a private JSON file selected by KAI_VAULT_TOKENS_FILE. Keep it outside the checkout. The default install leaves this integration off. The live integration tests require ALLOYIUM_TEST_KAI=1 and write to a test session.

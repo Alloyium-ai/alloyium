@@ -1,46 +1,71 @@
 #!/usr/bin/env bash
 # fusion-ask "your question" [input_file]
-# Ask the standing Alloyium Cortex fusion service and print the fused answer.
+# Ask Alloyium Panel: Opus + GPT-5.5 (codex-gw app-server) panel → Opus judge synthesis.
+# Returns the fused answer.
 #
-# Portable defaults:
-#   - Repo path: $CHANNELS overrides; otherwise this script's directory is used.
-#   - Seed path: $FUSION_SEED overrides; otherwise $CHANNELS/a2a/fusion.seed.
-#   - Bus URLs: $NATS_URL and $REDIS_URL override compose-service defaults.
-#   - Input files are sent by fusion_client.ts through a Redis claim-check blob.
+# PORTABLE / REMOTE-SAFE:
+#   - Repo path: $CHANNELS (env) overrides; otherwise derived from this script's own
+#     location, so it runs from any checkout without editing a hard-coded path.
+#   - Seed:      $FUSION_SEED overrides; default $CH/a2a/fusion.seed.
+#   - Bus:       export NATS_URL / REDIS_URL to point at nodeb's reachable address when
+#     running from a REMOTE host (the 192.0.2.1 defaults are nodeb-local only).
+#   - Input file: sent to fusion-svc via a Redis claim-check blob (fusion_client.ts), NOT a
+#     local path — so nodeb reads it from shared Redis even when you run from another host.
 set -euo pipefail
 
+# Resolve this script's directory (following a symlink when GNU readlink is available),
+# so CHANNELS defaults to the checkout that contains fusion-ask + fusion_client.ts.
 SELF="${BASH_SOURCE[0]:-$0}"
-if command -v readlink >/dev/null 2>&1; then
-  SELF="$(readlink -f "$SELF" 2>/dev/null || echo "$SELF")"
-fi
-
+if command -v readlink >/dev/null 2>&1; then SELF="$(readlink -f "$SELF" 2>/dev/null || echo "$SELF")"; fi
 CH="${CHANNELS:-$(cd "$(dirname "$SELF")" && pwd)}"
 SEED="${FUSION_SEED:-$CH/a2a/fusion.seed}"
 AID="${A2A_AGENT_ID:-fusion}"
-NATS_URL="${NATS_URL:-nats://nats:4222}"
-REDIS_URL="${REDIS_URL:-redis://redis:6379}"
+# #36: target the compose-branded fusion service by default (ALLOYIUM_CORTEX_AGENT_ID / alloyium-cortex).
+# A plain host `fusion-ask` does NOT inherit compose .env interpolation, so set the target id here
+# rather than relying on the client's env-derived default (which would fall back to 'fusion-svc').
+SVC="${FUSION_SVC_ID:-${ALLOYIUM_CORTEX_AGENT_ID:-alloyium-cortex}}"
+NATS_URL="${NATS_URL:-nats://127.0.0.1:4222}"
+REDIS_URL="${REDIS_URL:-redis://127.0.0.1:6379}"
 
-Q="${1:?usage: fusion-ask \"question\" [input_file]}"
-INPUT="${2:-}"
-TQ="$(mktemp /tmp/fusion_ask.XXXX.txt)"
-printf '%s\n' "$Q" > "$TQ"
+Q="${1:?usage: fusion-ask \"question\" [input_file]}"; INPUT="${2:-}"
 
-# Clear stale requester presence using the configured Redis endpoint. This is best-effort
-# and intentionally quiet so the actual fusion request controls the final exit status.
-_rhp="${REDIS_URL#redis://}"
-_rhp="${_rhp#rediss://}"
-_rhp="${_rhp%%/*}"
-_rhp="${_rhp##*@}"
-RHOST="${_rhp%%:*}"
-RPORT="${_rhp##*:}"
-if [ "$RPORT" = "$RHOST" ]; then RPORT=6379; fi
+# Clear any stale requester presence so the client can join — using the CONFIGURED Redis
+# (host:port parsed from REDIS_URL), not a hard-coded nodeb address. Best-effort.
+_rhp="${REDIS_URL#redis://}"; _rhp="${_rhp#rediss://}"; _rhp="${_rhp%%/*}"
+RHOST="${_rhp%%:*}"; RPORT="${_rhp##*:}"; if [ "$RPORT" = "$RHOST" ]; then RPORT=6379; fi
 redis-cli -h "$RHOST" -p "$RPORT" DEL "alloyium:a2a:presence:$AID" >/dev/null 2>&1 || true
 
-exec env \
-  A2A_AGENT_ID="$AID" \
-  A2A_SIG_ALG="${A2A_SIG_ALG:-ed25519}" \
-  A2A_TRANSPORT_AUTH="${A2A_TRANSPORT_AUTH:-none}" \
-  A2A_SIGNING_KEY="$SEED" \
-  NATS_URL="$NATS_URL" \
-  REDIS_URL="$REDIS_URL" \
-  bun "$CH/fusion_client.ts" "$TQ" ${INPUT:+"$INPUT"} "${FUSION_ASK_TIMEOUT_MS:-1200000}"
+# No baked default. The client derives its wait from the SERVICE contract (fusionClientTimeoutMs).
+# That shares the FORMULA, not the INPUTS: this wrapper runs with the CALLER's environment while the
+# service runs with the COMPOSE environment, and there is no handshake. Configure the service
+# differently and the caller can still abandon a live job — task 11107. Not a guarantee.
+# A duplicated number here is how the wrapper ended up 20 minutes while the panel ran for days.
+# FUSION_ASK_TIMEOUT_MS remains an explicit override, validated before the client starts so a malformed value
+# fails loudly rather than changing the meaning of the argv that follows it: an unvalidated value
+# used to become an input_file path, and the literal `--panel` switched the client into panel mode.
+TIMEOUT_ARG=""
+if [ "${FUSION_ASK_TIMEOUT_MS+set}" = "set" ]; then
+  case "$FUSION_ASK_TIMEOUT_MS" in
+    ''|*[!0-9]*)
+      printf 'fusion-ask: FUSION_ASK_TIMEOUT_MS must be a positive integer, got "%s"\n' "$FUSION_ASK_TIMEOUT_MS" >&2
+      exit 2 ;;
+  esac
+  if [ "$FUSION_ASK_TIMEOUT_MS" -le 1000 ]; then
+    printf 'fusion-ask: FUSION_ASK_TIMEOUT_MS must be greater than 1000, got "%s"\n' "$FUSION_ASK_TIMEOUT_MS" >&2
+    exit 2
+  fi
+  TIMEOUT_ARG="--timeout-ms=$FUSION_ASK_TIMEOUT_MS"
+fi
+
+TQ="$(mktemp /tmp/fusion_ask.XXXX.txt)"
+cleanup_question_file() { rm -f -- "$TQ"; }
+trap cleanup_question_file EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+printf '%s\n' "$Q" > "$TQ"
+
+env A2A_AGENT_ID="$AID" A2A_SIG_ALG="${A2A_SIG_ALG:-ed25519}" A2A_TRANSPORT_AUTH="${A2A_TRANSPORT_AUTH:-none}" \
+  A2A_SIGNING_KEY="$SEED" FUSION_SVC_ID="$SVC" \
+  NATS_URL="$NATS_URL" REDIS_URL="$REDIS_URL" \
+  bun "$CH/fusion_client.ts" "$TQ" ${INPUT:+"$INPUT"} ${TIMEOUT_ARG:+"$TIMEOUT_ARG"}

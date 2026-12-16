@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+case "${1:-}" in
+  ""|-h|--help)
+    echo 'Usage: bin/alloyium-pi ID[:ROLE] [--model PROVIDER/ID] [--continue] [Pi arguments]'
+    echo 'See pi-agent-a2a/README.md for credentials, socket and setup.'
+    exit 0 ;;
+esac
+exec "$root/pi-agent-a2a/lib/pi-a2a-launch.sh" "$@"

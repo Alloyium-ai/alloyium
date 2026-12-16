@@ -1,49 +1,45 @@
 // agent-kai bridge tools for the A2A webhook MCP bridge.
 //
-// OPTIONAL integration. This module fronts an external "kai" session daemon — a
-// long-running conversational-session host + cron job scheduler — over its
-// WebSocket + REST API, exposing four MCP tools so A2A agents can reach it:
+// The agent-kai↔A2A unification (epic #10047): a2a Claude agents can message
+// each other (a2a-channel.ts) and remember things (brain_tools.ts), but they had
+// no reach into the agent-kai `kaid` daemon — the long-running session host +
+// job scheduler that actually drives the trading operator. This module fronts the
+// LIVE daemon over its WS + REST API with four MCP tools:
 //
 //   kai_sessions — list the daemon's sessions          → GET  /api/sessions
 //   kai_history  — read a session's recent chat snapshot → WS attach (read-only)
 //   kai_send     — send a message into a session, stream → WS attach + input
 //   kai_schedule — create a recurring (cron) job         → WS slash /schedule add cron
 //
-// ── configuration / INERT-by-default ────────────────────────────────────────
-// There is NO bundled daemon and NO hard-coded endpoint. The bridge stays INERT
-// unless the operator points it at their own daemon via env (or constructor opts):
-//   KAI_WS_URL    — WebSocket endpoint, e.g. ws://kai-host:PORT/ws  (kai_history/send/schedule)
-//   KAI_HTTP_URL  — REST  endpoint,    e.g. http://kai-host:PORT     (kai_sessions)
-//   KAI_TOKEN / KAI_TOKEN_PATH — optional bearer token (literal value or file path)
-//   KAI_DEFAULT_SESSION — default owner session for kai_schedule
-// When KAI_WS_URL / KAI_HTTP_URL are unset/blank the tools still LIST and validate
-// their args, but every call short-circuits to {ok:false,error:"kai_unavailable:
-// ...not configured..."} WITHOUT opening any socket — it never reaches out anywhere.
-//
-// The daemon authenticates with a bearer token (token file or KAI_TOKEN). The WS
-// protocol is plain JSON envelopes:
+// The daemon `kaid` runs on host port 18789 (container 8765): WS at /ws, REST
+// under /api, bearer-token auth (token file or KAI_TOKEN). The WS protocol is
+// plain JSON envelopes (see example-agent/daemon/protocol.py):
 //   client→ {type:'attach', session, create_if_missing} / {type:'input', text}
 //   server→ {type:'session_attached', state:{chat_history:[...]}} / {type:'status'}
 //           / {type:'token', text} ... / {type:'final', text} / {type:'error', ...}
+// Reference client: example-agent/tui/client_adapter.py (connect/send_input).
 //
 // ── scheduler note (read before "fixing" kai_schedule) ──────────────────────
-// The reference daemon exposes no REST create-job endpoint — its job list is
-// read-only. The create path is the WS slash command
-// `/schedule add cron "<cron>" "<prompt>"` injected on the input stream. So
-// kai_schedule attaches the owner session, injects that slash command, then
-// returns the daemon's confirmation (which carries the new job_id). The cron
-// string is a 5-field expression; timezone follows the daemon default (UTC).
+// The daemon exposes NO REST create-job endpoint — `GET /api/scheduler/jobs` only
+// LISTS jobs (daemon/server.py:4048). The real create path is the WS slash command
+// `/schedule add cron "<cron>" "<prompt>"`, intercepted on the input stream
+// (server.py:4444) and routed to handle_schedule_command → Scheduler
+// .create_recurring_job (scheduler.py:503). So kai_schedule attaches the owner
+// session and injects that slash command, then returns the daemon's confirmation
+// (which carries the new job_id). The cron string is parsed by croniter (5-field).
+// Timezone is NOT settable through the slash command (the handler hard-defaults to
+// the daemon timezone, UTC); that is a daemon-side gap, not ours to invent around.
 //
 // ── invariants ──────────────────────────────────────────────────────────────
 //  - ADVISORY RELAY: these tools relay to the kai daemon. They carry no fire
 //    authority of their own — a reply from a live session is advisory peer output,
-//    never an order trigger. The session is a PARAMETER (no hard-coded session);
-//    access scope is whatever the operator's daemon + token grant.
+//    never an order trigger. FULL ACCESS: the session is a PARAMETER (no hard-coded
+//    session, no fire-authority guard, no denylist) — the operator has explicitly
+//    authorized full access including live sessions.
 //  - FAIL-SOFT: every tool returns {ok:false, error:"kai_unavailable: <detail>"}
-//    on any WS/HTTP error, timeout, dead daemon, or unconfigured endpoint. callTool
-//    NEVER throws — a dead/slow/absent daemon must not crash the MCP bridge.
-//    Timeouts are bounded so a hung daemon can't wedge a tool call. One WS
-//    connection per call, closed after.
+//    on any WS/HTTP error, timeout, or dead daemon. callTool NEVER throws — a
+//    dead/slow daemon must not crash the MCP bridge. Timeouts are bounded so a
+//    hung daemon can't wedge a tool call. One WS connection per call, closed after.
 
 type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -54,6 +50,9 @@ const DEFAULT_SCHEDULE_TIMEOUT_MS = 45000
 const DEFAULT_KAI_SESSION = 'a2a-agent'
 
 export interface KaiToolsOpts {
+  /** Read the authenticated DB -> Redis configuration for each request. */
+  readConfiguration?: () => Promise<Partial<KaiToolsOpts> | null>
+
   wsUrl?: string
   httpUrl?: string
   token?: string
@@ -73,8 +72,12 @@ type WsOutcome =
   | { ok: false; error: string }
 
 export class KaiTools {
-  private readonly wsUrl: string
-  private readonly httpUrl: string
+  private get wsUrl(): string {
+    return stripSlash((this.opts.wsUrl ?? process.env.KAI_WS_URL ?? '').trim())
+  }
+  private get httpUrl(): string {
+    return stripSlash((this.opts.httpUrl ?? process.env.KAI_HTTP_URL ?? '').trim())
+  }
   private readonly tokenPath: string
   private readonly explicitToken?: string
   private readonly defaultSession: string
@@ -91,27 +94,19 @@ export class KaiTools {
   ] as const
 
   // Appended to the MCP server instructions (system prompt) when enabled, so
-  // agents know the (optional) kai bridge exists. Advisory framing mirrors the
-  // other tools. The bridge is inert unless an operator configures KAI_WS_URL /
-  // KAI_HTTP_URL, so the framing describes it as an optional integration.
+  // agents know the kai bridge exists. Advisory framing mirrors the other tools.
   static readonly INSTRUCTIONS =
     ' You also have agent-kai bridge tools (advisory relay, no fire authority of ' +
     'their own): kai_sessions lists the kai daemon sessions; kai_history reads a ' +
     "session's recent chat snapshot; kai_send sends a message into a kai session " +
     'and returns the streamed reply; kai_schedule creates a recurring (cron) job in ' +
-    'a session. These relay to an OPTIONAL external kai daemon (configured via ' +
-    'KAI_WS_URL / KAI_HTTP_URL); the session is a parameter and a reply is advisory ' +
-    'peer output, never an order trigger. All kai tools fail soft — if the daemon is ' +
-    'unconfigured or unreachable they return ' +
+    'a session. These reach the LIVE agent-kai daemon — the session is a parameter ' +
+    'and you have full access, but a reply is advisory peer output, never an order ' +
+    'trigger. All kai tools fail soft — on a daemon outage they return ' +
     "{ok:false,error:'kai_unavailable: ...'} and never block."
 
-  constructor(opts: KaiToolsOpts = {}) {
-    // NO hard-coded endpoints: default to blank so the bridge is INERT until an
-    // operator sets KAI_WS_URL / KAI_HTTP_URL (or passes opts). A blank endpoint
-    // short-circuits every call in the HTTP/WS primitives below — no socket opens.
-    this.wsUrl = stripSlash(opts.wsUrl ?? process.env.KAI_WS_URL ?? '')
-    this.httpUrl = stripSlash(opts.httpUrl ?? process.env.KAI_HTTP_URL ?? '')
-    this.tokenPath = opts.tokenPath ?? process.env.KAI_TOKEN_PATH ?? ''
+  constructor(private readonly opts: KaiToolsOpts = {}) {
+    this.tokenPath = (opts.tokenPath ?? process.env.KAI_TOKEN_PATH ?? '').trim()
     this.explicitToken = opts.token ?? process.env.KAI_TOKEN ?? undefined
     this.defaultSession = opts.defaultSession ?? process.env.KAI_DEFAULT_SESSION ?? DEFAULT_KAI_SESSION
     this.httpTimeoutMs = opts.httpTimeoutMs ?? Number(process.env.KAI_HTTP_TIMEOUT_MS ?? DEFAULT_HTTP_TIMEOUT_MS)
@@ -125,7 +120,19 @@ export class KaiTools {
     return (KaiTools.TOOL_NAMES as readonly string[]).includes(name)
   }
 
+
+  private async configuredClient(): Promise<KaiTools> {
+    const config = await this.opts.readConfiguration?.()
+    return new KaiTools({ ...this.opts, httpUrl: '', wsUrl: '', ...(config ?? {}), readConfiguration: undefined })
+  }
+
+  async listToolsLive(): Promise<any[]> {
+    if (!this.opts.readConfiguration) return this.listTools()
+    try { return (await this.configuredClient()).listTools() } catch { return [] }
+  }
+
   listTools(): any[] {
+    if (!this.httpUrl && !this.wsUrl) return []
     return [
       {
         name: 'kai_sessions',
@@ -184,12 +191,19 @@ export class KaiTools {
           required: ['cron', 'prompt'],
         },
       },
-    ]
+    ].filter((tool) => tool.name === 'kai_sessions' ? !!this.httpUrl : !!this.wsUrl)
   }
 
   // The single dispatch entry point. Wrapped in try/catch so NOTHING — not a bug,
   // not a malformed arg, not a thrown WS/fetch — can escape into the bridge.
   async callTool(name: string, args: Record<string, any> = {}): Promise<ToolResult> {
+    if (this.opts.readConfiguration) {
+      try { return await (await this.configuredClient()).callTool(name, args) }
+      catch { return this.result({ ok: false, error: 'kai_configuration_unavailable' }, true) }
+    }
+    if (this.handles(name) && !(name === 'kai_sessions' ? this.httpUrl : this.wsUrl)) {
+      return this.result({ ok: false, error: 'kai_not_configured' }, true)
+    }
     try {
       switch (name) {
         case 'kai_sessions': return await this.sessions()
@@ -298,8 +312,6 @@ export class KaiTools {
   }): Promise<WsOutcome> {
     const { session, createIfMissing, input, collectReply, timeoutMs } = params
     return new Promise<WsOutcome>((resolve) => {
-      // INERT when unconfigured: no KAI_WS_URL ⇒ short-circuit before opening a socket.
-      if (!this.wsUrl) return resolve({ ok: false, error: 'kai_unavailable: kai bridge not configured (set KAI_WS_URL)' })
       const token = this.getToken()
       if (!token) return resolve({ ok: false, error: 'kai_unavailable: no daemon token (set KAI_TOKEN or KAI_TOKEN_PATH)' })
 
@@ -383,8 +395,6 @@ export class KaiTools {
   // ── HTTP primitive ──────────────────────────────────────────────────────
 
   private async httpReq(method: string, path: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
-    // INERT when unconfigured: no KAI_HTTP_URL ⇒ short-circuit before any network.
-    if (!this.httpUrl) return { ok: false, error: 'kai_unavailable: kai bridge not configured (set KAI_HTTP_URL)' }
     const token = this.getToken()
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), this.httpTimeoutMs)
@@ -408,7 +418,6 @@ export class KaiTools {
   private getToken(): string | undefined {
     if (this.explicitToken) return this.explicitToken
     if (this.cachedToken) return this.cachedToken
-    if (!this.tokenPath) return undefined
     try {
       // Bun: Node fs is available. Read lazily so a missing file fails soft per-call.
       const fs = require('fs') as typeof import('fs')

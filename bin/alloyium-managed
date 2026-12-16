@@ -1,0 +1,586 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Keep the invocation spelling until the public-package check has inspected every
+# ancestor. pwd -P would erase a current symlink before we can reject it.
+LAUNCHER_PATH="${BASH_SOURCE[0]}"
+case "$LAUNCHER_PATH" in /*) ;; *) LAUNCHER_PATH="$PWD/$LAUNCHER_PATH" ;; esac
+ROOT="$(cd -L "$(dirname "$LAUNCHER_PATH")/.." && pwd -L)"
+
+assert_public_launcher_path() {
+  local path="$LAUNCHER_PATH"
+  while :; do
+    if [ -L "$path" ] || [ -e "$path/.git" ]; then
+      printf 'error: public_local_registry_package_required\n' >&2
+      exit 1
+    fi
+    [ "$path" != / ] || break
+    path="$(dirname "$path")"
+  done
+}
+
+FULL_PRESET="compose.presets/full-codex.yaml"
+FULL_CODEX_AGENT_ID="${ALLOYIUM_FULL_CODEX_AGENT_ID:-codex-a2a-full-1}"
+IMAGE_ARGS=()
+
+die() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+Usage:
+  bin/alloyium <command> [arguments]
+  bin/alloyium --images <CI-release-compose.yaml> <command> [arguments] (existing adapter)
+  bin/alloyium init [--runtime-policy <reviewed-import.json>]
+  bin/alloyium up [core|full-codex] [--replace]
+  bin/alloyium launch full-codex [--replace]
+  bin/alloyium verify [dev|full-codex]
+  bin/alloyium ps [core|full-codex]
+  bin/alloyium config [core|full-codex]
+  bin/alloyium down [core|full-codex]
+
+Public registry-package flow (requires a Vault-provisioned RUNTIME_CONFIG_BOOTSTRAP_FILE):
+  bin/alloyium init
+  bin/alloyium up full-codex
+  bin/alloyium verify
+
+Public tunables are committed through the runtime configuration plane.
+Managed deployments retain their existing configuration adapter.
+EOF
+}
+
+need_docker_compose() {
+  command -v docker >/dev/null 2>&1 || die "docker is required"
+  docker compose version >/dev/null 2>&1 || die "docker compose v2 is required"
+}
+
+compose_core() {
+  compose_stack core "$@"
+}
+
+deployment_mode() {
+  local mode key value managed=0
+  mode=""
+  for key in ALLOYIUM_CONTRACT_REQUIRED ALLOYIUM_DEPLOYMENT_ID ALLOYIUM_BUS_ID ALLOYIUM_HOST_ID; do
+    value="${!key:-$(get_env_value "$key")}"
+    if [ "$key" = ALLOYIUM_CONTRACT_REQUIRED ]; then
+      case "${value,,}" in 1|true|yes|on) managed=1 ;; esac
+    elif [ -n "$value" ]; then
+      managed=1
+    fi
+  done
+  if [ "$managed" = 1 ]; then mode=managed; else mode=local; fi
+  printf '%s\n' "$mode"
+}
+
+compose_stack() {
+  local target="$1" mode
+  shift
+  mode="$(deployment_mode)"
+  local args=(-f compose.yaml)
+  if [ "$mode" = local ]; then args+=(--profile local-bus); fi
+  if [ "$target" = full-codex ]; then
+    args+=(-f "$FULL_PRESET" --profile launcher --profile fleet --profile ui --profile gateways --profile fusion --profile realtime --profile heartbeat)
+  else
+    args+=(--profile core --profile ui)
+  fi
+  if [ -n "${CODEX_SSH_DIR:-}" ]; then args+=(-f compose.presets/ssh.yaml); fi
+  docker compose "${args[@]}" "${IMAGE_ARGS[@]}" "$@"
+}
+
+running_launcher_token() {
+  docker inspect alloyium-a2a-launcher-1 --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
+    | awk -F= '$1=="A2A_LAUNCHER_TOKEN"{print $2; exit}' || true
+}
+
+compose_full() {
+  local token
+  token="${A2A_LAUNCHER_TOKEN:-$(get_env_value A2A_LAUNCHER_TOKEN)}"
+  if [ -z "$token" ]; then
+    token="$(running_launcher_token)"
+  fi
+  if [ -n "$token" ]; then
+    A2A_LAUNCHER_TOKEN="$token" compose_stack full-codex "$@"
+  else
+    compose_stack full-codex "$@"
+  fi
+}
+
+generate_token() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 32
+  else
+    od -An -tx1 -N32 /dev/urandom | tr -d ' \n'
+    printf '\n'
+  fi
+}
+
+get_env_value() {
+  local key="$1"
+  [ -f "$ROOT/.env" ] || return 0
+  awk -F= -v k="$key" '
+    $0 !~ /^[[:space:]]*#/ && $1 == k {
+      sub(/^[^=]*=/, "")
+      sub(/\r$/, "")
+      print
+      exit
+    }
+  ' "$ROOT/.env"
+}
+
+set_env_value() {
+  local key="$1"
+  local value="$2"
+  local tmp
+  touch .env
+  tmp="$(mktemp)"
+  awk -v k="$key" -v v="$value" '
+    BEGIN { done = 0 }
+    $0 ~ "^" k "=" {
+      print k "=" v
+      done = 1
+      next
+    }
+    { print }
+    END {
+      if (!done) print k "=" v
+    }
+  ' .env >"$tmp"
+  mv "$tmp" .env
+}
+
+resolve_host_path() {
+  local raw="$1"
+  case "$raw" in
+    "") printf '%s\n' "$ROOT/data/workspace" ;;
+    /*) printf '%s\n' "$raw" ;;
+    *) printf '%s\n' "$ROOT/$raw" ;;
+  esac
+}
+
+prepare_host_dirs() {
+  local workspace_raw inbox_raw runtime_config_raw runtime_anchor_raw runtime_enroll_raw workspace inbox runtime_config runtime_anchor runtime_enroll
+  workspace_raw="$(get_env_value A2A_WORKSPACE_HOST_PATH)"
+  inbox_raw="$(get_env_value A2A_INBOX_HOST_PATH)"
+  runtime_config_raw="$(get_env_value RUNTIME_CONFIG_STATE_HOST_PATH)"
+  runtime_anchor_raw="$(get_env_value RUNTIME_CONFIG_ANCHOR_HOST_PATH)"
+  runtime_enroll_raw="$(get_env_value RUNTIME_CONFIG_ENROLLMENT_HOST_PATH)"
+  workspace="$(resolve_host_path "${workspace_raw:-./data/workspace}")"
+  inbox="$(resolve_host_path "${inbox_raw:-./data/a2a-inbox}")"
+  runtime_config="$(resolve_host_path "${runtime_config_raw:-./data/runtime-config}")"
+  runtime_anchor="$(resolve_host_path "${runtime_anchor_raw:-./data/runtime-config-anchor}")"
+  runtime_enroll="$(resolve_host_path "${runtime_enroll_raw:-./data/runtime-config-enrollment}")"
+
+  mkdir -p "$workspace" "$inbox" "$runtime_config" "$runtime_anchor" "$runtime_enroll" 2>/dev/null || true
+
+  if [ ! -d "$workspace" ] && command -v docker >/dev/null 2>&1; then
+    mkdir -p "$ROOT/data" 2>/dev/null || true
+    docker run --rm -v "$ROOT/data:/d" alpine sh -c \
+      "mkdir -p /d/workspace /d/a2a-inbox /d/runtime-config /d/runtime-config-anchor /d/runtime-config-enrollment && chown $(id -u):$(id -g) /d/workspace /d/a2a-inbox /d/runtime-config /d/runtime-config-anchor /d/runtime-config-enrollment && chmod 775 /d/workspace /d/runtime-config /d/runtime-config-anchor /d/runtime-config-enrollment" >/dev/null
+  fi
+
+  [ -d "$workspace" ] || die "could not create workspace directory: $workspace"
+  [ -d "$inbox" ] || die "could not create inbox directory: $inbox"
+  [ -d "$runtime_config" ] || die "could not create runtime config state directory: $runtime_config"
+  [ -d "$runtime_anchor" ] || die "could not create runtime config anchor directory: $runtime_anchor"
+  [ -d "$runtime_enroll" ] || die "could not create runtime config enrollment directory: $runtime_enroll"
+  chown "$(id -u):$(id -g)" "$workspace" "$inbox" "$runtime_config" "$runtime_anchor" "$runtime_enroll" 2>/dev/null || true
+  chmod 775 "$workspace" "$runtime_config" "$runtime_anchor" 2>/dev/null || true
+}
+
+require_config_bootstrap() {
+  local key value
+  for key in RUNTIME_CONFIG_TRUST_HOST_FILE; do
+    value="${!key:-$(get_env_value "$key")}"
+    [ -n "$value" ] || die "$key is required for Codex live policy; see docs/full-codex-node.md runtime-config bootstrap"
+  done
+  runtime_config_deployment_id >/dev/null
+}
+
+runtime_config_deployment_id() {
+  local deployment_id trust_file
+  deployment_id="${ALLOYIUM_DEPLOYMENT_ID:-$(get_env_value ALLOYIUM_DEPLOYMENT_ID)}"
+  if [ -n "$deployment_id" ]; then
+    printf '%s\n' "$deployment_id"
+    return
+  fi
+  command -v jq >/dev/null 2>&1 || die "jq is required for runtime-config bootstrap"
+  trust_file="${RUNTIME_CONFIG_TRUST_HOST_FILE:-$(get_env_value RUNTIME_CONFIG_TRUST_HOST_FILE)}"
+  trust_file="$(resolve_host_path "$trust_file")"
+  # The namespace is a connection bootstrap field in the operator-owned trust
+  # document. It is separate from ALLOYIUM_DEPLOYMENT_ID's managed bus identity.
+  deployment_id="$(jq -er 'select(.schema == "alloyium.runtime-config.trust.v1") | .runtime_config_deployment_id |
+    select(type == "string") | select(test("^[a-z0-9][a-z0-9._-]{0,127}$"))' "$trust_file")" \
+    || die "runtime_config_deployment_id is required in the local trust document; see docs/full-codex-node.md"
+  [ -n "$deployment_id" ] || die "runtime_config_deployment_id is required in the local trust document"
+  printf '%s\n' "$deployment_id"
+}
+
+require_pinned_images() {
+  [ "${#IMAGE_ARGS[@]}" -gt 0 ] || die "--images <CI-release-compose.yaml> is required; bootstrap runs digest-pinned registry images"
+  command -v jq >/dev/null 2>&1 || die "jq is required to validate release images"
+  # The SHA-256 digest grammar is a container-content invariant, not an image default.
+  "$@" config --format json | jq -es '
+    def pinned: type == "string" and test("@sha256:[a-f0-9]{64}$");
+    if length != 1 then false else .[0].services |
+    length > 0 and all(.[]; .build == null and ((.image // "") | pinned))
+      and (if has("a2a-launcher") then
+        .["a2a-launcher"].environment |
+        (.A2A_LAUNCH_CODEX_IMAGE | pinned) and (.A2A_LAUNCH_CLAUDE_IMAGE | pinned)
+      else true end) end' >/dev/null \
+    || die "every active service and launcher worker image must be digest-pinned with build cleared in --images"
+}
+
+bootstrap_codex_budget() {
+  local policy="$1" key value admin_file
+  require_config_bootstrap
+  for key in DATABASE_URL RUNTIME_CONFIG_ADMIN_CREDENTIAL_FILE RUNTIME_CONFIG_PROJECTION_SIGNING_KEY_ID RUNTIME_CONFIG_PROJECTION_SIGNING_KEY_HOST_FILE; do
+    value="${!key:-$(get_env_value "$key")}"
+    [ -n "$value" ] || die "$key is required for authenticated Codex budget bootstrap; see docs/full-codex-node.md"
+  done
+  admin_file="${RUNTIME_CONFIG_ADMIN_CREDENTIAL_FILE:-$(get_env_value RUNTIME_CONFIG_ADMIN_CREDENTIAL_FILE)}"
+  admin_file="$(resolve_host_path "$admin_file")"
+  [ -f "$admin_file" ] || die "runtime-config admin credential file is missing"
+  policy="$(resolve_host_path "$policy")"
+  [ -f "$policy" ] || die "reviewed runtime policy file is missing: $policy"
+  require_pinned_images compose_core --profile runtime-config --profile init
+  compose_core up -d --no-build redis
+  # These destinations and shipped seed are the image/CLI bootstrap interface,
+  # not runtime path defaults. Admin credentials are mounted only in this one-shot.
+  compose_core --profile runtime-config run --rm --no-deps \
+    --pull always \
+    -v "$admin_file:/run/runtime-config/admin-credential.json:ro" \
+    -v "$policy:/run/runtime-config/initial-policy.json:ro" \
+    -e RUNTIME_CONFIG_ADMIN_CREDENTIAL_FILE=/run/runtime-config/admin-credential.json \
+    --entrypoint bun runtime-config-projector scripts/runtime-config.ts codex-budget bootstrap \
+    --seed-file config/codex-budget-max-pct.seed.json \
+    --initial-policy /run/runtime-config/initial-policy.json \
+    --deployment "$(runtime_config_deployment_id)" \
+    --reason 'Initialize missing local Codex budget policy'
+  compose_core --profile runtime-config run --rm --no-deps --pull always runtime-config-projector \
+    bun runtime_config_projector.ts --once
+  compose_core --profile init run --rm --no-deps --pull always enroll-runtime-config
+  check_local_codex_budget
+}
+
+check_local_codex_budget() {
+  local trust_file
+  trust_file="${RUNTIME_CONFIG_TRUST_HOST_FILE:-$(get_env_value RUNTIME_CONFIG_TRUST_HOST_FILE)}"
+  trust_file="$(resolve_host_path "$trust_file")"
+  # Reuse the enrolled gateway's existing state and anchor layout in a one-shot
+  # without its GPU, model login, or A2A presence. The bind destinations match Compose.
+  compose_core --profile init run --rm --no-deps --user "$(id -u):$(id -g)" \
+    --pull always \
+    -v "$trust_file:/run/runtime-config/trust.json:ro" \
+    -e RUNTIME_CONFIG_CONSUMER_STATE_FILE=/var/lib/alloyium/runtime-config/codex-gw/state.json \
+    -e RUNTIME_CONFIG_CONSUMER_STATE_KEY_FILE=/var/lib/alloyium/runtime-config/codex-gw/state.key \
+    -e RUNTIME_CONFIG_CONSUMER_ANCHOR_FILE=/var/lib/alloyium/runtime-config-anchor/codex-gw/anchor.json \
+    -e RUNTIME_CONFIG_CONSUMER_ANCHOR_KEY_FILE=/var/lib/alloyium/runtime-config-anchor/codex-gw/anchor.key \
+    --entrypoint bun enroll-runtime-config codex_gateway_boot.ts --check-budget-config \
+    | budget_probe_result_valid
+}
+
+budget_probe_result_valid() {
+  # One JSON readiness result is the probe protocol, including when an imported
+  # exception handler mistakenly exits successfully before producing a result.
+  jq -es 'length == 1 and .[0].ok == true and .[0].key == "codex-gateway.budget_max_pct"
+    and (.[0].value | type == "number")' >/dev/null
+}
+
+cmd_init() {
+  local seed_policy="${1:-}" trust_file
+  need_docker_compose
+  require_config_bootstrap
+  if [ ! -f .env ]; then
+    cp .env.example .env
+    printf 'created .env from .env.example\n'
+  fi
+
+  set_env_value CC_UID "$(id -u)"
+  set_env_value CC_GID "$(id -g)"
+  set_env_value A2A_LAUNCH_PROJECT_DIR "$ROOT"
+  set_env_value RUNTIME_CONFIG_STATE_HOST_PATH "$ROOT/data/runtime-config"
+  set_env_value RUNTIME_CONFIG_ANCHOR_HOST_PATH "$ROOT/data/runtime-config-anchor"
+  set_env_value RUNTIME_CONFIG_ENROLLMENT_HOST_PATH "$ROOT/data/runtime-config-enrollment"
+  trust_file="${RUNTIME_CONFIG_TRUST_HOST_FILE:-$(get_env_value RUNTIME_CONFIG_TRUST_HOST_FILE)}"
+  set_env_value A2A_LAUNCH_RUNTIME_CONFIG_TRUST_HOST_FILE "$(resolve_host_path "$trust_file")"
+  set_env_value A2A_LAUNCH_RUNTIME_CONFIG_STATE_HOST_ROOT "$ROOT/data/runtime-config"
+  set_env_value A2A_LAUNCH_RUNTIME_CONFIG_ANCHOR_HOST_ROOT "$ROOT/data/runtime-config-anchor"
+
+  if [ -z "$(get_env_value A2A_LAUNCHER_TOKEN)" ]; then
+    set_env_value A2A_LAUNCHER_TOKEN "$(generate_token)"
+    printf 'generated A2A_LAUNCHER_TOKEN in .env\n'
+  fi
+
+  if [ -z "$(get_env_value A2A_AGENT_LAUNCH_ALLOWED_IDS)" ]; then
+    set_env_value A2A_AGENT_LAUNCH_ALLOWED_IDS "codex-gw,$FULL_CODEX_AGENT_ID"
+  fi
+
+  if [ -z "$(get_env_value A2A_LAUNCH_ALLOWED_IDS)" ]; then
+    set_env_value A2A_LAUNCH_ALLOWED_IDS "codex-gw,claude-gw,agent-1,core,$FULL_CODEX_AGENT_ID"
+  fi
+
+  prepare_host_dirs
+  if [ -n "$seed_policy" ]; then
+    bootstrap_codex_budget "$seed_policy"
+  fi
+  printf 'initialized Alloyium local config\n'
+}
+
+delete_presence() {
+  local agent_id="$1"
+  compose_full exec -T redis redis-cli DEL "alloyium:a2a:presence:$agent_id" >/dev/null 2>&1 || true
+}
+
+replace_agent_container() {
+  local agent_id="$1"
+  docker rm -f "cc-agent-$agent_id" >/dev/null 2>&1 || true
+  delete_presence "$agent_id"
+}
+
+launch_full_codex() {
+  local replace="${1:-0}"
+  need_docker_compose
+  [ -f "$FULL_PRESET" ] || die "missing $FULL_PRESET"
+  if [ -n "${ALLOYIUM_FULL_CODEX_SANDBOX:-}" ] && [ "$ALLOYIUM_FULL_CODEX_SANDBOX" != danger-full-access ]; then
+    die "managed workers require ALLOYIUM_FULL_CODEX_SANDBOX=danger-full-access"
+  fi
+
+  if [ "$replace" = "1" ]; then
+    replace_agent_container "$FULL_CODEX_AGENT_ID"
+  fi
+
+  # The single-quoted payload is intentional: it is JavaScript evaluated inside
+  # the launcher container, not shell text to expand on the operator host.
+  # shellcheck disable=SC2016
+  compose_full exec -T -e ALLOYIUM_FULL_CODEX_AGENT_ID="$FULL_CODEX_AGENT_ID" a2a-launcher sh -lc 'bun -e '\''
+const agentId = process.env.ALLOYIUM_FULL_CODEX_AGENT_ID || "codex-a2a-full-1";
+const token = process.env.A2A_LAUNCHER_TOKEN;
+if (!token) {
+  console.error("A2A_LAUNCHER_TOKEN is not set inside a2a-launcher");
+  process.exit(2);
+}
+const projectDir = process.env.A2A_LAUNCH_PROJECT_DIR;
+if (!projectDir) {
+  console.error("A2A_LAUNCH_PROJECT_DIR is not set inside a2a-launcher");
+  process.exit(2);
+}
+const branchId = agentId
+  .toLowerCase()
+  .replace(/[^a-z0-9._-]+/g, "-")
+  .replace(/^-+|-+$/g, "")
+  .slice(0, 48) || "codex-a2a-full";
+const jobId = `full-codex-${branchId}`;
+const createdBy = process.env.CODEX_GW_AGENT_ID || "codex-gw";
+const { AgentLauncherTools } = await import("./agent_launcher_tools.ts");
+const tools = new AgentLauncherTools({
+  agentId: createdBy,
+  allowedAgentIds: [createdBy],
+  launcherUrl: "http://127.0.0.1:8910",
+  signingKeyPath: `/run/secrets/a2a/${createdBy}.seed`,
+});
+const result = await tools.callTool("a2a_launch_codex_agent", {
+  agent_id: agentId,
+  mode: "shim",
+  label: "full-a2a-launcher",
+  worktree: `${projectDir}@HEAD`,
+  job_id: jobId,
+  base_ref: "HEAD",
+  target_branch: `codex/${branchId}-full-codex`,
+  cleanup_policy: "preserve",
+  policy: { allow_write: true, sandbox: "danger-full-access" },
+});
+const body = JSON.parse(result.content?.[0]?.text || "{}");
+console.log(JSON.stringify(body));
+if (result.isError || !body?.ok) process.exit(1);
+'\'''
+}
+
+portal_url() {
+  local bind port host
+  bind="${A2A_PORTAL_BIND:-$(get_env_value A2A_PORTAL_BIND)}"
+  port="${A2A_PORTAL_HOST_PORT:-$(get_env_value A2A_PORTAL_HOST_PORT)}"
+  bind="${bind%%#*}"
+  bind="${bind//[[:space:]]/}"
+  port="${port%%#*}"
+  port="${port//[[:space:]]/}"
+  port="${port:-8901}"
+  case "${bind:-127.0.0.1}" in
+    0.0.0.0|127.0.0.1|localhost) host="127.0.0.1" ;;
+    *) host="$bind" ;;
+  esac
+  printf 'http://%s:%s\n' "$host" "$port"
+}
+
+cmd_verify() {
+  local target="${1:-full-codex}"
+  local url tmp
+  command -v curl >/dev/null 2>&1 || die "curl is required for verify"
+  command -v jq >/dev/null 2>&1 || die "jq is required for verify"
+  if [ "$target" = dev ]; then
+    url="${ALLOYIUM_PORTAL_URL:?set ALLOYIUM_PORTAL_URL for managed verification}"
+    case "$url" in *192.0.2.243*) die "the reserved .243 endpoint is not a dev-fleet portal" ;; esac
+  else
+    need_docker_compose
+    url="${ALLOYIUM_PORTAL_URL:-$(portal_url)}"
+  fi
+  tmp="$(mktemp)"
+
+  curl -fsS "$url/api/presence" >"$tmp" || die "portal API is not reachable at $url"
+  if [ "$target" = dev ]; then
+    jq -e '.presence | type == "array" and length > 0' "$tmp" >/dev/null || die "dev presence is empty or malformed"
+    jq -e 'all(.presence[]; .deployment_id == "dev" and .bus_id == "sample-bus-v1" and (.contract_fingerprint | type == "string" and length == 64))' "$tmp" >/dev/null \
+      || die "presence contains a non-dev or incomplete deployment contract"
+    [ "$(jq '[.presence[].contract_fingerprint] | unique | length' "$tmp")" = 1 ] || die "dev presence contains multiple contract fingerprints"
+  else
+    grep -q '"codex-gw"' "$tmp" || die "codex-gw is missing from presence"
+    grep -q '"claude-gw"' "$tmp" || die "claude-gw is missing from presence"
+    compose_core exec -T codex-gw bun codex_gateway_boot.ts --check-budget-config \
+      | budget_probe_result_valid \
+      || die "budget-config-unavailable: codex-gw cannot resolve codex-gateway.budget_max_pct"
+  fi
+  if [ "$target" = "full-codex" ]; then
+    grep -q "\"$FULL_CODEX_AGENT_ID\"" "$tmp" || die "$FULL_CODEX_AGENT_ID is missing from presence"
+    docker inspect "cc-agent-$FULL_CODEX_AGENT_ID" >/dev/null 2>&1 || die "cc-agent-$FULL_CODEX_AGENT_ID container is missing"
+    docker exec "cc-agent-$FULL_CODEX_AGENT_ID" bun codex_gateway_boot.ts --check-budget-config \
+      | budget_probe_result_valid \
+      || die "budget-config-unavailable: $FULL_CODEX_AGENT_ID cannot resolve codex-gateway.budget_max_pct"
+  fi
+  rm -f "$tmp"
+  printf 'verified %s at %s\n' "$target" "$url"
+}
+
+parse_replace_flag() {
+  local replace=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --replace|--recreate) replace=1 ;;
+      *) die "unknown flag: $1" ;;
+    esac
+    shift
+  done
+  printf '%s\n' "$replace"
+}
+
+cmd_up() {
+  local target="${1:-core}"
+  shift || true
+  local replace
+  replace="$(parse_replace_flag "$@")"
+  need_docker_compose
+  case "$target" in
+    core)
+      cmd_init
+      require_pinned_images compose_core
+      # Redis is the probe's Compose dependency; its --no-deps run cannot start it.
+      compose_core up -d --no-build redis
+      check_local_codex_budget
+      compose_core up -d --no-build
+      ;;
+    full|full-codex)
+      cmd_init
+      require_pinned_images compose_full
+      compose_core up -d --no-build redis
+      check_local_codex_budget
+      compose_full up -d --no-build
+      launch_full_codex "$replace"
+      ;;
+    *) die "unknown up target: $target" ;;
+  esac
+}
+
+cmd_launch() {
+  local target="${1:-}"
+  [ -n "$target" ] || die "launch target required"
+  shift || true
+  local replace
+  replace="$(parse_replace_flag "$@")"
+  case "$target" in
+    full|full-codex) launch_full_codex "$replace" ;;
+    *) die "unknown launch target: $target" ;;
+  esac
+}
+
+cmd_down() {
+  local target="${1:-core}"
+  need_docker_compose
+  case "$target" in
+    core)
+      compose_core down
+      ;;
+    full|full-codex)
+      docker rm -f "cc-agent-$FULL_CODEX_AGENT_ID" >/dev/null 2>&1 || true
+      compose_full down
+      ;;
+    *) die "unknown down target: $target" ;;
+  esac
+}
+
+cmd_ps() {
+  local target="${1:-core}"
+  need_docker_compose
+  case "$target" in
+    core) compose_core ps ;;
+    full|full-codex) compose_full ps ;;
+    *) die "unknown ps target: $target" ;;
+  esac
+}
+
+cmd_config() {
+  local target="${1:-core}"
+  need_docker_compose
+  case "$target" in
+    core) compose_core config ;;
+    full|full-codex) compose_full config ;;
+    *) die "unknown config target: $target" ;;
+  esac
+}
+
+main() {
+  if [ "${1:-}" = source ]; then
+    [ -x "$ROOT/enterprise/bin/alloyium" ] || die "source distribution unavailable in this package"
+    shift
+    exec "$ROOT/enterprise/bin/alloyium" "$@"
+  fi
+  case "${1:-}" in ""|--help|-h|help) usage; return ;; esac
+  if [ "${1:-}" = --images ]; then
+    [ "$#" -ge 3 ] && [ -f "$2" ] || die "--images requires a CI release Compose overlay and a command"
+    IMAGE_ARGS=(-f "$(resolve_host_path "$2")")
+    shift 2
+  fi
+  if [ "$(deployment_mode)" = local ]; then
+    case "${1:-}" in init|up|launch) assert_public_launcher_path ;; esac
+  fi
+  if [ "$(deployment_mode)" = local ] && [ "${#IMAGE_ARGS[@]}" -eq 0 ]; then
+    case "${1:-}" in init|up|launch) assert_public_launcher_path ;; esac
+    cd "$ROOT"
+    command -v bun >/dev/null 2>&1 || die "bun is required by the registry package CLI"
+    exec bun scripts/public-local-stack.ts "$@"
+  fi
+  cd "$ROOT"
+  local cmd="${1:-}"
+  case "$cmd" in
+    init)
+      shift
+      # Repository-relative authoring artifact; it is never a runtime fallback.
+      local policy=config/local-runtime-config.seed.json
+      if [ "$#" -gt 0 ]; then
+        [ "$#" -eq 2 ] && [ "$1" = --runtime-policy ] || die "init accepts --runtime-policy <reviewed-import.json>"
+        policy="$2"
+      fi
+      cmd_init "$policy"
+      ;;
+    up) shift; cmd_up "$@" ;;
+    launch) shift; cmd_launch "$@" ;;
+    verify) shift; cmd_verify "${1:-full-codex}" ;;
+    ps) shift; cmd_ps "${1:-core}" ;;
+    config) shift; cmd_config "${1:-core}" ;;
+    down) shift; cmd_down "${1:-core}" ;;
+    -h|--help|help|"") usage ;;
+    *) usage; die "unknown command: $cmd" ;;
+  esac
+}
+
+main "$@"

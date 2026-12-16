@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!LICENSE
+!LICENSE-DOCS
+!src
+!config
+!web

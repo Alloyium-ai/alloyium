@@ -24,12 +24,28 @@ export interface BlobRedis {
 }
 
 export const BLOB_KEY_PREFIX = process.env.A2A_BLOB_KEY_PREFIX ?? 'alloyium:a2a:blob:'
+// Inputs may only name keys made by putBlob. Keep the namespace configurable,
+// but require the exact v4 UUID suffix produced by randomUUID().
+export function isCanonicalInputBlobKey(key: unknown): key is string {
+  return typeof key === 'string' && Buffer.byteLength(key, 'utf8') <= 256 &&
+    !/[\x00-\x1f\x7f]/.test(key) &&
+    key.startsWith(BLOB_KEY_PREFIX) &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key.slice(BLOB_KEY_PREFIX.length))
+}
 export const REDIS_OP_TIMEOUT_MS = Number(process.env.A2A_BLOB_REDIS_TIMEOUT_MS ?? 2500)
 export const PREVIEW_BYTES = Number(process.env.A2A_OUTPUT_PREVIEW_BYTES ?? 1024)
-// Ceiling on a claim-checked INPUT blob — bounds Redis pressure (incl. the double-blob
-// client→alloyium-cortex→gateway path). A spec/diff is ≪ this; an abusive multi-MB input is
-// rejected LOUDLY rather than silently parked in Redis. Generous default, env-tunable.
-export const MAX_INPUT_BYTES = Number(process.env.A2A_MAX_INPUT_BYTES ?? 16 * 1024 * 1024)
+// Bound every claim-checked input before Redis SET. Invalid configuration falls back
+// to the safe default; even an explicit caller override cannot bypass the guard.
+export const DEFAULT_MAX_INPUT_BYTES = 16 * 1024 * 1024
+export const MAX_INPUT_BYTES_CEILING = 64 * 1024 * 1024
+export function parseMaxInputBytes(value: string | number | undefined): number {
+  if (typeof value === 'string' && !/^[1-9][0-9]*$/.test(value.trim())) return DEFAULT_MAX_INPUT_BYTES
+  if (value == null) return DEFAULT_MAX_INPUT_BYTES
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= MAX_INPUT_BYTES_CEILING
+    ? parsed : DEFAULT_MAX_INPUT_BYTES
+}
+export const MAX_INPUT_BYTES = parseMaxInputBytes(process.env.A2A_MAX_INPUT_BYTES)
 
 /**
  * Blob TTL (seconds). Must outlive the durable inbox retention PLUS a redelivery
@@ -87,16 +103,37 @@ function withTimeout<T>(p: Promise<T> | T, ms: number, label: string): Promise<T
  * once with a new uuid on the (astronomically unlikely) NX collision. THROWS on
  * Redis timeout/error so the caller can fall back to truncation.
  */
-export async function putBlob(redis: BlobRedis, a: { text: string; ttlS?: number; now?: () => number; genId?: () => string }): Promise<BlobRef> {
+export async function putBlob(redis: BlobRedis, a: { text: string; ttlS?: number; now?: () => number; genId?: () => string; timeoutMs?: number }): Promise<BlobRef> {
   const ttl = a.ttlS ?? blobTtlS()
+  const timeoutMs = a.timeoutMs ?? REDIS_OP_TIMEOUT_MS
   const now = a.now ?? Date.now
   const gen = a.genId ?? (() => randomUUID())
   const sha256 = sha256Hex(a.text)
   const len = utf8ByteLength(a.text)
+  const expiresAt = new Date(now() + ttl * 1000).toISOString()
   for (let attempt = 0; attempt < 2; attempt++) {
     const ref = BLOB_KEY_PREFIX + gen()
-    const res = await withTimeout(redis.send('SET', [ref, a.text, 'NX', 'EX', String(ttl)]), REDIS_OP_TIMEOUT_MS, 'blob.put')
-    if (res) return { result_ref: ref, sha256, len, encoding: 'utf8', expires_at: new Date(now() + ttl * 1000).toISOString() }
+    // Keep the owned key with the pending write. A timeout does not cancel Redis:
+    // SET can still succeed after this function rejects, before any caller can
+    // publish the ref. Delete only that late success; a normal return transfers
+    // ownership to the caller and its send/cleanup state machine.
+    let timedOut = false
+    let timer: ReturnType<typeof setTimeout>
+    const write = Promise.resolve().then(() => redis.send('SET', [ref, a.text, 'NX', 'EX', String(ttl)]))
+    const settled = write.then((result) => {
+      if (timedOut && result) void delBlob(redis, ref)
+      return result
+    })
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true
+        reject(new Error(`blob.put timed out after ${timeoutMs}ms`))
+      }, timeoutMs)
+    })
+    let res: any
+    try { res = await Promise.race([settled, timeout]) }
+    finally { clearTimeout(timer!) }
+    if (res) return { result_ref: ref, sha256, len, encoding: 'utf8', expires_at: expiresAt }
     // NX returned null → key already exists → retry with a new uuid.
   }
   throw new Error('putBlob: NX collision after retries')
@@ -154,6 +191,8 @@ export async function resolveRef(redis: BlobRedis, m: { result_ref?: string; sha
 
 /** A claim-checked job INPUT: the gateway resolves `input_ref` to recover the full prompt. */
 export type InputRef = { result_ref: string; sha256: string; len: number }
+/** One public failure class for every invalid or unavailable input reference. */
+export const INPUT_BLOB_FAILURE = 'input_blob_invalid_or_unavailable'
 
 /**
  * Resolve a possibly claim-checked job INPUT (the mirror of resolveRef, for the
@@ -166,12 +205,21 @@ export type InputRef = { result_ref: string; sha256: string; len: number }
  */
 export async function resolveJobInput(
   redis: BlobRedis,
-  job: { input?: Array<{ text?: string }>; input_ref?: { result_ref?: string; sha256?: string; len?: number } },
+  job: { input?: Array<{ text?: string }>; input_preview?: boolean; input_ref?: { result_ref?: string; sha256?: string; len?: number } },
   onMiss?: (reason: string) => void,
 ): Promise<string> {
   const inline = (job?.input || []).map((i) => i?.text ?? '').join('\n').trim()
-  const ref = job?.input_ref
-  if (!ref?.result_ref) return inline
+  if (!Object.prototype.hasOwnProperty.call(job ?? {}, 'input_ref')) {
+    if (job?.input_preview === true) onMiss?.('missing_ref')
+    return inline
+  }
+  const ref = job.input_ref
+  if (!ref || !isCanonicalInputBlobKey(ref.result_ref) ||
+      typeof ref.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(ref.sha256) ||
+      !Number.isSafeInteger(ref.len) || (ref.len as number) <= 0 || (ref.len as number) > MAX_INPUT_BYTES) {
+    onMiss?.('invalid_ref')
+    return inline
+  }
   const r = await getBlob(redis, { result_ref: ref.result_ref, sha256: String(ref.sha256 ?? ''), len: ref.len })
   if (r.ok) return r.text
   onMiss?.(r.reason)
@@ -253,7 +301,7 @@ export function fitTruncate(full: string, bodyCap: number, wrap: WrapFn): { kind
 }
 
 // ── request-INPUT planning (the producer mirror of planReply) ───────────────────
-// A dispatch (alloyium-cortex → claude-gw/codex-gw, or a client → alloyium-cortex) carries the
+// A dispatch (fusion-svc → claude-gw/codex-gw, or a client → fusion-svc) carries the
 // PROMPT in a body that is byte-capped exactly like a reply. The judge fan-in (both
 // panel answers) and the opus-leg input routinely exceed 8 KiB → the bus REJECTS the
 // send and the job silently drops. Same disease as the reply path (RCA Issue 1), same
@@ -278,28 +326,46 @@ export async function buildClaimCheckedInput(
   prompt: string,
   bodyCap: number,
   wrap: WrapFn,
-  opts: { previewBytes?: number; maxInputBytes?: number } = {},
+  opts: { previewBytes?: number; maxInputBytes?: number; inputLimits?: { maxBytes: number } } = {},
 ): Promise<{ body: unknown; ref: string | null }> {
+  // Signed public policies have already validated their capacity. Check it here
+  // too for direct callers, without the private adapter's compiled fallback cap.
+  if (opts.inputLimits && (!Number.isSafeInteger(opts.inputLimits.maxBytes) || opts.inputLimits.maxBytes <= 0))
+    throw new Error('buildClaimCheckedInput: invalid input limits')
+  if (opts.inputLimits && utf8ByteLength(prompt) > opts.inputLimits.maxBytes)
+    throw new Error(`buildClaimCheckedInput: input exceeds max ${opts.inputLimits.maxBytes}`)
   if (bodyBytes(wrap(prompt)) <= bodyCap) return { body: wrap(prompt), ref: null }
   const len = utf8ByteLength(prompt)
   // Pressure guard: refuse to claim-check an absurd input rather than park it in Redis.
-  const maxIn = opts.maxInputBytes ?? MAX_INPUT_BYTES
+  const maxIn = opts.inputLimits?.maxBytes ?? (opts.maxInputBytes == null ? MAX_INPUT_BYTES : parseMaxInputBytes(opts.maxInputBytes))
   if (len > maxIn) throw new Error(`buildClaimCheckedInput: input ${len}B exceeds max ${maxIn}`)
   const blob = await putBlob(redis, { text: prompt })
-  const input_ref: InputRef = { result_ref: blob.result_ref, sha256: blob.sha256, len: blob.len }
-  // Largest marked preview head whose body (with the REAL ref) still fits — binary search.
-  let lo = 0, hi = Math.min(opts.previewBytes ?? PREVIEW_BYTES, len), best = ''
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1
-    const marked = truncateToBytes(prompt, mid).text + TRUNCATE_MARKER(len)
-    if (bodyBytes(wrap(marked, { input_preview: true, input_ref })) <= bodyCap) { best = marked; lo = mid + 1 }
-    else hi = mid - 1
+  let ready = false
+  try {
+    if (!isCanonicalInputBlobKey(blob.result_ref)) throw new Error('buildClaimCheckedInput: invalid blob key')
+    const input_ref: InputRef = { result_ref: blob.result_ref, sha256: blob.sha256, len: blob.len }
+    // Largest marked preview head whose body (with the REAL ref) still fits — binary search.
+    let lo = 0, hi = Math.min(opts.previewBytes ?? PREVIEW_BYTES, len), best: string | null = null
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1
+      const marked = truncateToBytes(prompt, mid).text + TRUNCATE_MARKER(len)
+      if (bodyBytes(wrap(marked, { input_preview: true, input_ref })) <= bodyCap) { best = marked; lo = mid + 1 }
+      else hi = mid - 1
+    }
+    if (best === null) {
+      throw new Error(`buildClaimCheckedInput: ref-only marked preview exceeds cap ${bodyCap}`)
+    }
+    const body = wrap(best, { input_preview: true, input_ref })
+    // HARD fit guarantee (never emit a body the bus will reject): even a ref-only body
+    // (preview='') must fit. If not, the send cap is misconfigured-tiny → fail loudly here.
+    // The input_ref carries the FULL prompt, so a short/empty preview loses nothing — the
+    // gateway resolves the blob, and a blob-MISS is failed loudly there (never run on a stub).
+    if (bodyBytes(body) > bodyCap) {
+      throw new Error(`buildClaimCheckedInput: ref-only body ${bodyBytes(body)}B exceeds cap ${bodyCap} (misconfigured A2A_MAX_SEND_BYTES?)`)
+    }
+    ready = true
+    return { body, ref: blob.result_ref }
+  } finally {
+    if (!ready) await delBlob(redis, blob.result_ref)
   }
-  const body = wrap(best, { input_preview: true, input_ref })
-  // HARD fit guarantee (never emit a body the bus will reject): even a ref-only body
-  // (preview='') must fit. If not, the send cap is misconfigured-tiny → fail loudly here.
-  // The input_ref carries the FULL prompt, so a short/empty preview loses nothing — the
-  // gateway resolves the blob, and a blob-MISS is failed loudly there (never run on a stub).
-  if (bodyBytes(body) > bodyCap) throw new Error(`buildClaimCheckedInput: ref-only body ${bodyBytes(body)}B exceeds cap ${bodyCap} (misconfigured A2A_MAX_SEND_BYTES?)`)
-  return { body, ref: blob.result_ref }
 }

@@ -1,0 +1,48 @@
+#!/bin/bash
+# vault-get: Retrieve a secret value from the Alloyium vault.
+#
+# Usage:
+#   vault-get <path> [field]
+#
+# Examples:
+#   vault-get api-keys/git-service/token           # Gets password field (default)
+#   vault-get api-keys/git-service/token username   # Gets username field
+#   GIT_SERVICE_TOKEN=$(vault-get api-keys/git-service/token)
+#
+# Environment:
+#   VAULT_URL   - Vault API URL (default: http://localhost:8484)
+#   VAULT_TOKEN - Bearer token for authentication (required)
+
+set -uo pipefail
+
+VAULT_URL="${VAULT_URL:-http://localhost:8484}"
+VAULT_TOKEN="${VAULT_TOKEN:?Error: VAULT_TOKEN environment variable is not set}"
+
+if [ $# -lt 1 ]; then
+    echo "Usage: vault-get <path> [field]" >&2
+    echo "" >&2
+    echo "Examples:" >&2
+    echo "  vault-get api-keys/git-service/token" >&2
+    echo "  vault-get api-keys/git-service/token username" >&2
+    exit 1
+fi
+
+PATH_ARG="$1"
+FIELD="${2:-password}"
+
+# URL-encode path and field using Python (handles special chars safely)
+ENCODED_PATH=$(printf '%s' "$PATH_ARG" | python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe="/"))')
+ENCODED_FIELD=$(printf '%s' "$FIELD" | python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""))')
+
+RESPONSE=$(curl -sf --max-time 10 \
+    -H "Authorization: Bearer $VAULT_TOKEN" \
+    "$VAULT_URL/v1/secrets/$ENCODED_PATH/field/$ENCODED_FIELD" 2>/dev/null)
+EXIT_CODE=$?
+
+if [ $EXIT_CODE -ne 0 ]; then
+    echo "Error: Failed to retrieve secret '$PATH_ARG' (field: $FIELD)" >&2
+    echo "Check that the vault API is running and your VAULT_TOKEN is valid." >&2
+    exit 1
+fi
+
+echo -n "$RESPONSE"

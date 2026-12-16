@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ "${1:-}" = source ]; then shift; fi
+case "${1:-help}" in
+  up) exec docker compose up --build --wait ;;
+  status) exec docker compose ps ;;
+  verify|first-login) exec docker compose run --rm --no-deps "$1" ;;
+  config) exec docker compose config ;;
+  down) exec docker compose down ;;
+  *) echo "Usage: bin/alloyium [source] up|first-login|status|verify|config|down" >&2; exit 2 ;;
+esac

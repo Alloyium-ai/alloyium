@@ -1,0 +1,45 @@
+services:
+  vault-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: alloyium-vault-api
+    # Use host networking so 127.0.0.1 binding works correctly
+    # (no Docker network exposure to other containers)
+    network_mode: host
+    volumes:
+      - vault-data:/data/vault
+    environment:
+      VAULT_DB_PATH: /data/vault/alloyium-vault.kdbx
+      VAULT_KEYFILE_PATH: /data/vault/.keyfile
+      VAULT_TOKEN_CONFIG: /data/vault/token-config.json
+      VAULT_AUDIT_LOG: /data/vault/vault-api.log
+      # REQUIRED: No default. Startup fails if unset.
+      VAULT_BOOTSTRAP_TOKEN: ${VAULT_BOOTSTRAP_TOKEN:?VAULT_BOOTSTRAP_TOKEN must be set}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8484/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  vault-test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    container_name: alloyium-vault-test
+    command: ["pytest", "-q", "tests/"]
+    environment:
+      VAULT_DB_PATH: /tmp/test-vault.kdbx
+      VAULT_KEYFILE_PATH: /tmp/.keyfile
+      VAULT_TOKEN_CONFIG: /tmp/token-config.json
+      VAULT_AUDIT_LOG: /tmp/vault-api.log
+      VAULT_BOOTSTRAP_TOKEN: test-bootstrap-token-abcdef1234567890abcdef1234567890
+    profiles:
+      - test
+
+volumes:
+  vault-data:

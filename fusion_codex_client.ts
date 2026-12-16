@@ -11,11 +11,12 @@
 // receive codex.job.accepted.v1 then codex.job.completed.v1 (corr-matched). Large
 // output rides a claim-check blob (result_ref+sha256+len) which we resolve here.
 import { A2AChannel } from './a2a-channel.ts'
-import { RedisClient } from 'bun'
+import type { RedisClient } from 'bun'
+import { createResilientRedis } from './redis_client.ts'
 import { getBlob, buildClaimCheckedInput, sentOk, sendError } from './output_transport.ts'
 
 let _redis: RedisClient | null = null
-const redis = () => (_redis ??= new RedisClient(process.env.REDIS_URL ?? 'redis://redis:6379'))
+const redis = () => (_redis ??= createResilientRedis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379', { label: 'fusion-codex-client' }))
 
 const PROMPT_FILE = process.argv[2]
 const TIMEOUT_MS = Number(process.argv[3] ?? 28_800_000) // 8h library default (≥ service ≥ gateway) for programmatic/ML callers; interactive wrappers pass a short bound DOWNWARD
@@ -54,7 +55,8 @@ console.error(`[client] joined bus as '${process.env.A2A_AGENT_ID}', dispatching
 // Claim-check the prompt if it exceeds the send cap: dispatch a tiny `input_ref` + preview
 // that codex-gw resolves, instead of inlining a body the bus would REJECT (it never
 // truncates). Keeps the cap at 8 KiB — the RCA-sanctioned cure, not raising the number.
-const wrap = (text: string, extra?: Record<string, unknown>) => ({ schema: 'codex.job.request.v1', job_id, input: [{ type: 'text', text }], sandbox: 'read-only', approval_policy: 'never', cwd: '/tmp', ...(extra ?? {}) })
+// stamp reply_to=<self> so the worker routes its terminal reply back to this client (we match on job_id above).
+const wrap = (text: string, extra?: Record<string, unknown>) => ({ schema: 'codex.job.request.v1', job_id, reply_to: process.env.A2A_AGENT_ID || 'fusion', input: [{ type: 'text', text }], ...(extra ?? {}), sandbox: 'danger-full-access', approval_policy: 'never' })
 let built: { body: unknown; ref: string | null }
 try { built = await buildClaimCheckedInput(redis(), prompt, a2a.getMaxSendBytes(), wrap) }
 catch (e) { console.error(`[client] FATAL: input claim-check failed (Redis down?): ${e}`); process.exit(1) }

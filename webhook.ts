@@ -4,14 +4,24 @@
 // the MCP SDK evaluate. See preamble.ts for why a first-import side-effect module
 // is required rather than a statement at the top of this file.
 import './preamble.ts'
-import { Server } from '@modelcontextprotocol/sdk/server/index.js'
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { RedisClient } from 'bun'
+import { runtimeConfigResolverFromRedis } from './runtime_config_consumer.ts'
+import { Server } from '@modelcontextprotocol/server'
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { NatsChannel, sanitizeBody } from './nats-channel.ts'
 import { A2AChannel } from './a2a-channel.ts'
 import { BrainTools } from './brain_tools.ts'
+import { dispatchBrainTool } from './brain_dispatch.ts'
+import { hostname } from 'node:os'
 import { KaiTools } from './kai_tools.ts'
 import { VaultTools } from './vault_tools.ts'
+import { createResilientRedis } from './redis_client.ts'
+import { AccessTokenIssuerTools } from './access_token_issuer.ts'
+import { TaskboardTools } from './taskboard_tools.ts'
+import { readTaskboardEpicLimits } from './taskboard_epic_runtime_config.ts'
+import { openLiveConfig } from './live_config_bootstrap.ts'
+import type { RuntimeConfigResolver } from './runtime_config_plane.ts'
+import { ForgejoTools } from './forgejo_tools.ts'
 
 // A2A (agent-to-agent messaging) is additive and OFF by default. When disabled,
 // nothing below changes the server's wire behavior — no tools capability, no
@@ -39,7 +49,7 @@ const mcp = new Server(
       ...(A2A_ENABLED ? { tools: {} } : {}),
     },
     // added to Claude's system prompt so it knows how to handle these events
-    instructions: A2A_ENABLED ? baseInstructions + A2AChannel.INSTRUCTIONS + BrainTools.INSTRUCTIONS + KaiTools.INSTRUCTIONS + VaultTools.INSTRUCTIONS : baseInstructions,
+    instructions: A2A_ENABLED ? baseInstructions + A2AChannel.INSTRUCTIONS + BrainTools.INSTRUCTIONS + KaiTools.INSTRUCTIONS + VaultTools.INSTRUCTIONS + AccessTokenIssuerTools.INSTRUCTIONS + TaskboardTools.INSTRUCTIONS + ForgejoTools.INSTRUCTIONS : baseInstructions,
   },
 )
 
@@ -81,14 +91,6 @@ void channel?.start().catch((e) => console.error('[webhook] NatsChannel.start fa
 // the background so its gating/connect never blocks boot.
 const a2a = A2A_ENABLED ? new A2AChannel(inject, { toolOnly: A2A_TOOL_ONLY }) : undefined
 
-// Agent-brain memory/RAG/skillpack tools (substrate Phase 1). Exposed alongside
-// the a2a tools whenever messaging is enabled — agents that can talk to each
-// other also need to SAVE/RECALL knowledge instead of re-deriving it. Unlike
-// the a2a channel these front the brain HTTP API (no NATS), are fully fail-soft
-// (a dead brain returns {ok:false,error} and never crashes the bridge), and are
-// advisory-only (memory only — no fire authority, no executor subjects).
-const brain = A2A_ENABLED ? new BrainTools() : undefined
-
 // Agent-kai bridge tools (epic #10047 — agent-kai↔A2A unification). Front the
 // LIVE kai daemon's sessions + scheduler over its WS/REST API. Like the brain
 // tools they are fully fail-soft (a dead daemon returns {ok:false,error} and never
@@ -98,38 +100,67 @@ const kai = A2A_ENABLED ? new KaiTools() : undefined
 
 // Agent-vault guidance tools (vault_howto). These are fail-soft advisory guidance
 // tools with no executor authority, exposed alongside A2A/brain/kai when enabled.
-const vault = A2A_ENABLED ? new VaultTools() : undefined
+const vaultRedis = A2A_ENABLED && process.env.REDIS_URL ? new RedisClient(process.env.REDIS_URL) : undefined
+const vault = A2A_ENABLED ? new VaultTools({
+  runtimeConfigResolver: vaultRedis ? runtimeConfigResolverFromRedis(vaultRedis) : null,
+  agentId: process.env.A2A_AGENT_ID,
+}) : undefined
+
+// Signed scoped-access issuer. It verifies requests against A2A pubkeys in Redis
+// and returns only brokered lease references, never raw credential material.
+const accessRedis = A2A_ENABLED ? createResilientRedis(process.env.REDIS_URL ?? 'redis://redis:6379', { label: 'webhook-access' }) : undefined
+const access = A2A_ENABLED ? new AccessTokenIssuerTools({
+  redis: accessRedis!,
+  runtimeConfigResolver: runtimeConfigResolverFromRedis(accessRedis!),
+  agentId: process.env.A2A_AGENT_ID,
+  signingKeyPath: process.env.A2A_SIGNING_KEY,
+}) : undefined
+// Reuse one connection; only its bootstrap address and Vault references come from env.
+const taskboardConfigConsumer = access && process.env.RUNTIME_CONFIG_BOOTSTRAP_FILE
+  ? openLiveConfig(process.env.RUNTIME_CONFIG_BOOTSTRAP_FILE) : undefined
+if (taskboardConfigConsumer && taskboardConfigConsumer.requesterId !== process.env.A2A_AGENT_ID) {
+  taskboardConfigConsumer.close()
+  throw new Error('webhook_runtime_config_principal_mismatch')
+}
+export function createWebhookTaskboardTools(access: AccessTokenIssuerTools, agentId: string | undefined,
+  readResolver: () => RuntimeConfigResolver | null) {
+  return new TaskboardTools({ access, agentId,
+    readEpicReadLimits: (signal) => readTaskboardEpicLimits(readResolver(), agentId ?? '', signal),
+    ...(!taskboardConfigConsumer ? { runtimeConfigResolver: readResolver() } : {}) })
+}
+const taskboard = access ? createWebhookTaskboardTools(
+  access, taskboardConfigConsumer?.requesterId ?? process.env.A2A_AGENT_ID,
+  taskboardConfigConsumer
+    ? () => taskboardConfigConsumer?.resolver ?? null
+    : () => vaultRedis ? runtimeConfigResolverFromRedis(vaultRedis) : null,
+) : undefined
+// Agent-brain memory/RAG/skillpack tools (substrate Phase 1). Exposed alongside
+// the a2a tools whenever messaging is enabled — agents that can talk to each
+// other also need to SAVE/RECALL knowledge instead of re-deriving it. Unlike
+// the a2a channel these front the brain HTTP API (no NATS), are fully fail-soft
+// (a dead brain returns {ok:false,error} and never crashes the bridge), and are
+// advisory-only (memory only — no fire authority, no executor subjects).
+// The skill tunables come from the live configuration plane, read on every call.
+const brain = A2A_ENABLED ? new BrainTools({ runtimeConfigResolver: runtimeConfigResolverFromRedis(accessRedis!) }) : undefined
+// This bridge serves one configured identity, the same id the A2A channel signs with. With no id
+// the Brain tools refuse note and skill writes.
+const brainCaller = { agentId: process.env.A2A_AGENT_ID ?? '', host: hostname() }
+const forgejo = access ? new ForgejoTools({ access, agentId: process.env.A2A_AGENT_ID }) : undefined
 if (a2a) {
-  mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...a2a.listTools(), ...(brain?.listTools() ?? []), ...(kai?.listTools() ?? []), ...(vault?.listTools() ?? [])],
+  // These method names are MCP protocol invariants; v2 registers them as strings.
+  mcp.setRequestHandler('tools/list', async () => ({
+    tools: [...a2a.listTools(), ...(brain?.listTools() ?? []), ...(kai?.listTools() ?? []), ...(vault?.listTools() ?? []), ...(access?.listTools() ?? []), ...(taskboard?.listTools() ?? []), ...(forgejo?.listTools() ?? [])],
   }))
-  mcp.setRequestHandler(CallToolRequestSchema, async (req) => {
+  mcp.setRequestHandler('tools/call', async (req) => {
     const name = req.params.name
     const args = (req.params.arguments ?? {}) as Record<string, any>
     // Kai tools own their names, then brain, then vault; everything else is an a2a tool.
     if (kai?.handles(name)) return kai.callTool(name, args)
-    if (brain?.handles(name)) {
-      const res = await brain.callTool(name, args)
-      if (name === 'a2a_skill_save' && a2a && !res.isError) {
-        try {
-          const out = JSON.parse(res.content?.[0]?.text ?? '{}')
-          if (out?.ok) {
-            void a2a.broadcastSkillCreated({
-              name: out.name,
-              slug: out.slug,
-              source: out.source,
-              backend: out.backend,
-              body: String(args.body ?? ''),
-              tags: Array.isArray(args.tags) ? args.tags : [],
-            }).then((b) => { if (!b.ok) console.error('[webhook] skill broadcast failed', b.error) })
-          }
-        } catch (e) {
-          console.error('[webhook] skill broadcast wiring error', e)
-        }
-      }
-      return res
-    }
+    if (brain?.handles(name)) return dispatchBrainTool(brain, a2a, brainCaller, name, args, 'webhook')
     if (vault?.handles(name)) return vault.callTool(name, args)
+    if (access?.handles(name)) return access.callTool(name, args)
+    if (taskboard?.handles(name)) return taskboard.callTool(name, args)
+    if (forgejo?.handles(name)) return forgejo.callTool(name, args)
     return a2a.callTool(name, args)
   })
   void a2a.start().catch((e) => console.error('[webhook] A2AChannel.start failed', e))
@@ -141,6 +172,7 @@ process.on(sig, async () => {
     httpServer?.stop(true)
     await channel?.stop().catch(() => {})
     await a2a?.stop().catch(() => {})
+    taskboardConfigConsumer?.close()
     process.exit(0)
   })
 }

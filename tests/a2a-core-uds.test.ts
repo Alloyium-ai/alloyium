@@ -3,12 +3,14 @@ import { test, expect, describe, beforeAll, afterAll } from 'bun:test'
 import { connect, type NatsConnection } from 'nats'
 import { RedisClient } from 'bun'
 import { A2ACore, type UdsSessionWiring } from '../a2a_core.ts'
+import { A2AInboxStore } from '../a2a_inbox_store.ts'
 import { UdsServerTransport, makeUdsInject, makeUdsSign, type SignReply } from '../uds_transport.ts'
 import { PendingMap } from '../uds_frame.ts'
 import { requireBus } from './_require_bus.ts'
+import { workerExecutionPolicyFromEnv } from '../a2a-channel.ts'
 
-const NATS_URL = process.env.NATS_URL ?? 'nats://nats:4222'
-const REDIS_URL = process.env.REDIS_URL ?? 'redis://redis:6379'
+const NATS_URL = process.env.NATS_URL ?? 'nats://127.0.0.1:4222'
+const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'
 const TEST_STREAM_LIMITS = {
   streamMaxMsgSize: 64 * 1024,
   streamMaxBytes: 2 * 1024 * 1024,
@@ -117,6 +119,41 @@ afterAll(async () => {
 })
 
 describe.skipIf(!available)('A2ACore UDS sessions', () => {
+  test('interactive sessions recover a failed publish without opening job admission', async () => {
+    const core = newCore(newFleet())
+    await core.start()
+    for (const interactive of [true, false]) {
+      const agentId = trackAgent(`uds-recovery-${interactive}-${uid}`)
+      const policy = workerExecutionPolicyFromEnv({
+        ALLOYIUM_WORKER_POLICY_ID: 'sample-gpu-v1',
+        CODEX_GW_ROLE: interactive ? 'session' : 'worker',
+        CODEX_GW_MODEL: 'gpt-5.6-sol', CODEX_GW_EFFORT: 'max',
+        CODEX_CLI_VERSION: '0.144.0', CODEX_GW_ALLOW_WRITE: '1',
+        CODEX_GW_CODEX_SANDBOX: 'danger-full-access',
+        CODEX_GW_APPROVAL_POLICY: 'never',
+      })
+      expect(policy?.eligible_for_jobs).toBe(!interactive)
+      expect(await core.addUdsSession(agentId, makeWiring(1).wiring, {
+        workerExecutionPolicy: policy, workerReusable: true,
+      })).toMatchObject({ ok: true })
+      const channel = (core as any).sessions.get(agentId).a2a
+      const write = channel.writeOwnedWorkerLifecycle
+      try {
+        channel.writeOwnedWorkerLifecycle = async () => { throw new Error('simulated disconnect') }
+        await channel.heartbeat()
+        expect(channel.getWorkerLifecycle()).toMatchObject({
+          state: 'error', reason: 'lifecycle-publish-failed', can_accept_jobs: false,
+        })
+      } finally {
+        channel.writeOwnedWorkerLifecycle = write
+      }
+      await channel.heartbeat()
+      expect(channel.getWorkerLifecycle()).toMatchObject({
+        state: interactive ? 'idle' : 'error', runtime_ready: interactive, can_accept_jobs: false,
+      })
+    }
+  }, 35_000)
+
   test('addUdsSession stands up a session', async () => {
     const fleet = newFleet()
     const core = newCore(fleet)
@@ -129,6 +166,20 @@ describe.skipIf(!available)('A2ACore UDS sessions', () => {
     expect(core.hasSession(agentId)).toBe(true)
   }, 35_000)
 
+  test('direct addUdsSession does not force inbox injection paused', async () => {
+    const fleet = newFleet()
+    const core = newCore(fleet)
+    await core.start()
+
+    const agentId = trackAgent(`uds-unpaused-${uid}`)
+    const { wiring } = makeWiring(1)
+    expect(await core.addUdsSession(agentId, wiring)).toMatchObject({ ok: true, agentId, epoch: 1 })
+
+    const session = (core as any).sessions.get(agentId)
+    expect(session).toBeTruthy()
+    expect((session.a2a as any).inboxInjectPaused).toBe(false)
+  }, 35_000)
+
   test('UDS session exposes the a2a + brain + kai + vault tool surface', async () => {
     const fleet = newFleet()
     const core = newCore(fleet)
@@ -138,8 +189,8 @@ describe.skipIf(!available)('A2ACore UDS sessions', () => {
     const { wiring } = makeWiring(1)
     expect(await core.addUdsSession(agentId, wiring)).toMatchObject({ ok: true, agentId, epoch: 1 })
 
-    const names = core.listTools(agentId).map((t: any) => t.name)
-    expect(names).toEqual(expect.arrayContaining(['a2a_send', 'a2a_peers', 'a2a_remember', 'a2a_recall', 'kai_send', 'vault_howto']))
+    const names = (await core.listTools(agentId)).map((t: any) => t.name)
+    expect(names).toEqual(expect.arrayContaining(['a2a_send', 'a2a_peers', 'a2a_remember', 'a2a_recall', 'kai_send', 'vault_howto', 'a2a_issue_scoped_token', 'a2a_taskboard_recent_epics']))
   }, 35_000)
 
   test('removeSession CAS refuses a stale older epoch', async () => {
@@ -193,8 +244,8 @@ describe.skipIf(!available)('A2ACore UDS sessions', () => {
     expect(core.sessionCount()).toBe(2)
     expect(core.hasSession(agentId)).toBe(true)
 
-    const names = core.listTools(agentId).map((t: any) => t.name)
-    expect(names).toEqual(expect.arrayContaining(['a2a_send', 'a2a_peers', 'a2a_remember', 'vault_howto']))
+    const names = (await core.listTools(agentId)).map((t: any) => t.name)
+    expect(names).toEqual(expect.arrayContaining(['a2a_send', 'a2a_peers', 'a2a_remember', 'vault_howto', 'a2a_issue_scoped_token', 'a2a_taskboard_recent_epics']))
 
     expect(await core.removeSession(agentId, 1)).toBe(true)
     expect(core.sessionCount()).toBe(1)
@@ -214,7 +265,39 @@ describe.skipIf(!available)('A2ACore UDS sessions', () => {
     const { wiring } = makeWiring(1)
     expect(await core.addUdsSession(agentId, wiring, { toolOnly: true })).toMatchObject({ ok: true, agentId, epoch: 1 })
 
-    const names = core.listTools(agentId).map((t: any) => t.name)
-    expect(names).toEqual(expect.arrayContaining(['a2a_send', 'a2a_peers', 'a2a_remember', 'vault_howto']))
+    const names = (await core.listTools(agentId)).map((t: any) => t.name)
+    expect(names).toEqual(expect.arrayContaining(['a2a_send', 'a2a_peers', 'a2a_remember', 'vault_howto', 'a2a_issue_scoped_token', 'a2a_taskboard_recent_epics']))
+  }, 35_000)
+
+  test('toolOnly UDS session cannot drain pending owner inbox rows', async () => {
+    const fleet = newFleet()
+    const core = newCore(fleet)
+    await core.start()
+    const store = new A2AInboxStore(':memory:')
+
+    const agentId = trackAgent(`uds-toolonly-inbox-${uid}`)
+    store.store({
+      recipient: agentId,
+      envelope: {
+        v: 1,
+        id: 'env-toolonly-pending',
+        from: 'worker-a',
+        to: agentId,
+        type: 'reply',
+        ts: new Date().toISOString(),
+        body: JSON.stringify({ schema: 'codex.job.completed.v1', job_id: 'job-toolonly-pending' }),
+      },
+    } as any)
+
+    try {
+      expect(await core.addUdsSession(agentId, makeWiring(1).wiring, { toolOnly: true, inboxStore: store })).toMatchObject({ ok: true, agentId, epoch: 1 })
+      expect(core.resumeUdsSessionInboxInject(agentId, 1)).toBe(false)
+
+      await Bun.sleep(100)
+      expect(store.read(agentId, 'env-toolonly-pending')).toMatchObject({ injected: 0, injected_at: null })
+      expect(store.pendingInjection(agentId).map((row) => row.env_id)).toEqual(['env-toolonly-pending'])
+    } finally {
+      store.close()
+    }
   }, 35_000)
 })

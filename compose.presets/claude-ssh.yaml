@@ -1,0 +1,10 @@
+services:
+  claude-gw:
+    volumes:
+      - ${CLAUDE_SSH_DIR:?Provide a dedicated SSH directory}:/home/bun/.ssh:ro
+  claude-agent:
+    volumes:
+      - ${CLAUDE_SSH_DIR:?Provide a dedicated SSH directory}:/home/bun/.ssh:ro
+  claude-agent-b:
+    volumes:
+      - ${CLAUDE_SSH_DIR:?Provide a dedicated SSH directory}:/home/bun/.ssh:ro

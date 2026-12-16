@@ -1,0 +1,10 @@
+{
+  "brain": {
+    "url": "https://github.com/Alloyium-ai/alloyium-brain.git",
+    "commit": "5916c4931734b816069a70cf831d3a58a9acb9b4"
+  },
+  "vault": {
+    "url": "https://github.com/Alloyium-ai/alloyium-vault.git",
+    "commit": "8ca41948f434d313ad957097b9439ca8aa111d2a"
+  }
+}

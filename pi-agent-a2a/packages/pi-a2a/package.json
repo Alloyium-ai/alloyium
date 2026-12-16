@@ -1,0 +1,33 @@
+{
+  "name": "@alloyium/pi-a2a",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional Alloyium A2A bridge for Pi sessions",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "pi-package",
+    "alloyium",
+    "a2a"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "typebox": "1.1.38"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/a2a-shim-bridge.ts"
+    ]
+  },
+  "files": [
+    "extensions/a2a-shim-bridge.ts",
+    "extensions/live-config.ts",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "package.json"
+  ]
+}

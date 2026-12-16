@@ -1,0 +1,157 @@
+x-app: &app
+  image: ${COMPOSE_PROJECT_NAME:-alloyium}-workspace:local
+  pull_policy: never
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  tmpfs: ["/tmp:size=32m,mode=1777"]
+  init: true
+  networks: [workspace]
+
+services:
+  init-secrets:
+    build: .
+    image: ${COMPOSE_PROJECT_NAME:-alloyium}-workspace:local
+    pull_policy: build
+    user: "0:0"
+    command: [node, src/init.ts]
+    network_mode: none
+    read_only: true
+    volumes:
+      - admin:/state/admin
+      - db-auth:/state/db
+      - auth-import:/state/realm
+      - app:/state/app
+      - login:/state/login
+      - peer:/state/peer
+      - probe:/state/probe
+      - nats-config:/state/nats
+      - redis-config:/state/redis
+  db:
+    image: postgres:17.8-bookworm@sha256:45e40832755b7133da62e701ee496d65afc5e4527c8ff5446c2f3bdd11bc58e3
+    depends_on:
+      init-secrets: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_DB: workspace
+      POSTGRES_PASSWORD_FILE: /run/credentials/password
+    volumes:
+      - db-auth:/run/credentials:ro
+      - postgres-data:/var/lib/postgresql/data
+    networks: [workspace]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1", "-d", "workspace"]
+      interval: 3s
+      timeout: 2s
+      retries: 40
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+    command: [start-dev, --import-realm, --hostname=http://localhost:8180, --http-port=8080]
+    depends_on:
+      init-secrets: {condition: service_completed_successfully}
+    volumes:
+      - idp-data:/opt/keycloak/data
+      - auth-import:/opt/keycloak/data/import:ro
+    networks: [workspace]
+    ports: ["127.0.0.1:8180:8080"]
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /realms/alloyium HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *200* ]]"]
+      interval: 5s
+      timeout: 4s
+      retries: 50
+  migrate:
+    <<: *app
+    depends_on:
+      db: {condition: service_healthy}
+    command: [node, src/migrate.ts]
+    volumes: [admin:/state/admin:ro]
+  redis:
+    image: redis:7.4.6-bookworm@sha256:a9cc41d6d01da2aa26c219e4f99ecbeead955a7b656c1c499cce8922311b2514
+    command: [redis-server, /run/config/redis.conf]
+    user: "1000:1000"
+    depends_on:
+      init-secrets: {condition: service_completed_successfully}
+    networks: [workspace]
+    volumes: [redis-config:/run/config:ro]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping 2>&1 | grep -q NOAUTH"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  nats:
+    image: nats:2.11.9-alpine@sha256:777787bbb4c7c4083ec2213b0b8b14151617610a3e0d85776bd995cd46599c73
+    user: "1000:1000"
+    command: ["-c","/run/config/server.conf"]
+    networks: [workspace]
+    depends_on:
+      init-secrets: {condition: service_completed_successfully}
+    volumes: [nats-config:/run/config:ro]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  peer:
+    <<: *app
+    command: [node, src/peer.ts]
+    depends_on:
+      nats: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: on-failure
+    volumes: [peer:/state/peer:ro]
+  portal:
+    <<: *app
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      keycloak: {condition: service_healthy}
+      peer: {condition: service_started}
+    environment:
+      BIND: 0.0.0.0
+      KEYCLOAK_INTERNAL: http://keycloak:8080
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: [app:/state/app:ro]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  first-login:
+    <<: *app
+    profiles: [operator]
+    command: [node, src/first-login.ts]
+    volumes: [login:/state/login]
+    logging: {driver: none}
+    tty: true
+  operator:
+    <<: *app
+    profiles: [operator]
+    entrypoint: [node, src/operators.ts]
+    volumes: [admin:/state/admin:ro]
+  recover:
+    <<: *app
+    profiles: [operator]
+    entrypoint: [node, src/recovery.ts]
+    environment:
+      KEYCLOAK_INTERNAL: http://keycloak:8080
+    volumes: [admin:/state/admin:ro]
+    logging: {driver: none}
+    tty: true
+  verify:
+    <<: *app
+    profiles: [operator]
+    command: [node, src/verify.ts]
+    volumes: [probe:/state/probe:ro]
+
+networks:
+  workspace: {}
+volumes:
+  login: {}
+  app: {}
+  admin: {}
+  db-auth: {}
+  auth-import: {}
+  postgres-data: {}
+  idp-data: {}
+  peer: {}
+  probe: {}
+  nats-config: {}
+  redis-config: {}
