@@ -931,6 +931,13 @@ export function buildSkillCreatedEvent(input: {
 
 // ── P1 · A2AChannel skeleton, config, enabled/disabled gating ───────────────
 
+type DispatchControl = {
+  beforePublish(): Promise<void>
+  signal: AbortSignal
+  /** Populated by the authenticated tunnel session, never by MCP arguments. */
+  inboxSenders?: readonly string[]
+}
+
 export type A2AChannelOpts = {
   readPublicTransport?: () => Promise<PublicTransportConfiguration>
   readPublicVerificationTimeoutMs?: () => Promise<number>
@@ -3263,7 +3270,7 @@ export class A2AChannel {
   }
 
   async callTool(name: string, args: Record<string, any> = {},
-    dispatchControl?: { beforePublish(): Promise<void>; signal: AbortSignal }): Promise<any> {
+    dispatchControl?: DispatchControl): Promise<any> {
     if (this.readPublicTransport) await this.publicTransportRefreshChain
     if (this.pendingPublicSigningIdentity) throw new Error('public_local_signing_identity_unavailable')
     this.activePublicTransportCalls++
@@ -3272,7 +3279,7 @@ export class A2AChannel {
   }
 
   private async executeTool(name: string, args: Record<string, any>,
-    dispatchControl?: { beforePublish(): Promise<void>; signal: AbortSignal }): Promise<any> {
+    dispatchControl?: DispatchControl): Promise<any> {
     const known = new Set(['a2a_send', 'a2a_peers', 'a2a_peer_detail', 'a2a_peer_capabilities', 'a2a_join_topic', 'a2a_leave_topic', 'a2a-inbox-messages'])
     if (!known.has(name)) return this.result({ ok: false, error: 'unknown_tool', detail: name }, true)
     if (!this.started) return this.result({ ok: false, error: 'a2a_disabled' }, true) // V1
@@ -3283,7 +3290,7 @@ export class A2AChannel {
       case 'a2a_peer_capabilities': return this.peerCapabilities(args)
       case 'a2a_join_topic': return this.joinTopic(String(args.topic ?? ''))
       case 'a2a_leave_topic': return this.leaveTopic(String(args.topic ?? ''))
-      case 'a2a-inbox-messages': return this.inboxMessages(args, dispatchControl?.signal)
+      case 'a2a-inbox-messages': return this.inboxMessages(args, dispatchControl)
     }
     return this.result({ ok: false, error: 'unknown_tool' }, true)
   }
@@ -3357,9 +3364,9 @@ export class A2AChannel {
     return null
   }
 
-  private listInboxMessages(inboxStore: A2AInboxStore, args: Record<string, any>): ReturnType<A2AInboxStore['list']> {
+  private listInboxMessages(inboxStore: A2AInboxStore, args: Record<string, any>, allowedSenders?: readonly string[]): ReturnType<A2AInboxStore['list']> {
     return inboxStore.list({
-      recipient: this.agentId,
+      allowedSenders, recipient: this.agentId,
       handled: args.handled,
       from: args.from ?? null,
       type: args.type ?? null,
@@ -3385,7 +3392,9 @@ export class A2AChannel {
     return true
   }
 
-  private async inboxMessages(args: Record<string, any>, signal?: AbortSignal): Promise<any> {
+  private async inboxMessages(args: Record<string, any>, control?: DispatchControl): Promise<any> {
+    const signal = control?.signal
+    const allowedSenders = control?.inboxSenders
     const inboxStore = this.ensureInboxStore()
     const action = args.action
     if (action !== 'list' && action !== 'read' && action !== 'ack' && action !== 'wait') {
@@ -3396,7 +3405,7 @@ export class A2AChannel {
       if (err) return this.result(err, true)
       if (args.schema != null && (typeof args.schema !== 'string' || args.schema.length < 1 || args.schema.length > 128)) return this.result({ ok: false, error: 'bad_schema' }, true)
       if (args.job_id != null && (typeof args.job_id !== 'string' || args.job_id.length < 1 || args.job_id.length > 128)) return this.result({ ok: false, error: 'bad_job_id' }, true)
-      const page = this.listInboxMessages(inboxStore, args)
+      const page = this.listInboxMessages(inboxStore, args, allowedSenders)
       return this.result({ ok: true, self: this.agentId, messages: page.messages.map((m) => this.publicInboxMessage(m)), next_cursor: page.nextCursor })
     }
     if (action === 'wait') {
@@ -3411,7 +3420,7 @@ export class A2AChannel {
       const deadline = Date.now() + timeoutMs
       for (;;) {
         if (signal?.aborted) return this.result({ ok: false, error: 'cancelled' }, true)
-        const page = this.listInboxMessages(inboxStore, { ...args, limit: args.limit ?? 50 })
+        const page = this.listInboxMessages(inboxStore, { ...args, limit: args.limit ?? 50 }, allowedSenders)
         const messages = page.messages.filter((m) => this.inboxWaitMatches(m, args))
         if (messages.length > 0) {
           return this.result({ ok: true, self: this.agentId, messages: messages.map((m) => this.publicInboxMessage(m)), next_cursor: page.nextCursor, timed_out: false })
@@ -3431,10 +3440,11 @@ export class A2AChannel {
     if (typeof args.id !== 'string' || args.id.length < 1 || args.id.length > 128) {
       return this.result({ ok: false, error: 'bad_id' }, true)
     }
+    if (action === 'ack' && allowedSenders) await control!.beforePublish()
     signal?.throwIfAborted()
     const row = action === 'read'
-      ? inboxStore.read(this.agentId, args.id)
-      : inboxStore.ack(this.agentId, args.id, new Date(this.now()).toISOString())
+      ? inboxStore.read(this.agentId, args.id, allowedSenders)
+      : inboxStore.ack(this.agentId, args.id, new Date(this.now()).toISOString(), allowedSenders)
     if (!row) return this.result({ ok: false, error: 'not_found' }, true)
     return this.result({ ok: true, self: this.agentId, message: this.publicInboxMessage(row) })
   }
@@ -3539,7 +3549,7 @@ export class A2AChannel {
   }
 
   private async send(args: Record<string, any>, reserveTerminal = false,
-    dispatchControl?: { beforePublish(): Promise<void>; signal: AbortSignal },
+    dispatchControl?: DispatchControl,
     /**
      * The pinned envelope identity of the verified internal verdict-publishing seam only
      *. Public tool arguments never reach this parameter: `executeTool` passes no

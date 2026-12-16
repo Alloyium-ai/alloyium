@@ -1,0 +1,130 @@
+# Opt-in overlay for compose.yaml. Keep the signing authority out of the MCP client.
+x-runtime: &runtime
+  image: alloyium-companion:${COMPANION_SOURCE_SHA:?Run bin/alloyium companion install}
+  pull_policy: never
+  platform: linux/amd64
+  user: "1000:1000"
+  hostname: nodeb
+  environment:
+    ALLOYIUM_COMPANION_LOCAL: "1"
+  networks: [fabric]
+  read_only: true
+  tmpfs:
+    - /tmp:mode=1777,nosuid,nodev,size=64m
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  stop_grace_period: 35s
+  pids_limit: 128
+  mem_limit: 768m
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: "3"}
+
+x-check: &ready
+  interval: 5s
+  timeout: 4s
+  start_period: 15s
+  retries: 9
+
+services:
+  companion-init:
+    image: alloyium-companion:${COMPANION_SOURCE_SHA}
+    pull_policy: never
+    platform: linux/amd64
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: [no-new-privileges:true]
+    user: "0:0"
+    entrypoint: ["bun", "portable/companion-init.ts"]
+    volumes:
+      - type: bind
+        source: ${ALLOYIUM_COMPANION_DIR:?Run bin/alloyium companion configure}
+        target: /operator
+        read_only: true
+        bind: {create_host_path: false}
+      - companion-input:/input
+      - companion-authority:/authority
+      - companion-peer:/peer
+      - companion-signing:/signing
+      - companion-audit:/audit
+      - companion-client:/client
+      - companion-access:/access
+      - companion-core:/core
+      - companion-client-state:/client-state
+      - companion-core-state:/core-state
+      - companion-socket:/socket
+
+  companion-authority:
+    <<: *runtime
+    hostname: nodea
+    entrypoint: ["bun", "portable/companion-authority.ts"]
+    depends_on:
+      companion-init: {condition: service_completed_successfully}
+    volumes:
+      - companion-input:/input:ro
+      - companion-authority:/authority
+      - companion-peer:/home/dev/.config/alloyium/companion/peer
+      - companion-signing:/home/dev/.config/alloyium/companion/peer/key
+      - companion-core:/home/dev/.config/alloyium/companion/core
+      - companion-client:/home/dev/.config/alloyium/companion/client
+      - companion-audit:/home/dev/.config/alloyium/companion/audit
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "bun", "portable/companion-authority.ts", "--health"]
+
+  companion-core:
+    <<: *runtime
+    entrypoint: ["bun", "scripts/companion-core.ts"]
+    command: ["/home/dev/.config/alloyium/companion/core/container-bootstrap.json"]
+    depends_on:
+      companion-authority: {condition: service_healthy}
+    volumes:
+      - companion-core:/home/dev/.config/alloyium/companion/core
+      - companion-signing:/home/dev/.config/alloyium/companion/peer/key:ro
+      - companion-audit:/home/dev/.config/alloyium/companion/audit:ro
+      - companion-client-state:/home/dev/.config/alloyium/companion/state/client:ro
+      - companion-core-state:/home/dev/.config/alloyium/companion/state/core
+      - companion-socket:/home/dev/.run/alloyium/dev/companion-core
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "bun", "scripts/companion-core.ts", "--health", "/home/dev/.config/alloyium/companion/state/core/lifecycle.json", "--bootstrap", "/home/dev/.config/alloyium/companion/core/container-bootstrap.json"]
+
+  companion:
+    <<: *runtime
+    build:
+      context: .
+      dockerfile: docker/companion/Dockerfile
+      args:
+        COMPANION_SOURCE_SHA: ${COMPANION_SOURCE_SHA}
+    entrypoint: ["/opt/alloyium/companion/${COMPANION_SOURCE_SHA}/bin/companion"]
+    command: ["container-client", "/home/dev/.config/alloyium/companion/client/service-bootstrap.json"]
+    depends_on:
+      companion-core: {condition: service_healthy}
+    volumes:
+      - companion-peer:/home/dev/.config/alloyium/companion/peer
+      - companion-signing:/home/dev/.config/alloyium/companion/peer/key:ro
+      - companion-client:/home/dev/.config/alloyium/companion/client
+      - companion-access:/home/dev/.config/alloyium/companion/client/access:ro
+      - companion-audit:/home/dev/.config/alloyium/companion/audit:ro
+      - companion-client-state:/home/dev/.config/alloyium/companion/state/client
+      - companion-core-state:/home/dev/.config/alloyium/companion/state/core:ro
+      - companion-socket:/home/dev/.run/alloyium/dev/companion-core:ro
+    healthcheck:
+      <<: *ready
+      test: ["CMD", "bun", "portable/companion-check.ts"]
+
+volumes:
+  companion-input:
+  companion-authority:
+  companion-core:
+  companion-audit:
+  companion-client:
+  companion-access:
+  companion-peer:
+  companion-signing:
+  companion-socket:
+  companion-core-state:
+  companion-client-state:

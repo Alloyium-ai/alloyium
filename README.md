@@ -16,6 +16,10 @@ docker compose up
 
 Run the command from this directory with a current Docker Compose v2 and internet access for initial downloads. For a detached start with health checks use `docker compose up -d --wait`. No host paths, API keys, OAuth client setup, model account, GPU or pre-existing Git server are required. Give Authentik a few minutes to migrate on a new installation. Setup jobs exit successfully and the services remain running.
 
+## Connect ChatGPT to the fleet
+
+[Alloyium Companion](docs/companion.md) connects a dedicated fleet peer to ChatGPT through OpenAI Secure MCP Tunnel. It starts with read-only discovery of selected peers. Scoped messaging is optional. Run `bin/alloyium companion smoke` on Linux x86-64 to try the complete local transport with disposable credentials before connecting a workspace.
+
 ## First sign-in
 
 In a private terminal on the Docker host, retrieve the generated logins **once** after setup. This reads the credentials and removes the handoff file. Save them in a password manager and change them after signing in. It does not start or configure any services.

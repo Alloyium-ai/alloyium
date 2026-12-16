@@ -1,0 +1,8 @@
+# Optional build-only TLS root bundle for a trusted operator-managed proxy.
+services:
+  companion:
+    build:
+      secrets: [build_ca]
+secrets:
+  build_ca:
+    file: ${ALLOYIUM_COMPANION_BUILD_CA:?Set ALLOYIUM_COMPANION_BUILD_CA to the CA bundle path}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { installPackage, readInstallManifest, safePath, verifyPackage } from '../companion_package.ts'
+import { installPackage, readClientManifest, readInstallManifest, safePath, verifyPackage } from '../companion_package.ts'
 import { serviceMain } from '../companion_service.ts'
 import { containerCoreBootstrap, renderContainerCompose, runContainerClient } from '../companion_container.ts'
 import { openService } from '../companion_service.ts'
@@ -40,7 +40,7 @@ export async function main(args: string[]): Promise<void> {
     if (process.getuid?.() !== 0 || args[3] !== '/opt/alloyium/companion') throw new Error('companion_install_root_required')
     process.stdout.write(`${await installPackage(args[1]!, args[2]!, args[3]!)}\n`)
   } else if (args[0] === 'verify-payload' && args.length === 3) {
-    await verifyPackage(args[1]!, await readInstallManifest(args[1]!, args[2]!))
+    await verifyPackage(args[1]!, await readClientManifest(args[1]!, args[2]!))
   } else if (args[0] === 'render-source-observer' && args.length === 7) {
     const { sourceObserverBootstrapSchema } = await import('../runtime_config_source_bootstrap.ts')
     const { renderSourceObserverCompose } = await import('../runtime_config_source_compose.ts')
@@ -68,6 +68,7 @@ export async function main(args: string[]): Promise<void> {
     const { sha256 } = await import('../tunnel_policy.ts')
     if (sha256(await readFile(args[2]!)) !== args[3]) throw new Error('companion_compose_completion_digest')
     const manifestSha = sha256(await readFile(join(service.selection.settings.package_dir, 'install-manifest.json')))
+    if (service.manifest.schema !== 'alloyium.companion.install.v1') throw new Error('companion_registry_required')
     const compose = renderContainerCompose(service.selection, service.manifest, completion, manifestSha)
     await safePath(args[4]!); await mkdir(args[4]!, { mode: 0o700 })
     await writeFile(join(args[4]!, 'compose.yaml'), compose, { flag: 'wx', mode: 0o600 })

@@ -158,7 +158,7 @@ async function main(): Promise<void> {
   const env = { PATH: '/usr/local/bin:/usr/bin:/bin', ...DEPLOYMENT_DEFINITIONS.dev.namespace,
     COMPANION_SOURCE_SHA: fixtureSource, NODE_EXTRA_CA_CERTS: '/fixture-output/callback.crt' }
   let processCore: ReturnType<typeof Bun.spawn> | undefined, shim: ReturnType<typeof Bun.spawn> | undefined
-  const start = () => Bun.spawn(['bun', '--preload', '/app/docker/companion-startup-fixture/capture-preload.ts', '/app/scripts/companion-core.ts', `${fixtureRoot}/core/container-bootstrap.json`],
+  const start = () => Bun.spawn(['bun', '--preload', '/app/tests/fixtures/companion_capture_preload.ts', '/app/scripts/companion-core.ts', `${fixtureRoot}/core/container-bootstrap.json`],
     { env, stdin: 'ignore', stdout: Bun.file('/fixture-output/core.log'), stderr: Bun.file('/fixture-output/core.err') })
   const captureExtra = async (phase: string, call: ReturnType<typeof rpc>, refused: (reply: any) => boolean = isCoreToolRefusal) => {
     const before = await fixtureEvents('dispatch-observed')
@@ -282,6 +282,7 @@ async function main(): Promise<void> {
       assert(renderClientProfile(service.selection.settings).profile.includes('/bin/tunnel-stdio'), 'fixture_enabled_sender_renderer')
       if (!service.selection.enabled) {
         const manifest = service.manifest
+        if (manifest.schema !== 'alloyium.companion.install.v1') throw new Error('fixture_registry_required')
         const compose = renderContainerCompose(service.selection, manifest, { schema: 'alloyium.companion.compose-completion.v1',
           source_sha: profile.source_sha, core_source_sha: profile.source_sha, client_source_sha: profile.source_sha,
           install_manifest_sha256: manifestSha, service_archive_sha256: manifest.service_archive.sha256,

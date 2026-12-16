@@ -1,3 +1,4 @@
+import { companionActivationAllowed } from './companion_discovery.ts'
 import { z } from 'zod'
 import { coreOperationsSchema } from './core_operation_runtime_config.ts'
 import { stringify } from 'yaml'
@@ -140,7 +141,7 @@ export async function readClientSettings(input: {
     || !sender && (policy.value.writes_enabled || policy.value.send) || sender && brokerActive
     || policy.value.taskboard || policy.value.audit.read_failure !== 'deny'
     || !brokerActive && (policy.value.confirmation.actors.length || policy.value.confirmation.key_ids.length)
-    || policy.value.enabled && !policy.value.review_evidence
+    || !companionActivationAllowed(policy.value)
     || !policy.value.audit.digest.file.startsWith(`${settings.core.private_dir}/audit/`)
     || policy.value.tools.some(tool => !['a2a_peers', 'a2a_peer_detail', 'a2a_peer_capabilities', 'a2a-inbox-messages'].includes(tool.name)
       && !(sender && tool.name === 'a2a_send')

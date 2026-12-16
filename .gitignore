@@ -34,3 +34,7 @@ __pycache__/
 .alloyium/
 *.shim.env
 *.agenv
+# Companion operator configuration belongs outside the checkout.
+companion-local/
+runtime-access
+tunnel-id

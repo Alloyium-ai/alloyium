@@ -15,6 +15,7 @@ die() {
 usage() {
   cat <<'EOF'
 Usage:
+  bin/alloyium companion help
   bin/alloyium init
   bin/alloyium up [core|full-codex] [--replace]
   bin/alloyium launch full-codex [--replace]
@@ -331,6 +332,7 @@ cmd_config() {
 main() {
   local cmd="${1:-}"
   case "$cmd" in
+    companion) shift; exec bash "$ROOT/bin/alloyium-companion" "$@" ;;
     init) shift; [ "$#" -eq 0 ] || die "init takes no arguments"; cmd_init ;;
     up) shift; cmd_up "$@" ;;
     launch) shift; cmd_launch "$@" ;;

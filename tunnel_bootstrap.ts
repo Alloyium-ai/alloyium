@@ -6,6 +6,7 @@ import { FileProjectionConsumerStateStore } from './runtime_config_consumer.ts'
 import { RedisRuntimeConfigProvider } from './runtime_config_projection.ts'
 import { FileRuntimeConfigProjectionVerifier } from './runtime_config_trust.ts'
 import { readTunnelSecretFile } from './tunnel_secret_file.ts'
+import { DEPLOYMENT_DEFINITIONS, LOCAL_COMPANION } from './deployment_contract.ts'
 
 // Bootstrap contains only the config-store connection/namespace, enrolled
 // subject and secret-file references. It is not an operational policy document.
@@ -34,6 +35,11 @@ export async function openTunnelBootstrap(path: string, injected?: { redis: Redi
 export async function openTunnelBootstrapValue(value: unknown, injected?: { redis: RedisClient; expectedUrl: string }, options: { requireLiveSourceObservation?: true } = {}) {
   let bootstrap: z.infer<typeof tunnelBootstrapSchema>
   try { bootstrap = tunnelBootstrapSchema.parse(value) } catch { throw new Error('tunnel_bootstrap_invalid') }
+  // Reject a misplaced bootstrap before opening a connection, including in the
+  // stdio process, which opens its own projection consumer without a core.
+  if (LOCAL_COMPANION && (bootstrap.deployment_id !== 'dev' || bootstrap.redis_url !== DEPLOYMENT_DEFINITIONS.dev.redisUrl)) {
+    throw new Error('tunnel_bootstrap_bus_mismatch')
+  }
   if (injected && new URL(bootstrap.redis_url).href !== new URL(injected.expectedUrl).href) throw new Error('tunnel_bootstrap_bus_mismatch')
   const redis = injected?.redis ?? createResilientRedis(bootstrap.redis_url, { label: 'tunnel-policy' })
   const state = new FileProjectionConsumerStateStore(bootstrap.state_file, bootstrap.state_key_file, {

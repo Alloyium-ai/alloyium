@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { digest, genericPackageRoot, installManifestSchema, safePath, sourceSha, type InstallManifest } from './companion_package.ts'
+import { digest, genericPackageRoot, installManifestSchema, registryImage, safePath, sourceSha, type InstallManifest } from './companion_package.ts'
 import { sha256 } from './tunnel_policy.ts'
 import { packageWriterHeaders, type PackageWriterAuth } from './companion_registry_auth.ts'
 
@@ -10,7 +10,7 @@ export const composeCompletionSchema = z.strictObject({ schema: z.literal('alloy
   source_sha: sourceSha, core_source_sha: sourceSha, client_source_sha: sourceSha,
   install_manifest_sha256: digest, service_archive_sha256: digest,
   core_image: installManifestSchema.shape.core_image,
-  client_image: z.string().regex(/^forge\.example\.invalid\/sample-owner\/companion-client@sha256:[a-f0-9]{64}$/),
+  client_image: registryImage('companion-client'),
   upstream_version: z.literal('v0.0.16'), released: z.literal(true),
 }).refine(value => value.source_sha === value.core_source_sha && value.source_sha === value.client_source_sha)
 export type ComposeCompletion = z.infer<typeof composeCompletionSchema>

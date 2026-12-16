@@ -1,3 +1,4 @@
+import { companionActivationAllowed } from './companion_discovery.ts'
 import { bindDirectRequester } from './runtime_config_plane.ts'
 import { COMPANION_CLIENT_KEY, clientProjectionSchema, readCompanionTransportBytes, type ClientSettings } from './companion_runtime_config.ts'
 import { containerCoreBootstrap, coreTunnelBootstrap, type ContainerCoreBootstrap } from './companion_container.ts'
@@ -75,7 +76,7 @@ export function validateCompanionPolicyScope(policy: TunnelPolicy): void {
       || !sender && (policy.writes_enabled || policy.send)
       || policy.taskboard || policy.job_sites && policy.job_sites.approval_mode !== 'disabled'
       || policy.confirmation.actors.length || policy.confirmation.key_ids.length
-      || policy.audit.read_failure !== 'deny' || policy.enabled && !policy.review_evidence) {
+      || policy.audit.read_failure !== 'deny' || !companionActivationAllowed(policy)) {
       throw new Error('companion_core_scope')
     }
 }

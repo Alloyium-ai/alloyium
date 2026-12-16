@@ -2,17 +2,17 @@ import { z } from 'zod'
 import { hostname } from 'node:os'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { absolutePath, digest, readInstallManifest, safePath, verifyPackage, type InstallManifest } from './companion_package.ts'
+import { absolutePath, digest, readClientManifest, readInstallManifest, safePath, verifyPackage, type ClientManifest } from './companion_package.ts'
 import { openTunnelBootstrap } from './tunnel_bootstrap.ts'
 import { readTunnelSecretFile } from './tunnel_secret_file.ts'
-import { canonicalAlloyiumHostId, DEPLOYMENT_DEFINITIONS } from './deployment_contract.ts'
+import { canonicalAlloyiumHostId, DEPLOYMENT_DEFINITIONS, LOCAL_COMPANION } from './deployment_contract.ts'
 import { readClientSettings, renderClientProfile, type ClientSelection } from './companion_runtime_config.ts'
 import { readLifecycle, requestDrain, requireRestartSafe, writeLifecycle } from './companion_lifecycle.ts'
 import { writeTunnelPrivateFile } from './tunnel_shim_config.ts'
 
 const serviceBootstrapSchema = z.strictObject({ schema: z.literal('alloyium.companion.service-bootstrap.v1'),
   package_dir: absolutePath, manifest_sha256: digest, tunnel_bootstrap_file: absolutePath })
-export type Service = { selection: ClientSelection; manifest: InstallManifest }
+export type Service = { selection: ClientSelection; manifest: ClientManifest }
 
 /** Retain only the transport process during a bounded source transition. Calls still require fresh policy. */
 export function clientMustDrain(error: unknown, authorizedUntil: number, now = Date.now()): boolean {
@@ -25,7 +25,8 @@ export function clientMustDrain(error: unknown, authorizedUntil: number, now = D
 export async function openService(file: string, verifyArtifacts = true, role: 'host' | 'client' = 'host'): Promise<Service> {
   await safePath(file)
   const bootstrap = serviceBootstrapSchema.parse(JSON.parse(await readTunnelSecretFile(file)))
-  const manifest = await readInstallManifest(bootstrap.package_dir, bootstrap.manifest_sha256)
+  const readManifest = role === 'client' ? readClientManifest : readInstallManifest
+  const manifest = await readManifest(bootstrap.package_dir, bootstrap.manifest_sha256)
   if (verifyArtifacts) await verifyPackage(bootstrap.package_dir, manifest)
   const context = await openTunnelBootstrap(bootstrap.tunnel_bootstrap_file, undefined, { requireLiveSourceObservation: true })
   try {
@@ -109,6 +110,7 @@ async function command(args: string[], timeoutMs: number): Promise<string> {
 }
 
 async function verifyCoreImage(service: Service): Promise<void> {
+  if (service.manifest.schema !== 'alloyium.companion.install.v1') throw new Error('companion_registry_required')
   const timeout = service.selection.settings.lifecycle.drain_timeout_ms
   await command(['docker', 'pull', service.manifest.core_image], timeout)
   const label = await command(['docker', 'image', 'inspect', service.manifest.core_image, '--format', '{{index .Config.Labels "org.opencontainers.image.revision"}}'], timeout)
@@ -116,6 +118,7 @@ async function verifyCoreImage(service: Service): Promise<void> {
 }
 
 async function runCore(service: Service): Promise<void> {
+  if (service.manifest.schema !== 'alloyium.companion.install.v1') throw new Error('companion_registry_required')
   const { settings } = service.selection
   await requireRestartSafe(settings.lifecycle_file)
   await verifyCoreImage(service)
@@ -151,7 +154,9 @@ export async function runClient(service: Service, bootstrap: string, role: 'host
     projection_sha256: selection.projection_sha256, profile_sha256: rendered.sha256, settings_sha256: rendered.settings_sha256 }))
   await writeLifecycle(settings.lifecycle_file, 'starting')
   const child = Bun.spawn([`${settings.package_dir}/bin/tunnel-client`, 'run', '--profile-file', settings.profile_file], {
-    env: { PATH: '/usr/bin:/bin', TMPDIR: settings.temp_dir, HOME: settings.core.private_dir },
+    // tunnel-client inherits this allowlist into the tunnel-stdio command.
+    env: { PATH: '/usr/bin:/bin', TMPDIR: settings.temp_dir, HOME: settings.core.private_dir,
+      ...(LOCAL_COMPANION ? { ALLOYIUM_COMPANION_LOCAL: '1' } : {}) },
     stdin: 'ignore', stdout: 'ignore', stderr: 'ignore',
   })
   let exited = false

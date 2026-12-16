@@ -14,6 +14,11 @@ code are AGPL-3.0-only. Preserve licenses for individual components.
   codex-protocol/LICENSE. Brain, Vault and the enterprise workspace
   retain their individual license files.
 
+* The optional Companion image downloads OpenAI tunnel-client v0.0.16
+  (Apache-2.0) and retains the upstream license, notice, dependency
+  report and SPDX inventory alongside the installed client. See
+  https://github.com/openai/tunnel-client/tree/v0.0.16
+
 No external model weights, provider accounts or third-party services
 are distributed in this source archive. Operators must accept the
 applicable terms for any separately downloaded models or images.
