@@ -49,6 +49,18 @@ test('the operator grant, enrollment, installer and shim bind to one identity an
     command: profile.package_dir + '/bin/tunnel-stdio --bootstrap ' + profile.bootstrap_file + ' --lifecycle-file ' + profile.lifecycle_file }])
 })
 
+test('valid source revisions always produce publishable shim metadata', () => {
+  // These Git prefixes can decode as binary when inspected as standalone configuration strings.
+  for (const prefix of ['f4a784a2bf6b', 'ea25b31d5a80']) {
+    const source = prefix.padEnd(40, '0')
+    const { snapshot } = buildCompanionProfile({ ...inputs(), source })
+    expect(validateRuntimeConfigPublication(snapshot)).toEqual([])
+    const shim = tunnelShimSettingsSchema.parse(snapshot.config.find(e => e.key === 'mcp.tunnel.shim')!.value)
+    expect(shim.proto.app.version.replaceAll(':', '')).toBe(prefix)
+    expect(shim.artifact.path).toBe(`/opt/alloyium/companion/${source}/bin/a2a-shim`)
+  }
+})
+
 test('empty, duplicate, malformed and wildcard peers never expand the grant', () => {
   const input = inputs()
   for (const peers of [[], [''], ['*'], ['a2a-*'], ['a', 'a'], ['alpha', 'beta\nother'],
