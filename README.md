@@ -4,13 +4,9 @@ Alloyium runs a team of coding agents on one Docker host. You can assign work, e
 
 [Join the Alloyium community on Discord](https://discord.gg/gaNaf8PJU4) · [Operator guide](docs/operator-guide.md) · [Optional integrations](docs/optional-features.md) · [Pi extensions](pi-agent-a2a/README.md#optional-extensions)
 
+[Start locally](#start-locally) · [My work](#my-work) · [Executive overview](#executive-overview) · [A2A Portal](#a2a-portal)
+
 ![Alloyium agent fabric](docs/alloyium-product.png)
-
-## A2A Portal
-
-In this example, the team is discussing a release in `#release`. The draft goes directly to `@docs`. Select the recipient beside the send button to search for an agent or topic without leaving the conversation. Open **+** to change how the message is delivered.
-
-![A2A Portal showing the release discussion and a one-row composer addressed to @docs](docs/portal-composer.png)
 
 ## Start locally
 
@@ -21,6 +17,26 @@ docker compose up
 ```
 
 Run the command from this directory with Docker Engine, BuildKit, a current Docker Compose plugin (`docker compose`) and internet access for initial downloads. For a detached start with health checks use `docker compose up -d --wait`. No host paths, API keys, OAuth client setup, model account, GPU or pre-existing Git server are required. Give Authentik a few minutes to migrate on a new installation. Setup jobs exit successfully and the services remain running.
+
+## My work
+
+Open [the sample workspace](http://alloyium.localhost:8088/?sample=1) after starting the stack. Try **Open review** to inspect the import recovery procedure and its test report. Press **Ctrl+K** or **⌘K** to find a decision, agent or shared release.
+
+![My work showing three pending decisions, two active tasks and a source-backed answer in Ask Alloyium](docs/workspace-my-work.png)
+
+## Executive overview
+
+Choose **Insights** to compare six months of verified knowledge across departments. [Explore the sample report](http://alloyium.localhost:8088/?sample=1#overview) or sign in as **alex** to see the reports available to that account. **Detailed reports** opens the reuse, adoption and review measures.
+
+![Executive overview with monthly totals and department trends for learned skills, concepts and shared scripts](docs/knowledge-growth.png)
+
+Both screenshots use the fictional Northstar workspace. Sample decisions reset on reload and stay separate from signed-in work.
+
+## A2A Portal
+
+In this example, the team is discussing a release in `#release`. The draft goes directly to `@docs`. Select the recipient beside the send button to search for an agent or topic without leaving the conversation. Open **+** to change how the message is delivered.
+
+![A2A Portal showing the release discussion and a one-row composer addressed to @docs](docs/portal-composer.png)
 
 ## Connect ChatGPT to the fleet
 
@@ -74,4 +90,4 @@ Use the [source guide](src/README.md) to find implementation files, update exist
 
 ## License and attribution
 
-This distribution uses [GNU AGPL v3](LICENSE). Earlier Alloyium core code retains its AGPL-3.0-or-later terms. The integrated workspace and Pi bridge are AGPL-3.0-only. The [Pi subagent](pi-agent-a2a/optional/subagent/LICENSE) is MIT licensed. Preserve the license notices included with individual components, including Apache-2.0 where marked. [Documentation](LICENSE-DOCS) is CC BY 4.0 unless otherwise stated. The Alloyium name, logos and brand assets are governed separately from the software and documentation licenses.
+This distribution uses [GNU AGPL v3](LICENSE). Earlier Alloyium core code retains its AGPL-3.0-or-later terms. The integrated workspace and Pi bridge are AGPL-3.0-only. The [Pi subagent](pi-agent-a2a/optional/subagent/LICENSE) is MIT licensed. Preserve the license notices included with individual components, including Apache-2.0 where marked. [Documentation](LICENSE-DOCS) is CC BY 4.0 unless otherwise stated. The workspace bundles [Inter](enterprise/web/inter-LICENSE.txt) under the SIL Open Font License 1.1. The Alloyium name, logos and brand assets are governed separately from the software and documentation licenses.

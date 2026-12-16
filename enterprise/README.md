@@ -4,6 +4,19 @@ Run a local organization with its own identities, private drafts, approved relea
 
 For automatic event-driven reviews, use `docker compose up` from the full distribution root. For a standalone software delivery trial, use the [Forgejo and Authentik starter](sdlc/README.md). Run `docker compose up -d --wait` in `sdlc` to provision a private repository, two SSO identities and a review queue on port 8088. The commands below start the separate Keycloak workspace.
 
+## Explore the workspace
+
+Select **Explore a sample workspace** from the sign-in screen to try **My work** with a fictional review queue. Choose **Insights** to compare departments, or press **Ctrl+K** or **⌘K** to search. The sample uses fixed answers and local decisions. It makes no API requests and resets on reload.
+
+| Installation | My work sample | Executive overview sample |
+| --- | --- | --- |
+| Integrated stack | [Open My work](http://alloyium.localhost:8088/?sample=1) | [Open report](http://alloyium.localhost:8088/?sample=1#overview) |
+| Standalone workspace | [Open My work](http://localhost:8080/?sample=1) | [Open report](http://localhost:8080/?sample=1#overview) |
+
+In a signed-in workspace, **My work** lists pending reviews in submission order. Use **Agents** to change which agents appear in the sidebar for this visit. **View permissions** shows your access by unit. **Ask Alloyium** can open the oldest pending decision directly from your authorized list. The paperclip inserts a shared release title into the question. Other questions use the configured assistant.
+
+**Insights** appears with growth reporting access. The overview shows the organization total when available, otherwise the first authorized scope. Each row is a separate report. Department totals already contribute to the organization total. The current month covers activity so far in UTC.
+
 ## Start on a development machine
 
 Use Docker with the Compose v2 plugin, a working internet connection for the first build, and free loopback ports 8080 and 8180. From the directory with this README, run the following commands.
@@ -31,7 +44,7 @@ The local realm's recovery client has user management authority. Protect its ope
 
 The access page accepts an ordinary seat with optional group and job filters. Both filters must match on one seat. The example seats use `oncall` and `responder`. A restricted release follows this audience. A department-shared release also permits a separately approved portfolio reader over its responsible unit. A Finance grant covers Finance descendants. A root grant covers all department-shared releases. Neither grants private drafts, raw records, execution or reporting. Restrict sensitive material before sharing. The 209-unit reference tree in `config/organization.json` is used for opt-in tests. The local install uses a small example directory.
 
-Select **Insights** to compare UTC month-end stock, first publications and successful independent reuse. A completed, distinct task and a successful receipt are required. Views and the original owner's use do not count. A script also needs a successful run. Receipts are user-attested outcomes unless the system has run evidence. They do not estimate hours or dollars saved.
+Select **Insights** and then **Detailed reports** to compare UTC month-end stock, first publications and successful independent reuse. A completed, distinct task and a successful receipt are required. Views and the original owner's use do not count. A script also needs a successful run. Receipts are user-attested outcomes unless the system has run evidence. They do not estimate hours or dollars saved.
 
 ## Verification and improvements
 
@@ -119,3 +132,8 @@ docker compose run --rm --no-deps -v "$PWD/transfer:/transfer:ro" operator dry-r
 ```
 
 An archive contains the exact issuer, tenant ID, source identifier and items. Each item binds a ref, ownerSubject, kind, version, title, body and bodyDigest. Hash the canonical UTF-8 JSON object with sorted keys body, kind and title using SHA-256. Sign the exact archive bytes with a separate trusted Ed25519 key. Review the dry run and replace `dry-run` with `import` to commit the batch. Unknown owners are counted and skipped. Only private drafts are created. Changed bytes under the same source version fail the batch. Replaying the same archive leaves existing drafts intact. Use a separate organization for a rehearsal. A restored snapshot must have a free organization ID.
+
+
+## Workspace assets
+
+The bundled Latin variable font comes from `@fontsource-variable/inter` 5.3.2 under the [SIL Open Font License](web/inter-LICENSE.txt). The verified library card uses an AI-generated illustration. The graphs and work lists are rendered from the selected workspace data.
