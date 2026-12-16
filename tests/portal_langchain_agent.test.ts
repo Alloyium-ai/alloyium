@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { PortalLangChainAgent, PORTAL_LANGCHAIN_CHANNEL, scrubForModel } from '../portal_langchain_agent.ts'
-import { PORTAL_LANGCHAIN_DEFAULT_MODEL } from '../codex_model_policy.ts'
+import { PortalLangChainAgent, PORTAL_LANGCHAIN_CHANNEL, scrubForModel } from '../src/portal/portal_langchain_agent.ts'
+import { PORTAL_LANGCHAIN_DEFAULT_MODEL } from '../src/codex/codex_model_policy.ts'
 
 function deps(env: Record<string, string | undefined> = {}) {
   let n = 0

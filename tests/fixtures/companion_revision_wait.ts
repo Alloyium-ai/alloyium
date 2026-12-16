@@ -1,7 +1,7 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { tunnelShimSettingsSchema } from '../../tunnel_shim_config.ts'
+import { tunnelShimSettingsSchema } from '../../src/companion/tunnel_shim_config.ts'
 import { fixtureAppliedRevision } from './companion_rpc_evidence.ts'
 
 export interface RevisionWaitClock {

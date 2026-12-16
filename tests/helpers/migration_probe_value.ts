@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { isCredentialMaterial } from '../../runtime_config_import_credentials.ts'
+import { isCredentialMaterial } from '../../src/runtime/runtime_config_import_credentials.ts'
 
 /**
  * Attempt bound for one probe value. It is the bound of the diagnostics test in

@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 import { hostname } from 'node:os'
 import { randomUUID } from 'node:crypto'
-import { openTunnelBootstrap } from '../tunnel_bootstrap.ts'
-import { mintTunnelPeer, VaultTunnelSeedStore } from '../tunnel_mint.ts'
-import { readTunnelSecretFile } from '../tunnel_secret_file.ts'
-import { authenticateRuntimeConfigAdmin } from '../runtime_config_admin_auth.ts'
+import { openTunnelBootstrap } from '../src/companion/tunnel_bootstrap.ts'
+import { mintTunnelPeer, VaultTunnelSeedStore } from '../src/companion/tunnel_mint.ts'
+import { readTunnelSecretFile } from '../src/companion/tunnel_secret_file.ts'
+import { authenticateRuntimeConfigAdmin } from '../src/runtime/runtime_config_admin_auth.ts'
 import { canonicalAlloyiumHostId } from '../deployment_contract.ts'
 
 function flag(args: string[], name: string): string {

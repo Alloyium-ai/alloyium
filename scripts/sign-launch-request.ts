@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { readFile } from 'node:fs/promises'
-import { createFileLaunchCreatorAssertion } from '../launcher_creator_assertion.ts'
+import { createFileLaunchCreatorAssertion } from '../src/launch/launcher_creator_assertion.ts'
 
 async function main(args: string[]): Promise<void> {
   const principalId = flag(args, '--principal') ?? process.env.A2A_AGENT_ID?.trim()

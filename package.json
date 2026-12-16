@@ -7,12 +7,12 @@
     "test": "bun test --timeout 20000",
     "test:gate": "A2A_TEST_REQUIRE_BUS=1 bun test --timeout 20000",
     "preflight:forgejo-pat": "bun scripts/preflight_forgejo_pat_check.ts --repo",
-    "selftest": "bun run selftest.ts",
+    "selftest": "bun run tests/tools/selftest.ts",
     "onboard": "bun ./onboard.ts",
-    "taskboard:bridge": "bun ./taskboard_event_bridge.ts",
-    "taskboard:dispatcher": "bun ./taskboard_event_dispatcher.ts",
+    "taskboard:bridge": "bun ./src/taskboard/taskboard_event_bridge.ts",
+    "taskboard:dispatcher": "bun ./src/taskboard/taskboard_event_dispatcher.ts",
     "runtime-config": "bun ./scripts/runtime-config.ts",
-    "runtime-config:projector": "bun ./runtime_config_projector.ts"
+    "runtime-config:projector": "bun ./src/runtime/runtime_config_projector.ts"
   },
   "dependencies": {
     "@langchain/core": "^1.2.0",

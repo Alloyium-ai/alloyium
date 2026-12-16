@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
-import { checkLegacyImportDocument } from '../runtime_config_import.ts'
-import { readImportJson } from '../runtime_config_import_io.ts'
-import { clientProjectionSchema } from '../companion_runtime_config.ts'
-import { validateNonSecretValue } from '../runtime_config_plane.ts'
-import { lifecycleEvidence } from '../companion_evidence_config.ts'
+import { checkLegacyImportDocument } from '../src/runtime/runtime_config_import.ts'
+import { readImportJson } from '../src/runtime/runtime_config_import_io.ts'
+import { clientProjectionSchema } from '../src/companion/companion_runtime_config.ts'
+import { validateNonSecretValue } from '../src/runtime/runtime_config_plane.ts'
+import { lifecycleEvidence } from '../src/companion/companion_evidence_config.ts'
 
 /** Prepare reviewed revision content for the existing config set command and signed projector. No live writes. */
 export function migrateEvidence(document: any, seed: unknown) {

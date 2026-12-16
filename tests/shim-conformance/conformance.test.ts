@@ -4,14 +4,14 @@ import {
   FrameProtocolError,
   FRAME_TYPE_CTRL,
   FRAME_TYPE_MCP,
-} from '../../uds_frame.ts'
+} from '../../src/transport/uds_frame.ts'
 import {
   canonical,
   importEd25519Pub,
   importEd25519Seed,
   signCanonical,
   type Envelope,
-} from '../../a2a-channel.ts'
+} from '../../src/transport/a2a-channel.ts'
 
 const fromHex = (s: string) => new Uint8Array(Buffer.from(s, 'hex'))
 const toHex = (u: Uint8Array) => Buffer.from(u).toString('hex')

@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { recoverEndedIncarnationLocks } from '../runtime_config_consumer.ts'
-import type { ProcessIncarnation } from '../process_incarnation.ts'
-import { recoverResearchReaderLocks, startManagedResearchReader } from '../quant_research_service.ts'
+import { recoverEndedIncarnationLocks } from '../src/runtime/runtime_config_consumer.ts'
+import type { ProcessIncarnation } from '../src/runtime/process_incarnation.ts'
+import { recoverResearchReaderLocks, startManagedResearchReader } from '../src/research/quant_research_service.ts'
 
 const CONTAINER = 'ab'.repeat(32)
 const OTHER_CONTAINER = 'cd'.repeat(32)

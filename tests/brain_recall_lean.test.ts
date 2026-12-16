@@ -1,8 +1,8 @@
 // a2a_recall: environment scope, `format: "json"` compatibility, lean text, cutoff.
 import { describe, expect, test } from 'bun:test'
-import { BrainTools, recallFormatArg, recallLimitArg, type SkillCaller } from '../brain_tools.ts'
-import { collapseSimilar, snippetSummary, type RecallItem } from '../recall_text.ts'
-import { DEFAULT_SKILL_POLICY, readSkillPolicy } from '../skill_policy.ts'
+import { BrainTools, recallFormatArg, recallLimitArg, type SkillCaller } from '../src/knowledge/brain_tools.ts'
+import { collapseSimilar, snippetSummary, type RecallItem } from '../src/knowledge/recall_text.ts'
+import { DEFAULT_SKILL_POLICY, readSkillPolicy } from '../src/knowledge/skill_policy.ts'
 import { NOTES, plane, setup, type PlaneEntries } from './_brain_setup.ts'
 import expected from './fixtures/recall_json_expected.json'
 import { RECALL_JSON_CASES, runRecallJsonCase } from './fixtures/recall_json_cases.ts'

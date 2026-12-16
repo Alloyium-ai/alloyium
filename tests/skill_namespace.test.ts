@@ -5,15 +5,15 @@ import { skillSettings } from '../portable/settings.ts'
 // tests/skill_namespace_live.test.ts.
 import { describe, expect, spyOn, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import type { SkillCaller } from '../brain_tools.ts'
-import { dispatchBrainTool, skillBroadcastInput } from '../brain_dispatch.ts'
-import * as secretPatterns from '../secret_patterns.ts'
-import { DEFAULT_SKILL_POLICY, SKILL_POLICY_KEYS, SKILL_POLICY_NUMBERS, readSkillPolicy, sanitizeSkillPolicy } from '../skill_policy.ts'
+import type { SkillCaller } from '../src/knowledge/brain_tools.ts'
+import { dispatchBrainTool, skillBroadcastInput } from '../src/knowledge/brain_dispatch.ts'
+import * as secretPatterns from '../src/access/secret_patterns.ts'
+import { DEFAULT_SKILL_POLICY, SKILL_POLICY_KEYS, SKILL_POLICY_NUMBERS, readSkillPolicy, sanitizeSkillPolicy } from '../src/knowledge/skill_policy.ts'
 import {
   normalizeSkillName, parseSkillRef, refOfPageRef, refOfSlug, resolveSkillOwner, sanitizeSkillTags, skillKey,
   stripManagedFrontmatter,
-} from '../skill_namespace.ts'
-import { SKILL_ERROR_CODES, collapseByName, dropSuperseded, skillSummaryLine } from '../skill_tools.ts'
+} from '../src/knowledge/skill_namespace.ts'
+import { SKILL_ERROR_CODES, collapseByName, dropSuperseded, skillSummaryLine } from '../src/knowledge/skill_tools.ts'
 import { SRC, plane, setup } from './_brain_setup.ts'
 
 const A: SkillCaller = { agentId: 'agent-a', host: 'nodeb' }
@@ -788,7 +788,7 @@ describe('review 8842: correction targets, path allow-lists and silent results',
     const line = doc.split('\n')[doc.split('\n').indexOf('## Error codes') + 2]
     const list = line.slice(0, line.indexOf('. '))
     expect([...list.matchAll(/`([a-z_]+)`/g)].map((m) => m[1]).sort()).toEqual([...SKILL_ERROR_CODES].sort())
-    const source = ['skill_tools.ts', 'skill_namespace.ts'].map((f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n')
+    const source = ['src/knowledge/skill_tools.ts', 'src/knowledge/skill_namespace.ts'].map((f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n')
     const used = new Set([...source.matchAll(/(?:fail|bad)\('([a-z_]+)'/g), ...source.matchAll(/error: '([a-z_]+)'/g)].map((m) => m[1]))
     expect(used.size).toBeGreaterThan(10)
     for (const code of used) expect(SKILL_ERROR_CODES as readonly string[]).toContain(code)

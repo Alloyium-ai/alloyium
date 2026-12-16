@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { REGISTERED_RUNTIME_CONFIG_SURFACES } from '../runtime_config_plane.ts'
-import { Ed25519ProjectionSigner, Ed25519ProjectionVerifier, RedisRuntimeConfigProjection, type RuntimeConfigRedis } from '../runtime_config_projection.ts'
-import { MemoryRuntimeConfigRepository, PostgresRuntimeConfigRepository, RuntimeConfigAdminService } from '../runtime_config_control_plane.ts'
-import { bindVerifiedRuntimeConfigAdmin, type RuntimeConfigAdminRequest } from '../runtime_config_admin_auth.ts'
-import { RuntimeConfigOutboxProjector } from '../runtime_config_projector.ts'
+import { REGISTERED_RUNTIME_CONFIG_SURFACES } from '../src/runtime/runtime_config_plane.ts'
+import { Ed25519ProjectionSigner, Ed25519ProjectionVerifier, RedisRuntimeConfigProjection, type RuntimeConfigRedis } from '../src/runtime/runtime_config_projection.ts'
+import { MemoryRuntimeConfigRepository, PostgresRuntimeConfigRepository, RuntimeConfigAdminService } from '../src/runtime/runtime_config_control_plane.ts'
+import { bindVerifiedRuntimeConfigAdmin, type RuntimeConfigAdminRequest } from '../src/runtime/runtime_config_admin_auth.ts'
+import { RuntimeConfigOutboxProjector } from '../src/runtime/runtime_config_projector.ts'
 
 class FakeRedis implements RuntimeConfigRedis {
   readonly values = new Map<string, string>()

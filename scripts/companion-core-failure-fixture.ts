@@ -2,13 +2,13 @@
 // Fault injection is confined to the explicit, network-none startup fixture.
 import { A2ACore, runA2ACore } from '../a2a_core.ts'
 import { coreContainerMain } from './companion-core.ts'
-import { openCompanionCoreReader } from '../companion_core_runtime_config.ts'
-import { containerCoreEnv, openContainerCore } from '../companion_container.ts'
+import { openCompanionCoreReader } from '../src/companion/companion_core_runtime_config.ts'
+import { containerCoreEnv, openContainerCore } from '../src/companion/companion_container.ts'
 import { RedisClient } from 'bun'
 import { readdir, readFile, lstat } from 'node:fs/promises'
 import { hostname } from 'node:os'
-import { sourceObservationKey } from '../runtime_config_source_observation.ts'
-import { readLifecycle } from '../companion_lifecycle.ts'
+import { sourceObservationKey } from '../src/runtime/runtime_config_source_observation.ts'
+import { readLifecycle } from '../src/companion/companion_lifecycle.ts'
 
 const assert = (value: unknown, code: string) => { if (!value) throw new Error(code) }
 async function main(): Promise<void> {

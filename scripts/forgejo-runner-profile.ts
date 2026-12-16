@@ -1,5 +1,5 @@
-import { openTunnelBootstrap } from '../tunnel_bootstrap.ts'
-import { renderRunnerBundle, verifiedRunnerProfile } from '../forgejo_runner_profile.ts'
+import { openTunnelBootstrap } from '../src/companion/tunnel_bootstrap.ts'
+import { renderRunnerBundle, verifiedRunnerProfile } from '../src/forgejo/forgejo_runner_profile.ts'
 
 /** Render only. Root owns installation, registration and startup. */
 async function main() {

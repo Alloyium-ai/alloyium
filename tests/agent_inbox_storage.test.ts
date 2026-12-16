@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { A2AInboxStore } from '../a2a_inbox_store.ts'
-import { migrateAgentInbox, prepareCoreInbox } from '../agent_inbox_storage.ts'
+import { A2AInboxStore } from '../src/transport/a2a_inbox_store.ts'
+import { migrateAgentInbox, prepareCoreInbox } from '../src/transport/agent_inbox_storage.ts'
 
 const idle = { state: 'idle', queue_count: 0, active_count: 0, last_terminal: { delivered: true } }
 function fixture() {

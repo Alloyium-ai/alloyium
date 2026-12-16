@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { oneshotRunSettleSteps, terminalOneshotProfile } from '../taskboard_event_dispatcher.ts'
+import { oneshotRunSettleSteps, terminalOneshotProfile } from '../src/taskboard/taskboard_event_dispatcher.ts'
 
 test('taskboard completion preserves persona and follows intermediate transitions', () => {
   expect(terminalOneshotProfile('oneshot:old:low:developer', {backend:'codex',effort:'high'}))
@@ -10,8 +10,8 @@ test('taskboard completion preserves persona and follows intermediate transition
   expect(oneshotRunSettleSteps('running')).toEqual([])
 })
 
-import { loadRuntimeConfigLegacySource, legacyRuntimeCapabilityAllowed } from '../runtime_config_legacy_source.ts'
-import { assertA2ASubject } from '../a2a-channel.ts'
+import { loadRuntimeConfigLegacySource, legacyRuntimeCapabilityAllowed } from '../src/runtime/runtime_config_legacy_source.ts'
+import { assertA2ASubject } from '../src/transport/a2a-channel.ts'
 
 test('local startup resolves a validated policy with no inherited write grants', () => {
   const policy = loadRuntimeConfigLegacySource()

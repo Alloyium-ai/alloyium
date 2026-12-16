@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { PortalEventStore } from '../portal_event_store.ts'
-import { portalEventFromSendLifecycle } from '../portal_events.ts'
+import { PortalEventStore } from '../src/portal/portal_event_store.ts'
+import { portalEventFromSendLifecycle } from '../src/portal/portal_events.ts'
 
 function event(id: string, channel: string, recipient = 'agent-1') {
   return {

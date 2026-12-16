@@ -9,8 +9,8 @@ import {
   WORKER_LIFECYCLE_EVENT_SCHEMA,
   launcherLifecycleEvent,
   workerLifecycleEvent,
-} from '../worker_lifecycle.ts'
-import { DEFAULT_WORKER_RECOVERY_POLICY, sanitizeWorkerRecoveryPolicy } from '../worker_recovery_policy.ts'
+} from '../src/workers/worker_lifecycle.ts'
+import { DEFAULT_WORKER_RECOVERY_POLICY, sanitizeWorkerRecoveryPolicy } from '../src/workers/worker_recovery_policy.ts'
 import { resolve } from 'node:path'
 
 const POLICY = DEFAULT_WORKER_RECOVERY_POLICY
@@ -1116,8 +1116,8 @@ describe('no operator latch-clear exists any more (ticket 13184)', () => {
   const read = (rel: string) => Bun.file(resolve(import.meta.dir, rel)).text()
 
   test('the tracker and the channel no longer read A2A_WORKER_CLEAR_LATCHED_ERROR', async () => {
-    expect(await read('../worker_lifecycle.ts')).not.toContain('clearLatchedErrorAt')
-    expect(await read('../a2a-channel.ts')).not.toContain('A2A_WORKER_CLEAR_LATCHED_ERROR')
+    expect(await read('../src/workers/worker_lifecycle.ts')).not.toContain('clearLatchedErrorAt')
+    expect(await read('../src/transport/a2a-channel.ts')).not.toContain('A2A_WORKER_CLEAR_LATCHED_ERROR')
   })
 
   test('the runbook says no operator clear is needed, and names the automatic paths', async () => {

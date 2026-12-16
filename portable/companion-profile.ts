@@ -2,14 +2,14 @@ import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import evidence from '../config/companion-lifecycle-evidence.seed.json'
 import { DEPLOYMENT_DEFINITIONS, LOCAL_COMPANION } from '../deployment_contract.ts'
-import { emptyRuntimeConfigSnapshot, validateRuntimeConfigPublication } from '../runtime_config_plane.ts'
-import { clientSettingsSchema, COMPANION_CLIENT_KEY, projectClientSettings } from '../companion_runtime_config.ts'
-import { sourceSha } from '../companion_package.ts'
-import { publicFingerprint, sha256, tunnelEnrollmentSchema, TUNNEL_POLICY_KEY } from '../tunnel_policy.ts'
-import { tunnelShimSettingsSchema, TUNNEL_SHIM_CONFIG_KEY } from '../tunnel_shim_config.ts'
-import { ROOT, SOCKET, PEER_ID, CORE_ID, localCompanionPolicy, parseReviews } from '../companion_discovery.ts'
+import { emptyRuntimeConfigSnapshot, validateRuntimeConfigPublication } from '../src/runtime/runtime_config_plane.ts'
+import { clientSettingsSchema, COMPANION_CLIENT_KEY, projectClientSettings } from '../src/companion/companion_runtime_config.ts'
+import { sourceSha } from '../src/companion/companion_package.ts'
+import { publicFingerprint, sha256, tunnelEnrollmentSchema, TUNNEL_POLICY_KEY } from '../src/companion/tunnel_policy.ts'
+import { tunnelShimSettingsSchema, TUNNEL_SHIM_CONFIG_KEY } from '../src/companion/tunnel_shim_config.ts'
+import { ROOT, SOCKET, PEER_ID, CORE_ID, localCompanionPolicy, parseReviews } from '../src/companion/companion_discovery.ts'
 
-export { ROOT, SOCKET, PEER_ID, CORE_ID, AUDIT_KEY_ID } from '../companion_discovery.ts'
+export { ROOT, SOCKET, PEER_ID, CORE_ID, AUDIT_KEY_ID } from '../src/companion/companion_discovery.ts'
 
 /** Each input is a small regular file. Never interpret a line as an option, URL or path. */
 async function input(path: string, max: number): Promise<string> {

@@ -1,7 +1,7 @@
 import { appendFileSync, readdirSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { A2AChannel } from '../../a2a-channel.ts'
-import { TunnelGuard } from '../../tunnel_guard.ts'
+import { A2AChannel } from '../../src/transport/a2a-channel.ts'
+import { TunnelGuard } from '../../src/companion/tunnel_guard.ts'
 import { FIXTURE_CAPTURE_WRITE_ERROR } from './companion_rpc_evidence.ts'
 
 // This module runs only through the isolated startup fixture's explicit preload argument.

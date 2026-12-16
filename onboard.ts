@@ -26,7 +26,7 @@ import { RedisClient } from 'bun'
 import { writeFileSync, readFileSync, existsSync, mkdirSync, chmodSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createUser, fromSeed } from 'nkeys.js'
-import { DEFAULT_A2A_SUBJECT_PREFIX, importEd25519Seed, importEd25519Pub, normalizeA2ASubjectPrefix, signEnvelope, verifyEnvelope, type Envelope } from './a2a-channel.ts'
+import { DEFAULT_A2A_SUBJECT_PREFIX, importEd25519Seed, importEd25519Pub, normalizeA2ASubjectPrefix, signEnvelope, verifyEnvelope, type Envelope } from './src/transport/a2a-channel.ts'
 import { materializeDeploymentEnv, resolveDeploymentMode, type AlloyiumDeploymentId } from './deployment_contract.ts'
 
 // Read lazily (a function, not a module const captured at import) so the CLI's --dev/--prod

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { enrollConsumer, localIdentity, planLocalRevision } from '../portable/companion-authority.ts'
 import { buildCompanionProfile } from '../portable/companion-profile.ts'
-import { snapshotSha256 } from '../runtime_config_plane.ts'
+import { snapshotSha256 } from '../src/runtime/runtime_config_plane.ts'
 
 async function installation(run: (authority: string, root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), 'companion-authority-'))

@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync } from 'node:fs'
-import { runtimePmContracts, legacyMergeContract } from '../pm_runtime_config.ts'
-import { runtimeConfigResolverFromRedis } from '../runtime_config_consumer.ts'
-import { createResilientRedis } from '../redis_client.ts'
+import { runtimePmContracts, legacyMergeContract } from '../src/agents/pm_runtime_config.ts'
+import { runtimeConfigResolverFromRedis } from '../src/runtime/runtime_config_consumer.ts'
+import { createResilientRedis } from '../src/transport/redis_client.ts'
 
 export const defaultContract = legacyMergeContract
 

@@ -1,7 +1,7 @@
 // Save receipts and the archived re-save defect.
 // Every case drives BrainTools.callTool against the in-memory brain fake.
 import { describe, expect, test } from 'bun:test'
-import type { SkillCaller } from '../brain_tools.ts'
+import type { SkillCaller } from '../src/knowledge/brain_tools.ts'
 import { SRC, setup } from './_brain_setup.ts'
 
 const A: SkillCaller = { agentId: 'agent-a' }

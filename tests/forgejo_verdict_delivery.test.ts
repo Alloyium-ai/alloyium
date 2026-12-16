@@ -6,14 +6,14 @@ import {
   changesRequestedEnvelope, approvalEnvelope, CODE_REVIEWER_LOGIN, FakeRedis, HEAD_SHA,
   verdictHarness, verdictSettingsFixture,
 } from './_forgejo_event_consumer_fixtures.ts'
-import { handleVerdictEvent } from '../forgejo_verdict_handler.ts'
+import { handleVerdictEvent } from '../src/forgejo/forgejo_verdict_handler.ts'
 import {
   bindingKey, intentKey, terminalBlockerKey, transportMessageId, unboundBlockerKey,
   VerdictBindings, VerdictIntents, verdictBody,
   type VerdictIntent,
-} from '../forgejo_verdict_delivery.ts'
-import { parsePrEvent, triggerSkip, TRIGGER_EVENT_TYPES, VERDICT_EVENT_TYPES } from '../forgejo_review_trigger.ts'
-import { filterSubjects, verdictFilterSubjects } from '../forgejo_event_consumer_jetstream.ts'
+} from '../src/forgejo/forgejo_verdict_delivery.ts'
+import { parsePrEvent, triggerSkip, TRIGGER_EVENT_TYPES, VERDICT_EVENT_TYPES } from '../src/forgejo/forgejo_review_trigger.ts'
+import { filterSubjects, verdictFilterSubjects } from '../src/forgejo/forgejo_event_consumer_jetstream.ts'
 
 const REPO = 'example-team/oneshot-sandbox'
 const OTHER_PR = 8

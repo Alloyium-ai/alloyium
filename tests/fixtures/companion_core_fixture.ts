@@ -1,6 +1,6 @@
 import evidenceSeed from '../../config/companion-lifecycle-evidence.seed.json'
-import { clientSettingsSchema } from '../../companion_runtime_config.ts'
-import { publicFingerprint, type TunnelPolicy, type TunnelEnrollment } from '../../tunnel_policy.ts'
+import { clientSettingsSchema } from '../../src/companion/companion_runtime_config.ts'
+import { publicFingerprint, type TunnelPolicy, type TunnelEnrollment } from '../../src/companion/tunnel_policy.ts'
 
 export const fixtureShimTiming = { lease_ms: 60000, poll_ms: 50 }
 export const fixtureSource = 'a'.repeat(40)

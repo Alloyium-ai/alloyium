@@ -6,8 +6,8 @@ import { Failure, operation, report, health } from './reliability.ts'
 import { agentKey, assign, bind, dispatchStart, start, ticket, verdict, type Send } from './tickets.ts'
 import { RedisClient } from 'bun'
 import { AckPolicy, connect, nanos } from 'nats'
-import { A2AChannel } from '../a2a-channel.ts'
-import { BrainTools } from '../brain_tools.ts'
+import { A2AChannel } from '../src/transport/a2a-channel.ts'
+import { BrainTools } from '../src/knowledge/brain_tools.ts'
 import { registerPubkey, verifyRoundTrip } from '../onboard.ts'
 import {
   FORGEJO_EVENT_STREAM as stream,

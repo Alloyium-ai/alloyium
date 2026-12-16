@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { auditPortalAction, authorizePortalSend, portalSessionFromRequest } from '../portal_sessions.ts'
+import { auditPortalAction, authorizePortalSend, portalSessionFromRequest } from '../src/portal/portal_sessions.ts'
 
 function req(headers: Record<string, string> = {}) {
   return new Request('http://portal.local/api/send', { headers })

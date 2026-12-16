@@ -3,10 +3,10 @@ import {workflow} from './current_ci_fixture.ts'
 // Routing per signed config, the queue intake, the verdict write-back, redelivery idempotency,
 // re-freeze after a moved head, and alerts for anything unknown.
 import { describe, expect, test } from 'bun:test'
-import { CODEX_FLEET_DEFAULTS_SURFACE } from '../codex_fleet_defaults.ts'
-import { emptyRuntimeConfigSnapshot, RuntimeConfigResolver } from '../runtime_config_plane.ts'
-import { TaskboardHttpRunStore, createOneshotReviewWiring, processTaskboardEvent } from '../taskboard_event_dispatcher.ts'
-import { ONESHOT_RESULTS_STREAM, OneshotResultsConsumer, type OneshotResultEvent } from '../taskboard_oneshot_queue.ts'
+import { CODEX_FLEET_DEFAULTS_SURFACE } from '../src/codex/codex_fleet_defaults.ts'
+import { emptyRuntimeConfigSnapshot, RuntimeConfigResolver } from '../src/runtime/runtime_config_plane.ts'
+import { TaskboardHttpRunStore, createOneshotReviewWiring, processTaskboardEvent } from '../src/taskboard/taskboard_event_dispatcher.ts'
+import { ONESHOT_RESULTS_STREAM, OneshotResultsConsumer, type OneshotResultEvent } from '../src/taskboard/taskboard_oneshot_queue.ts'
 import {
   ONESHOT_REVIEW_KEY_PREFIX,
   REVIEW_AUTHORITY_KEY,
@@ -24,7 +24,7 @@ import {
   type PullRequestState,
   type ReviewKey,
   type ReviewLedger,
-} from '../taskboard_oneshot_review.ts'
+} from '../src/taskboard/taskboard_oneshot_review.ts'
 import { FakeStreamRedis } from './_fake_oneshot_redis.ts'
 
 const AGENT = 'taskboard-dispatcher'

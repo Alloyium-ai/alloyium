@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
-import { checkCompanionClientHealth, companionHealthPollAge } from '../companion_health.ts'
-import { ownerServing, ownerServingAs } from '../companion_lifecycle.ts'
-import { exitServiceFailure } from '../companion_failure.ts'
+import { checkCompanionClientHealth, companionHealthPollAge } from '../src/companion/companion_health.ts'
+import { ownerServing, ownerServingAs } from '../src/companion/companion_lifecycle.ts'
+import { exitServiceFailure } from '../src/companion/companion_failure.ts'
 
 const root = '/home/dev/.config/alloyium/companion'
 const bootstrap = `${root}/peer/bootstrap.json`
@@ -60,13 +60,13 @@ async function checkMcp(url: URL) {
 // Only the disposable smoke project invokes this branch. Use the regular
 // service preflight, including manifest validation and exclusive ownership.
 async function offline() {
-  const { readTunnelSecretFile } = await import('../tunnel_secret_file.ts')
+  const { readTunnelSecretFile } = await import('../src/companion/tunnel_secret_file.ts')
   requireCheck(process.env.COMPANION_SMOKE === '1' && process.pid === 1 &&
     await readTunnelSecretFile(`${root}/client/access/runtime-access`) === 'offline-check-only', 'isolated_inputs')
-  const { containerClientMain } = await import('../companion_container.ts')
-  const { requestDrain, requireRestartSafe, writeLifecycle } = await import('../companion_lifecycle.ts')
-  const { renderClientProfile } = await import('../companion_runtime_config.ts')
-  const { writeTunnelPrivateFile } = await import('../tunnel_shim_config.ts')
+  const { containerClientMain } = await import('../src/companion/companion_container.ts')
+  const { requestDrain, requireRestartSafe, writeLifecycle } = await import('../src/companion/companion_lifecycle.ts')
+  const { renderClientProfile } = await import('../src/companion/companion_runtime_config.ts')
+  const { writeTunnelPrivateFile } = await import('../src/companion/tunnel_shim_config.ts')
   await containerClientMain(`${root}/client/service-bootstrap.json`, { runClient: async service => {
     const { settings, enabled } = service.selection
     requireCheck(enabled, 'activation')

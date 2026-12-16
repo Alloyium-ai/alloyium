@@ -3,10 +3,10 @@ import { join } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { parse } from 'yaml'
 import { buildCompanionProfile, PEER_ID, ROOT, SOCKET } from '../portable/companion-profile.ts'
-import { clientProjectionSchema, renderClientProfile } from '../companion_runtime_config.ts'
-import { tunnelShimSettingsSchema } from '../tunnel_shim_config.ts'
-import { tunnelPolicySchema, sha256 } from '../tunnel_policy.ts'
-import { validateRuntimeConfigPublication } from '../runtime_config_plane.ts'
+import { clientProjectionSchema, renderClientProfile } from '../src/companion/companion_runtime_config.ts'
+import { tunnelShimSettingsSchema } from '../src/companion/tunnel_shim_config.ts'
+import { tunnelPolicySchema, sha256 } from '../src/companion/tunnel_policy.ts'
+import { validateRuntimeConfigPublication } from '../src/runtime/runtime_config_plane.ts'
 
 function inputs() {
   return {
@@ -66,10 +66,10 @@ test('only the local deployment accepts a signed discovery grant without managed
     const result = Bun.spawnSync([process.execPath, '-e', `
       import assert from 'node:assert/strict'
       import { buildCompanionProfile } from './portable/companion-profile.ts'
-      import { companionActivationAllowed } from './companion_discovery.ts'
-      import { validateCompanionCoreProfile, validateCompanionPolicyScope } from './companion_core_runtime_config.ts'
-      import { containerCoreBootstrap } from './companion_container.ts'
-      import { peerArgument } from './companion_fleet_policy.ts'
+      import { companionActivationAllowed } from './src/companion/companion_discovery.ts'
+      import { validateCompanionCoreProfile, validateCompanionPolicyScope } from './src/companion/companion_core_runtime_config.ts'
+      import { containerCoreBootstrap } from './src/companion/companion_container.ts'
+      import { peerArgument } from './src/companion/companion_fleet_policy.ts'
       const { profile, enrollment, snapshot } = buildCompanionProfile(${JSON.stringify(inputs())})
       const policy = snapshot.config.find(entry => entry.key === 'mcp.tunnel.policy').value
       assert.equal(policy.review_evidence, null)
@@ -116,8 +116,8 @@ test('messaging requires three independent review fingerprints and exact recipie
   const result = Bun.spawnSync([process.execPath, '-e', `
     import assert from 'node:assert/strict'
     import { buildCompanionProfile } from './portable/companion-profile.ts'
-    import { validateCompanionPolicyScope } from './companion_core_runtime_config.ts'
-    import { validateCompanionMessage } from './companion_send.ts'
+    import { validateCompanionPolicyScope } from './src/companion/companion_core_runtime_config.ts'
+    import { validateCompanionMessage } from './src/companion/companion_send.ts'
     const { snapshot } = buildCompanionProfile(${JSON.stringify({ ...input, reviews })})
     const policy = snapshot.config.find(entry => entry.key === 'mcp.tunnel.policy').value
     validateCompanionPolicyScope(policy)
@@ -141,8 +141,8 @@ test('messaging requires three independent review fingerprints and exact recipie
 })
 
 test('inbox filtering precedes pagination, reads and acknowledgement', async () => {
-  const { A2AChannel } = await import('../a2a-channel.ts')
-  const { A2AInboxStore } = await import('../a2a_inbox_store.ts')
+  const { A2AChannel } = await import('../src/transport/a2a-channel.ts')
+  const { A2AInboxStore } = await import('../src/transport/a2a_inbox_store.ts')
   const store = new A2AInboxStore()
   const channel = new A2AChannel(async () => {}, { agentId: PEER_ID, inboxStore: store, enabled: false })
   ;(channel as any).started = true

@@ -5,7 +5,7 @@
 // mid-turn beat can never mask wedged:long-turn / wedged:stale-goal-spin. Pairs with the
 // Stop hook (hooks/emit-beat.ts, turn-end) for loop-tied liveness. Authored by codex/GPT-5.5
 // (Model-B, Operator Directive #32 Phase A); integrated + reviewed by launcher-pm.
-import { emitBeat, type AgentBeatState } from '../agent_beat.ts'
+import { emitBeat, type AgentBeatState } from '../src/heartbeat/agent_beat.ts'
 
 /** Optional JSON payload accepted on stdin from a Claude hook wrapper. */
 type HookInput = {

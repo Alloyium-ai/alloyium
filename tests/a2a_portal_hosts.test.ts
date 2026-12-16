@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import {
   AGENT_PROFILE_FEATURE_TOKENS,
-} from '../agent_profile_refs.ts'
-import { WORKER_EXECUTION_POLICY_SCHEMA } from '../peer_protocol.ts'
-import { WorkerLifecycleTracker } from '../worker_lifecycle.ts'
+} from '../src/agents/agent_profile_refs.ts'
+import { WORKER_EXECUTION_POLICY_SCHEMA } from '../src/transport/peer_protocol.ts'
+import { WorkerLifecycleTracker } from '../src/workers/worker_lifecycle.ts'
 import {
   computeFleet as computeFleetImpl,
   computeFleetActivity,
@@ -15,9 +15,9 @@ import {
   primaryAgentId,
   launcherParentAgent,
   type RawPresence,
-} from '../a2a_portal_hosts.ts'
+} from '../src/portal/a2a_portal_hosts.ts'
 
-import { validateFleetHostIdentity } from '../fleet_host_identity.ts'
+import { validateFleetHostIdentity } from '../src/launch/fleet_host_identity.ts'
 
 // Explicit private-fleet configuration preserves the audited historical grouping.
 const FLEET_CONFIG = validateFleetHostIdentity({

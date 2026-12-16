@@ -4,8 +4,8 @@
 // regression to a backtracking parse fails the test instead of blocking the test runner. It prints
 // one JSON line: the time of each crafted body at 64 KiB (pure scan and the three tool calls) and
 // the time of each body at 256 KiB, 512 KiB and 1 MiB (doubling).
-import { BrainTools } from '../../brain_tools.ts'
-import { markdownSections, saveReceipt, viewMarkdown } from '../../brain_view.ts'
+import { BrainTools } from '../../src/knowledge/brain_tools.ts'
+import { markdownSections, saveReceipt, viewMarkdown } from '../../src/knowledge/brain_view.ts'
 import { FakeBrain } from '../_fake_brain.ts'
 
 const LIMITS = { maxChars: 6_000, maxSections: 30, nameChars: 80 }

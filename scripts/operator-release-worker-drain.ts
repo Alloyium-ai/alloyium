@@ -4,11 +4,11 @@
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { RedisClient } from 'bun'
-import { parseDotenvEntries } from '../runtime_config_import.ts'
-import { releaseOperatorDrain } from '../worker_drain_release.ts'
-import { readRuntimeConfigUrlFile } from '../runtime_config_connection_urls.ts'
+import { parseDotenvEntries } from '../src/runtime/runtime_config_import.ts'
+import { releaseOperatorDrain } from '../src/workers/worker_drain_release.ts'
+import { readRuntimeConfigUrlFile } from '../src/runtime/runtime_config_connection_urls.ts'
 import { codexStartupRedisOptions } from '../codex_gateway_boot.ts'
-import { operatorDeploymentContract } from '../operator_deployment.ts'
+import { operatorDeploymentContract } from '../src/runtime/operator_deployment.ts'
 function flag(name: string): string { const i = process.argv.indexOf(name), value = process.argv[i + 1]; if (i < 0 || !value || value.startsWith('--')) throw new Error('drain_release_required_flag'); return value }
 export async function main() {
   const file = await open(flag('--bootstrap-env-file'), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)

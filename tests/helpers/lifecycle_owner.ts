@@ -1,12 +1,12 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { LifecycleState } from '../../companion_lifecycle.ts'
+import type { LifecycleState } from '../../src/companion/companion_lifecycle.ts'
 
 const root = join(import.meta.dir, '..', '..')
 
 // A separate process owns the marker through the production functions. SIGKILL is the unclean stop.
 const OWNER = `import evidenceSeed from './config/companion-lifecycle-evidence.seed.json'
-import { ownLifecycle, writeLifecycle } from './companion_lifecycle.ts'
+import { ownLifecycle, writeLifecycle } from './src/companion/companion_lifecycle.ts'
   const [file, state, child] = process.argv.slice(1)
   // The owner must start at once, or the test setup has a defect. Mode waiting keeps an owner that cannot start.
   // Mode unbound: the end of the prior owner did not end its work, so this owner gets no proof and waits.

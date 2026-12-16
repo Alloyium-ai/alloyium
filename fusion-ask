@@ -9,12 +9,12 @@
 #   - Seed:      $FUSION_SEED overrides; default $CH/a2a/fusion.seed.
 #   - Bus:       export NATS_URL / REDIS_URL to point at nodeb's reachable address when
 #     running from a REMOTE host (the 192.0.2.1 defaults are nodeb-local only).
-#   - Input file: sent to fusion-svc via a Redis claim-check blob (fusion_client.ts), NOT a
+#   - Input file: sent to fusion-svc via a Redis claim-check blob (src/fusion/fusion_client.ts), NOT a
 #     local path — so nodeb reads it from shared Redis even when you run from another host.
 set -euo pipefail
 
 # Resolve this script's directory (following a symlink when GNU readlink is available),
-# so CHANNELS defaults to the checkout that contains fusion-ask + fusion_client.ts.
+# so CHANNELS defaults to the checkout that contains fusion-ask + src/fusion/fusion_client.ts.
 SELF="${BASH_SOURCE[0]:-$0}"
 if command -v readlink >/dev/null 2>&1; then SELF="$(readlink -f "$SELF" 2>/dev/null || echo "$SELF")"; fi
 CH="${CHANNELS:-$(cd "$(dirname "$SELF")" && pwd)}"
@@ -68,4 +68,4 @@ printf '%s\n' "$Q" > "$TQ"
 env A2A_AGENT_ID="$AID" A2A_SIG_ALG="${A2A_SIG_ALG:-ed25519}" A2A_TRANSPORT_AUTH="${A2A_TRANSPORT_AUTH:-none}" \
   A2A_SIGNING_KEY="$SEED" FUSION_SVC_ID="$SVC" \
   NATS_URL="$NATS_URL" REDIS_URL="$REDIS_URL" \
-  bun "$CH/fusion_client.ts" "$TQ" ${INPUT:+"$INPUT"} ${TIMEOUT_ARG:+"$TIMEOUT_ARG"}
+  bun "$CH/src/fusion/fusion_client.ts" "$TQ" ${INPUT:+"$INPUT"} ${TIMEOUT_ARG:+"$TIMEOUT_ARG"}

@@ -3,10 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { senderPolicy } from './companion_send_fixture.ts'
-import { COMPANION_INBOUND_EVENT } from '../../companion_events_policy.ts'
-import { CompanionEvents } from '../../companion_events.ts'
-import { openEventStore } from '../../companion_events_store.ts'
-import type { WebhookPost } from '../../companion_webhook.ts'
+import { COMPANION_INBOUND_EVENT } from '../../src/companion/companion_events_policy.ts'
+import { CompanionEvents } from '../../src/companion/companion_events.ts'
+import { openEventStore } from '../../src/companion/companion_events_store.ts'
+import type { WebhookPost } from '../../src/companion/companion_webhook.ts'
 
 export function eventsPolicy() {
   const policy = senderPolicy()

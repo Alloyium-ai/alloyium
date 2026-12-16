@@ -6,8 +6,8 @@
 // of tests/taskboard_oneshot_queue.test.ts.
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { buildOneshotIntakeSpec, oneshotOwnerWireSpec, oneshotTaskIdFromKey } from '../taskboard_oneshot_queue.ts'
-import { RedisOneshotIntakeLedger } from '../taskboard_oneshot_receipts.ts'
+import { buildOneshotIntakeSpec, oneshotOwnerWireSpec, oneshotTaskIdFromKey } from '../src/taskboard/taskboard_oneshot_queue.ts'
+import { RedisOneshotIntakeLedger } from '../src/taskboard/taskboard_oneshot_receipts.ts'
 
 const release = 'release-01.11.05a'
 const spec = () => buildOneshotIntakeSpec({ taskId: 12969, repo: 'sample-owner/alloyium', base: release, branch: 'feat/12969-wire',

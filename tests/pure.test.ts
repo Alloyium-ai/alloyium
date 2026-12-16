@@ -2,7 +2,7 @@
 import { test, expect, describe } from 'bun:test'
 import {
   idOf, makeGate, parseSpecs, validateSpecs, buildAttrs, sanitizeBody, decode, type SubSpec,
-} from '../nats-channel.ts'
+} from '../src/transport/nats-channel.ts'
 
 describe('idOf', () => {
   test('core shape has empty durable segment', () => {

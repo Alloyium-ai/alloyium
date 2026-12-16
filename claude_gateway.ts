@@ -39,17 +39,17 @@
 // Capital/fire authority is never exposed on the bus. Empty toolsets and /tmp cwd
 // are forbidden regressions.
 // Env from the agent's *.a2a.env (A2A_AGENT_ID, keys, NATS/REDIS, SUBS_KEY).
-import { A2AChannel } from './a2a-channel.ts'
+import { A2AChannel } from './src/transport/a2a-channel.ts'
 import type { RedisClient } from 'bun'
-import { createResilientRedis } from './redis_client.ts'
-import { planReply, fitTruncate, putBlob, delBlob, truncateToBytes, utf8ByteLength, sentOk, sendError, resolveJobInput, INPUT_BLOB_FAILURE, type WrapFn, type BlobRef } from './output_transport.ts'
-import { canSendTooLargeFallback, deliverCriticalReply, ON_PATH_REPLY_RETRY, TERMINAL_REPLY_RETRY, terminalReplyWindowMs } from './critical_reply_delivery.ts'
-import { workerTerminalOutcomeForStatus, type WorkerJobPhase } from './worker_lifecycle.ts'
+import { createResilientRedis } from './src/transport/redis_client.ts'
+import { planReply, fitTruncate, putBlob, delBlob, truncateToBytes, utf8ByteLength, sentOk, sendError, resolveJobInput, INPUT_BLOB_FAILURE, type WrapFn, type BlobRef } from './src/transport/output_transport.ts'
+import { canSendTooLargeFallback, deliverCriticalReply, ON_PATH_REPLY_RETRY, TERMINAL_REPLY_RETRY, terminalReplyWindowMs } from './src/transport/critical_reply_delivery.ts'
+import { workerTerminalOutcomeForStatus, type WorkerJobPhase } from './src/workers/worker_lifecycle.ts'
 
-import { claudeWorkerSettingsSchema, type ClaudeWorkerSettings } from './worker_runtime_config.ts'
+import { claudeWorkerSettingsSchema, type ClaudeWorkerSettings } from './src/workers/worker_runtime_config.ts'
 
 const publicPeer = import.meta.main
-  ? await (await import('./public_peer_runtime.ts')).openPublicPeerRuntime('claude', process.env.RUNTIME_CONFIG_BOOTSTRAP_FILE, process.env.A2A_AGENT_ID)
+  ? await (await import('./src/runtime/public_peer_runtime.ts')).openPublicPeerRuntime('claude', process.env.RUNTIME_CONFIG_BOOTSTRAP_FILE, process.env.A2A_AGENT_ID)
   : undefined
 const publicWorkerSettings = publicPeer ? claudeWorkerSettingsSchema.parse(publicPeer.workerSettings) : undefined
 const AGENT_ID = publicPeer?.principalId ?? process.env.A2A_AGENT_ID ?? 'claude-gw'

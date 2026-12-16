@@ -1,8 +1,8 @@
-import { packageRegistry, genericPackageRoot } from '../companion_package.ts'
+import { packageRegistry, genericPackageRoot } from '../src/companion/companion_package.ts'
 import { writeFile } from 'node:fs/promises'
 import { dedicatedSettings } from '../tests/fixtures/companion_core_fixture.ts'
-import { installManifestSchema } from '../companion_package.ts'
-import { sha256 } from '../tunnel_policy.ts'
+import { installManifestSchema } from '../src/companion/companion_package.ts'
+import { sha256 } from '../src/companion/tunnel_policy.ts'
 
 // Build-only fixture metadata proves installed-file validation. It grants no release authority.
 if (process.env.COMPANION_TEST_MANIFEST_FIXTURE !== '1' || process.getuid?.() !== 0) throw new Error('fixture_manifest_opt_in_required')

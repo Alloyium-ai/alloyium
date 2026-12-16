@@ -1,4 +1,4 @@
-import type { TunnelShimCapsule } from '../../tunnel_shim_config.ts'
+import type { TunnelShimCapsule } from '../../src/companion/tunnel_shim_config.ts'
 
 type Event = Record<string, any>
 const READ_TOOLS = ['a2a_peers', 'a2a_peer_detail', 'a2a_peer_capabilities']

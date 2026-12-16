@@ -9,7 +9,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import {
   FORGEJO_EVENT_SCHEMA,
   FORGEJO_HOOK_ENV,
@@ -44,9 +44,9 @@ import {
   parseForgejoHookSignature,
   verifyForgejoHookSignature,
   type ForgejoHookResult,
-} from '../a2a_portal_forgejo_hook.ts'
-import { ONESHOT_RELAY_SENT_SUFFIX, ONESHOT_RELAY_SENT_TTL_SEC, type OneShotRelaySendArgs } from '../a2a_portal_oneshot_relay.ts'
-import type { OneShotRedis } from '../a2a_portal_queue.ts'
+} from '../src/portal/a2a_portal_forgejo_hook.ts'
+import { ONESHOT_RELAY_SENT_SUFFIX, ONESHOT_RELAY_SENT_TTL_SEC, type OneShotRelaySendArgs } from '../src/portal/a2a_portal_oneshot_relay.ts'
+import type { OneShotRedis } from '../src/portal/a2a_portal_queue.ts'
 
 const ROOT = resolve(import.meta.dir, '..')
 const SECRET = 'test-hook-secret'
@@ -379,7 +379,7 @@ describe('the HMAC-SHA256 signature rule', () => {
 
   test('the comparison is constant-time, not a string equality', () => {
     // The guard a reviewer can read: the source uses timingSafeEqual and compares lengths first.
-    const source = readFileSync(resolve(ROOT, 'a2a_portal_forgejo_hook.ts'), 'utf8')
+    const source = readFileSync(resolve(ROOT, 'src/portal/a2a_portal_forgejo_hook.ts'), 'utf8')
     expect(source).toContain('timingSafeEqual')
     const verifyBody = source.slice(source.indexOf('export function verifyForgejoHookSignature'), source.indexOf('/* ── Payload extraction ── */'))
     expect(verifyBody).toContain('got.length !== want.length')
@@ -1025,7 +1025,7 @@ describe('the portal wires the receiver into its production entrypoint', () => {
   const portal = readFileSync(resolve(ROOT, 'a2a_portal.ts'), 'utf8')
 
   test('the portal imports the hook module it calls', () => {
-    expect(portal).toContain("from './a2a_portal_forgejo_hook.ts'")
+    expect(portal).toContain("from './src/portal/a2a_portal_forgejo_hook.ts'")
   })
 
   test('the portal serves POST on the hook path and reads the two signature headers', () => {
@@ -1050,10 +1050,10 @@ describe('the portal wires the receiver into its production entrypoint', () => {
     // was never committed, and nothing in the repository noticed because `bun build --no-bundle` only
     // transpiles the entry file. Import resolution is the check that cannot be skipped.
     const unresolved: string[] = []
-    for (const file of ['a2a_portal.ts', 'a2a_portal_forgejo_hook.ts', 'a2a_portal_oneshot_relay.ts']) {
+    for (const file of ['a2a_portal.ts', 'src/portal/a2a_portal_forgejo_hook.ts', 'src/portal/a2a_portal_oneshot_relay.ts']) {
       const source = readFileSync(resolve(ROOT, file), 'utf8')
       for (const match of source.matchAll(/from\s+['"]((?:\.\.?\/)[^'"]+\.ts)['"]/g)) {
-        if (!existsSync(resolve(ROOT, match[1]!))) unresolved.push(`${file} -> ${match[1]}`)
+        if (!existsSync(resolve(ROOT, dirname(file), match[1]!))) unresolved.push(`${file} -> ${match[1]}`)
       }
     }
     expect(unresolved).toEqual([])

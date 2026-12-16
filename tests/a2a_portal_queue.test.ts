@@ -21,7 +21,7 @@ import {
   OneShotQueueView,
   buildOneShotQueueView,
   type OneShotJobView,
-} from '../a2a_portal_queue.ts'
+} from '../src/portal/a2a_portal_queue.ts'
 
 const READ_BUDGET = { max_slots_per_alias: 500, total_slot_budget: 500, max_aliases: 500, slot_read_chunk_size: 499 }
 

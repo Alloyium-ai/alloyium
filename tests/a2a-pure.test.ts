@@ -9,7 +9,7 @@ import {
   DIRECT_ENC_ALG, decryptDirectEnvelopeBody, ed25519PublicToX25519Raw,
   encryptDirectEnvelopeBody, importX25519PrivateFromEd25519Seed,
   workerExecutionPolicyFromEnv,
-} from '../a2a-channel.ts'
+} from '../src/transport/a2a-channel.ts'
 import {
   WORKER_EXECUTION_POLICY_SCHEMA,
   buildPeerProtocolDescriptor,
@@ -18,8 +18,8 @@ import {
   parsePeerProtocolDescriptor,
   sanitizeWorkerExecutionPolicy,
   type WorkerAdmissionMetadata,
-} from '../peer_protocol.ts'
-import { WorkerLifecycleTracker } from '../worker_lifecycle.ts'
+} from '../src/transport/peer_protocol.ts'
+import { WorkerLifecycleTracker } from '../src/workers/worker_lifecycle.ts'
 
 const base = (over: Partial<Envelope> = {}): Envelope => ({
   v: 1, id: 'id1', from: 'scout-1', to: 'analyst-2', type: 'msg',

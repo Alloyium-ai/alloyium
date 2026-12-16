@@ -28,10 +28,10 @@
 import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync } from 'node:fs'
 import http from 'node:http'
 import { basename, dirname, join } from 'node:path'
-import { cwdAllowExpiryZsetKey, cwdAllowSetKey } from '../codex_build_authz.ts'
-import type { WorktreeGcConfiguration } from '../gc_sweeper_runtime_config.ts'
-import { WORKTREE_CWD_LABEL, WORKTREE_METADATA_FILE, buildWorktreeSlug } from '../launcher_worktree_slug.ts'
-import { isUnder, mapPath, pathLocation, reachingMount, readMounts, statDevice, type MountEntry } from '../mount_namespace_reach.ts'
+import { cwdAllowExpiryZsetKey, cwdAllowSetKey } from '../src/codex/codex_build_authz.ts'
+import type { WorktreeGcConfiguration } from '../src/runtime/gc_sweeper_runtime_config.ts'
+import { WORKTREE_CWD_LABEL, WORKTREE_METADATA_FILE, buildWorktreeSlug } from '../src/launch/launcher_worktree_slug.ts'
+import { isUnder, mapPath, pathLocation, reachingMount, readMounts, statDevice, type MountEntry } from '../src/runtime/mount_namespace_reach.ts'
 
 /** Why a worktree is kept. Each code is one failed or unknown proof. */
 export type KeepReason =

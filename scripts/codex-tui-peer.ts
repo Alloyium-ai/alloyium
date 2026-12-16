@@ -4,8 +4,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { ServerWebSocket } from 'bun'
-import { CodexTuiDelivery } from '../codex_tui_delivery.ts'
-import { readCodexTuiLimits } from '../codex_tui_limits.ts'
+import { CodexTuiDelivery } from '../src/codex/codex_tui_delivery.ts'
+import { readCodexTuiLimits } from '../src/codex/codex_tui_limits.ts'
 
 const [codex, shim, cwd, agentId, signingKey, coreSocket, subsKey, ...options] = process.argv.slice(2)
 const split = options.indexOf('--')

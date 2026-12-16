@@ -8,7 +8,7 @@ import {
   PendingTimeoutError,
   encodeFrame,
   type DecodedFrame,
-} from "../uds_frame";
+} from "../src/transport/uds_frame.ts";
 
 function concatBytes(...parts: Uint8Array[]): Uint8Array {
   const total = parts.reduce((sum, part) => sum + part.byteLength, 0);

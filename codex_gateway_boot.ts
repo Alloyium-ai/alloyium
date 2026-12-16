@@ -2,9 +2,9 @@
 // Managed gateway entrypoint: authenticate the DB-origin startup snapshot before
 // importing any gateway/model/profile module that binds settings at evaluation time.
 import { RedisClient } from 'bun'
-import { recoverEndedIncarnationLocks, runtimeConfigConsumerLockPaths, runtimeConfigResolverFromRedis } from './runtime_config_consumer.ts'
-import { loadCodexStartupConfig, requiresCodexStartupConfig } from './codex_startup_config.ts'
-import { readRuntimeConfigUrlFile } from './runtime_config_connection_urls.ts'
+import { recoverEndedIncarnationLocks, runtimeConfigConsumerLockPaths, runtimeConfigResolverFromRedis } from './src/runtime/runtime_config_consumer.ts'
+import { loadCodexStartupConfig, requiresCodexStartupConfig } from './src/codex/codex_startup_config.ts'
+import { readRuntimeConfigUrlFile } from './src/runtime/runtime_config_connection_urls.ts'
 
 /** Default bootstrap Redis deadline (milliseconds) for the signed startup read. */
 export const CODEX_STARTUP_REDIS_TIMEOUT_DEFAULT_MS = 5000

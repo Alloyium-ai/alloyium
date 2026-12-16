@@ -6,7 +6,7 @@
 // 14 offline records.
 //
 // `-sub-` is the portal's own sub-agent convention: `primaryForAgent()` (a2a_portal.ts) and
-// `a2a_portal_hosts.ts` both split on it, and `a2a_launcher.ts` enforces it on launch.
+// `src/portal/a2a_portal_hosts.ts` both split on it, and `a2a_launcher.ts` enforces it on launch.
 
 export type PresenceRecord = {
   id: string

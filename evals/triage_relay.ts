@@ -10,7 +10,7 @@
 // behind a scripted gateway (the sanctioned plug point, as in l3_integration.ts)
 // so the pitcher specialist dispatches a real `codex.job.request.v1` over A2A and
 // consumes streamed deltas + the durable terminal reply — it never shells out.
-import { A2AChannel, topicSubject } from '../a2a-channel.ts'
+import { A2AChannel, topicSubject } from '../src/transport/a2a-channel.ts'
 import { Lab, call, waitFor, nid, NATS_URL, REDIS_URL, type CaseDef, type CaseResult, type Rec } from './harness.ts'
 import { Role } from './l1_handoff.ts'
 import { MockAppServer, type MockProc } from './codex_appserver_mock.ts'

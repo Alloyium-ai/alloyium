@@ -1,5 +1,5 @@
 import {RedisClient} from 'bun'
-import {taskboardDispatcherReady} from '../taskboard_dispatch_readiness.ts'
+import {taskboardDispatcherReady} from '../src/taskboard/taskboard_dispatch_readiness.ts'
 const redis=new RedisClient(process.env.REDIS_URL!,{connectionTimeout:1000,autoReconnect:false,maxRetries:0})
 const queueUrl=process.env.TASKBOARD_DISPATCH_ONESHOT_REDIS_URL?.trim()||process.env.REDIS_URL!
 const queueRedis=queueUrl===process.env.REDIS_URL?redis:new RedisClient(queueUrl,{connectionTimeout:1000,autoReconnect:false,maxRetries:0})

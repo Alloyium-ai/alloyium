@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite'
 import { hookReceived } from './forge-events.ts'
 
 import { connect } from 'nats'
-import { BrainTools } from '../brain_tools.ts'
+import { BrainTools } from '../src/knowledge/brain_tools.ts'
 import { FORGEJO_EVENT_STREAM as stream } from '../portable/forge/forgejo_event_envelope.ts'
 import { api, bot, durable, file, name, owner, target, root } from './forge-common.ts'
 import { ledger } from './ledger.ts'

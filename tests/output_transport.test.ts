@@ -5,7 +5,7 @@ import {
   utf8ByteLength, truncateToBytes, sha256Hex, previewMarked, blobTtlS,
   putBlob, getBlob, delBlob, planReply, fitTruncate, BLOB_KEY_PREFIX,
   sentOk, resolveRef, type BlobRedis, type WrapFn,
-} from '../output_transport.ts'
+} from '../src/transport/output_transport.ts'
 
 // In-memory fake Redis implementing the subset used: GET, SET .. NX EX, DEL.
 function fakeRedis() {

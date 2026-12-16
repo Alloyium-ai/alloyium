@@ -4,8 +4,8 @@
  */
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync, lstatSync, existsSync } from 'node:fs'
-import { PortalInboxStore, createPortalInboxHandler } from '../portal_inbox_api.ts'
-import { migrateA2AInboxDb } from '../a2a_inbox_store.ts'
+import { PortalInboxStore, createPortalInboxHandler } from '../src/portal/portal_inbox_api.ts'
+import { migrateA2AInboxDb } from '../src/transport/a2a_inbox_store.ts'
 import { Database } from 'bun:sqlite'
 
 const dir = '/var/lib/alloyium/portal/access'

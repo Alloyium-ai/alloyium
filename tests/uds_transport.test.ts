@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { JSONRPCMessage } from "@modelcontextprotocol/server";
-import { FrameWriter, PendingMap, type CtrlRequestId } from "../uds_frame.ts";
+import { FrameWriter, PendingMap, type CtrlRequestId } from "../src/transport/uds_frame.ts";
 import {
   UdsServerTransport,
   UdsDrainTimeoutError,
@@ -10,7 +10,7 @@ import {
   makeUdsSign,
   type DeliveryReply,
   type SignReply,
-} from "../uds_transport.ts";
+} from "../src/transport/uds_transport.ts";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

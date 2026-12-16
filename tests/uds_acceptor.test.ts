@@ -1,14 +1,14 @@
 import { afterEach, expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
 import { lstat, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { startUdsAcceptor, type UdsAcceptorHandle } from '../uds_acceptor.ts'
+import { startUdsAcceptor, type UdsAcceptorHandle } from '../src/transport/uds_acceptor.ts'
 import {
   FRAME_TYPE_CTRL,
   FRAME_TYPE_MCP,
   encodeFrame,
   FrameDecoder,
   FrameWriter,
-} from '../uds_frame.ts'
+} from '../src/transport/uds_frame.ts'
 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -1,6 +1,6 @@
 // Read-only check (ticket 13331): would a core accept each identity's per-agent inbox?
 // Usage: bun scripts/verify-agent-inbox.ts <source> <root> (--all | <id>...)
-import { errorFields, listRecipients, physicalPath, requireSourceFile, verifyAgentInbox } from '../agent_inbox_cutover.ts'
+import { errorFields, listRecipients, physicalPath, requireSourceFile, verifyAgentInbox } from '../src/transport/agent_inbox_cutover.ts'
 try {
   const [source, root, ...rest] = process.argv.slice(2)
   const all = rest.length === 1 && rest[0] === '--all'

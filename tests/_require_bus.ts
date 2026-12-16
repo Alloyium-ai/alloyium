@@ -11,7 +11,7 @@
 //   import { requireBus } from './_require_bus.ts'
 //   requireBus(available, 'a2a-core tests', { NATS_URL, REDIS_URL })
 import { test, expect } from 'bun:test'
-import { redactUrlCredentials } from '../fusion_client_safety.ts'
+import { redactUrlCredentials } from '../src/fusion/fusion_client_safety.ts'
 
 const truthy = (v: string | undefined): boolean => v === '1' || v === 'true' || v === 'yes'
 

@@ -10,7 +10,7 @@ import {
   readSignature,
   repoObserved,
   signatureMatches,
-} from '../forgejo_event_webhook.ts'
+} from '../src/forgejo/forgejo_event_webhook.ts'
 
 const enc = new TextEncoder()
 const SECRET = enc.encode('current-secret')

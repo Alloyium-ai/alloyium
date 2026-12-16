@@ -8,6 +8,8 @@ and verify a fully A2A-enabled Codex peer without reconstructing Compose profile
 
 Run `docker compose up` at the distribution root. See `README.md` for the one-time login and `GETTING_STARTED.md` for the event contract, isolation model and tests. All instructions below about host logins, profiles and Docker access apply only to the optional host CLI provider deployment.
 
+See the [source guide](src/README.md) for the module layout and source inventory check. Keep new implementation modules under the appropriate feature in `src/`.
+
 ## Primary Entry Points
 
 - `bin/alloyium` - local setup wrapper for init/up/launch/verify/down.
@@ -240,7 +242,7 @@ Read-only probe from inside the stack:
 docker compose -f compose.providers.yaml -f compose.presets/full-codex.yaml \
   --profile launcher --profile fleet --profile fusion \
   exec -T a2a-core bun -e \
-  'import { BrainTools } from "./brain_tools.ts"; const bt = new BrainTools({ timeoutMs: 5000 }); console.log(JSON.stringify(await bt.callTool("a2a_recall", { query: "alloyium", limit: 1 })));'
+  'import { BrainTools } from "./src/knowledge/brain_tools.ts"; const bt = new BrainTools({ timeoutMs: 5000 }); console.log(JSON.stringify(await bt.callTool("a2a_recall", { query: "alloyium", limit: 1 })));'
 ```
 
 ## Verify The Stack

@@ -1,4 +1,4 @@
-import { BrainTools } from '../brain_tools.ts'
+import { BrainTools } from '../src/knowledge/brain_tools.ts'
 import { strict as assert } from 'node:assert'
 import { runtimePaths } from '../runtime_paths.ts'
 import { accessSync, constants } from 'node:fs'

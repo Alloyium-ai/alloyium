@@ -1,6 +1,6 @@
 import { A2ACore } from '../a2a_core.ts'
-import { A2AChannel } from '../a2a-channel.ts'
-import type { CompanionCoreReader } from '../companion_core_runtime_config.ts'
+import { A2AChannel } from '../src/transport/a2a-channel.ts'
+import type { CompanionCoreReader } from '../src/companion/companion_core_runtime_config.ts'
 import { DEPLOYMENT_DEFINITIONS } from '../deployment_contract.ts'
 import type { RedisClient } from 'bun'
 

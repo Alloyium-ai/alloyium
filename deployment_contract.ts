@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { hostname } from 'node:os'
 import { RedisClient } from 'bun'
 import { connect } from 'nats'
-import { parseConfigurationTransportRedisUrl } from './runtime_config_transport.ts'
+import { parseConfigurationTransportRedisUrl } from './src/runtime/runtime_config_transport.ts'
 
 export type AlloyiumDeploymentId = 'dev' | 'prod'
 export type DeploymentEnv = Record<string, string | undefined>

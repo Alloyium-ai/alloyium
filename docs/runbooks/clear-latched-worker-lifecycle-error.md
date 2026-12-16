@@ -37,7 +37,7 @@ goes only to the requester that is owed it.
 Two states survive a restart by design. They are decisions, not faults:
 
 - An operator or launcher drain (`state=draining`, reason other than `shutdown`). Release it with
-  `worker_drain_release.ts` or remove the drain intent key.
+  `src/workers/worker_drain_release.ts` or remove the drain intent key.
 - A non-reusable (ephemeral) worker that finished its one job. The launcher reaper retires it.
 
 ## The restart rule

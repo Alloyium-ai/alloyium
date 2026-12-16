@@ -1,8 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { acceptPortalLaunchResult, portalLaunchParents, portalLaunchWorkspace, queuePortalChildLaunch, readPortalChildLaunch, readPortalLaunchInput } from '../portal_agent_launch.ts'
-import { PortalSendOutboxStore } from '../portal_send_outbox.ts'
-import type { PortalMessage } from '../a2a_portal_messages.ts'
+import { acceptPortalLaunchResult, portalLaunchParents, portalLaunchWorkspace, queuePortalChildLaunch, readPortalChildLaunch, readPortalLaunchInput } from '../src/portal/portal_agent_launch.ts'
+import { PortalSendOutboxStore } from '../src/portal/portal_send_outbox.ts'
+import type { PortalMessage } from '../src/portal/a2a_portal_messages.ts'
 
 const workspace = 'https://forge.example.invalid/example/repo.git@release-1'
 const input = { parent: 'test-parent', request_id: 'a'.repeat(32), task: 'Check the fixture' }

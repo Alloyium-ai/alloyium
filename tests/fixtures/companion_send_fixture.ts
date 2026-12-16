@@ -1,15 +1,15 @@
 import { mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { canonicalJson, emptyRuntimeConfigSnapshot, RuntimeConfigResolver } from '../../runtime_config_plane.ts'
+import { canonicalJson, emptyRuntimeConfigSnapshot, RuntimeConfigResolver } from '../../src/runtime/runtime_config_plane.ts'
 import { Ed25519ProjectionSigner, Ed25519ProjectionVerifier, RedisRuntimeConfigProjection,
-  RedisRuntimeConfigProvider, MemoryProjectionConsumerStateStore } from '../../runtime_config_projection.ts'
-import { signSourceObservation, sourceObservationKey } from '../../runtime_config_source_observation.ts'
-import { TunnelGuard, type TunnelDispatch } from '../../tunnel_guard.ts'
-import { COMPANION_SEND_SCHEMA } from '../../companion_send.ts'
+  RedisRuntimeConfigProvider, MemoryProjectionConsumerStateStore } from '../../src/runtime/runtime_config_projection.ts'
+import { signSourceObservation, sourceObservationKey } from '../../src/runtime/runtime_config_source_observation.ts'
+import { TunnelGuard, type TunnelDispatch } from '../../src/companion/tunnel_guard.ts'
+import { COMPANION_SEND_SCHEMA } from '../../src/companion/companion_send.ts'
 import { COMPANION_INITIAL_SEND_RECIPIENTS } from './companion_send_targets.ts'
 import { dedicatedPolicy, dedicatedEnrollment } from './companion_core_fixture.ts'
-import type { TunnelPolicy } from '../../tunnel_policy.ts'
+import type { TunnelPolicy } from '../../src/companion/tunnel_policy.ts'
 
 export function senderPolicy(): TunnelPolicy {
   const policy = dedicatedPolicy()

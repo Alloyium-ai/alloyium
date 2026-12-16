@@ -1,5 +1,5 @@
 import type { JetStreamManager } from 'nats'
-import { beatSubject, statusSubject } from '../../plane_schemas.ts'
+import { beatSubject, statusSubject } from '../../src/heartbeat/plane_schemas.ts'
 
 /** Count every publication except the exact core beat and status subjects. */
 export async function fixtureInboxPublications(manager: JetStreamManager, stream: string, prefix: string): Promise<number> {

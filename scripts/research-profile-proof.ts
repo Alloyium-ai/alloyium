@@ -1,4 +1,4 @@
-import { researchInstructionBundle } from '../research_instruction_bundle.ts'
+import { researchInstructionBundle } from '../src/research/research_instruction_bundle.ts'
 const args = process.argv.slice(2)
 if (args.length < 1 || args.length > 2 || (args[1] && args[1] !== '--include-bootstrap')) throw new Error('research_profile_proof_arguments')
 const { bootstrap, ...proof } = researchInstructionBundle(args[0]!)

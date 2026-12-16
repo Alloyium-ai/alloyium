@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
-import { RuntimeConfigResolver, type RuntimeConfigSnapshot } from '../runtime_config_plane.ts'
-import { resolveOneshotExecution } from '../taskboard_oneshot_routing.ts'
-import { ONESHOT_ENDPOINTS } from '../taskboard_oneshot_queue.ts'
+import { RuntimeConfigResolver, type RuntimeConfigSnapshot } from '../src/runtime/runtime_config_plane.ts'
+import { resolveOneshotExecution } from '../src/taskboard/taskboard_oneshot_routing.ts'
+import { ONESHOT_ENDPOINTS } from '../src/taskboard/taskboard_oneshot_queue.ts'
 const provenance = { actor_id: 'fixture', reason: 'Authorized defaults', recorded_at: new Date().toISOString() }
 function snapshot(): RuntimeConfigSnapshot {
   return { schema: 'alloyium.runtime-config.v1', deployment_id: 'dev', revision: 6, parent_revision: 5,

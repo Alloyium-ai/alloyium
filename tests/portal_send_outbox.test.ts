@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { PortalSendOutboxStore, commitTerminalReplyAfterEvent, drainPendingTerminalReplies, type PortalSendOutboxPayload } from '../portal_send_outbox.ts'
-import { watchForReply } from '../a2a_portal_reply_watch.ts'
+import { PortalSendOutboxStore, commitTerminalReplyAfterEvent, drainPendingTerminalReplies, type PortalSendOutboxPayload } from '../src/portal/portal_send_outbox.ts'
+import { watchForReply } from '../src/portal/a2a_portal_reply_watch.ts'
 
 function payload(id: string, queuedAt = '2026-07-04T12:00:00.000Z'): PortalSendOutboxPayload {
   return {

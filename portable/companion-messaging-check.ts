@@ -1,11 +1,11 @@
 import { RedisClient } from 'bun'
 import { connect } from 'nats'
-import { DIRECT_ENC_ALG, importEd25519Pub, verifyEnvelope } from '../a2a-channel.ts'
-import { PEER_ID, ROOT } from '../companion_discovery.ts'
+import { DIRECT_ENC_ALG, importEd25519Pub, verifyEnvelope } from '../src/transport/a2a-channel.ts'
+import { PEER_ID, ROOT } from '../src/companion/companion_discovery.ts'
 import { DEPLOYMENT_DEFINITIONS, LOCAL_COMPANION } from '../deployment_contract.ts'
-import { tunnelKeyPrefix } from '../tunnel_policy.ts'
-import { readTunnelSecretFile } from '../tunnel_secret_file.ts'
-import type { TunnelAudit } from '../tunnel_guard.ts'
+import { tunnelKeyPrefix } from '../src/companion/tunnel_policy.ts'
+import { readTunnelSecretFile } from '../src/companion/tunnel_secret_file.ts'
+import type { TunnelAudit } from '../src/companion/tunnel_guard.ts'
 
 function check(condition: unknown, code: string): asserts condition {
   if (!condition) throw new Error('companion_messaging_' + code)

@@ -16,7 +16,7 @@ esac
 # unreachable; `set -eu` then aborts the container rather than letting the gateway start on the
 # hosted OpenAI provider whose credits are gone.
 #
-# Run unconditionally. "Is routing requested?" is decided in ONE place, local_model_routing.ts,
+# Run unconditionally. "Is routing requested?" is decided in ONE place, src/codex/local_model_routing.ts,
 # and the selector applies it: with routing off it prints nothing and exits 0, so this is a no-op.
 # A shell copy of that predicate drifted from the TypeScript one and matched only the literal 1,
 # so an enabled spelling the TypeScript accepts skipped selection and left the gateway to throw

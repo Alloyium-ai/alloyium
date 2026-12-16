@@ -1,5 +1,5 @@
 // Compare the legacy JSON response and Brain requests byte for byte.
-import type { BrainToolsOpts } from '../../brain_tools.ts'
+import type { BrainToolsOpts } from '../../src/knowledge/brain_tools.ts'
 
 type Row = Record<string, unknown>
 type Route = { notes?: unknown; notesStatus?: number; skills?: unknown; skillsStatus?: number; pages?: Record<string, string> }

@@ -1,7 +1,7 @@
 import { RedisClient } from 'bun'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { PresenceClaimer } from '../presence.ts'
+import { PresenceClaimer } from '../src/transport/presence.ts'
 import { requireBus } from './_require_bus.ts'
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'

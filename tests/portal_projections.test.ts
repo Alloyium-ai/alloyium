@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { createPortalEvent } from '../portal_events.ts'
-import { buildPortalProjection, PortalProjections } from '../portal_projections.ts'
+import { createPortalEvent } from '../src/portal/portal_events.ts'
+import { buildPortalProjection, PortalProjections } from '../src/portal/portal_projections.ts'
 
 describe('portal_projections', () => {
   test('builds channel and message projections from portal events', () => {

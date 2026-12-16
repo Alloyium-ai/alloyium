@@ -53,18 +53,18 @@ source_revision() {
   mapfile -t config_files < <(sed -n 's|^!/\(config/[A-Za-z0-9._-]*\.json\)$|\1|p' docker/companion/Dockerfile.dockerignore)
   [[ ${#config_files[@]} -gt 0 ]] || die 'Missing Companion image configuration allowlist.'
   shopt -s nullglob globstar dotglob
-  for file in *.ts package.json bun.lock LICENSE LICENSE-DOCS NOTICE \
+  for file in *.ts src/**/*.ts package.json bun.lock LICENSE LICENSE-DOCS NOTICE \
       docker/companion/{Dockerfile,Dockerfile.dockerignore,upstream.py,manifest.ts} \
       a2a-shim/{Cargo.toml,Cargo.lock} a2a-shim/src/**/*.rs "${config_files[@]}" \
       lib/**/*.ts codex-protocol/LICENSE codex-protocol/**/*.ts operator_voice/*.ts triage/*.ts vv/*.ts \
       portable/**/*.ts scripts/*.ts scripts/lib/**/*.ts; do
     case "$file" in
-      selftest.ts|l2-test-stub.ts|scripts/*-fixture.ts|*/node_modules/*|*/.git/*|*/.env*|.env*) continue ;;
+      scripts/*-fixture.ts|*/node_modules/*|*/.git/*|*/.env*|.env*) continue ;;
     esac
     inputs+=("$file")
   done
   if [[ -e .git ]] && command -v git >/dev/null &&
-     git diff --quiet HEAD -- ':(glob)*.ts' package.json bun.lock LICENSE LICENSE-DOCS NOTICE \
+     git diff --quiet HEAD -- ':(glob)*.ts' ':(glob)src/**/*.ts' package.json bun.lock LICENSE LICENSE-DOCS NOTICE \
        docker/companion a2a-shim config lib codex-protocol operator_voice triage vv portable scripts &&
      git --literal-pathspecs ls-files --error-unmatch -- "${inputs[@]}" >/dev/null 2>&1; then
     git rev-parse --verify HEAD

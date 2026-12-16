@@ -38,7 +38,7 @@ import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import { join } from 'node:path'
 import { RedisClient, SQL } from 'bun'
-import { PostgresRuntimeConfigRepository } from '../runtime_config_control_plane.ts'
+import { PostgresRuntimeConfigRepository } from '../src/runtime/runtime_config_control_plane.ts'
 import {
   MemoryProjectionConsumerStateStore,
   RedisRuntimeConfigProjection,
@@ -47,8 +47,8 @@ import {
   runtimeConfigSnapshotKey,
   type ProjectionLastGoodEvent,
   type RuntimeConfigRedis,
-} from '../runtime_config_projection.ts'
-import { RuntimeConfigOutboxProjector } from '../runtime_config_projector.ts'
+} from '../src/runtime/runtime_config_projection.ts'
+import { RuntimeConfigOutboxProjector } from '../src/runtime/runtime_config_projector.ts'
 import {
   RuntimeConfigResolver,
   REGISTERED_RUNTIME_CONFIG_SURFACES,
@@ -58,8 +58,8 @@ import {
   snapshotSha256,
   type ProjectionReadResult,
   type RuntimeConfigSnapshot,
-} from '../runtime_config_plane.ts'
-import { loadRuntimeConfigProjectionSigner, loadRuntimeConfigTrust } from '../runtime_config_trust.ts'
+} from '../src/runtime/runtime_config_plane.ts'
+import { loadRuntimeConfigProjectionSigner, loadRuntimeConfigTrust } from '../src/runtime/runtime_config_trust.ts'
 
 export const CANARY_MIGRATION = 'migrations/2026081401_runtime_config_plane.sql'
 export const LIVE_DATABASE_NAME = 'alloyium_runtime_config'

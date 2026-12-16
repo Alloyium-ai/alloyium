@@ -281,7 +281,7 @@ services:
       - sh
       - -lc
       - |
-        bun materialize_kai_token.ts \
+        bun src/access/materialize_kai_token.ts \
           --tokens /run/kai-reader.json \
           --out /run/secrets/kai-token \
           --uid "$${CC_UID}" \
@@ -438,7 +438,7 @@ services:
       timeout: 3s
       retries: 12
       start_period: 10s
-    command: ["bun", "taskboard_event_bridge.ts"]
+    command: ["bun", "src/taskboard/taskboard_event_bridge.ts"]
 
   onboard-taskboard-dispatcher:
     profiles: ["taskboard"]
@@ -497,7 +497,7 @@ services:
       timeout: 3s
       retries: 18
       start_period: 20s
-    command: ["bun", "taskboard_event_dispatcher.ts"]
+    command: ["bun", "src/taskboard/taskboard_event_dispatcher.ts"]
 
   codex-gw:
     build:
@@ -902,7 +902,7 @@ services:
       timeout: 3s
       retries: 18
       start_period: 15s
-    command: ["bun", "fusion_service.ts"]
+    command: ["bun", "src/fusion/fusion_service.ts"]
 
   test:
     profiles: ["test"]
@@ -923,7 +923,7 @@ services:
 
   brain:
     # Alloyium Agent Brain Notepad — shared memory + skills store backing the a2a
-    # brain tools (a2a_remember/recall/skill_*). Without it, brain_tools.ts gets an
+    # brain tools (a2a_remember/recall/skill_*). Without it, src/knowledge/brain_tools.ts gets an
     # unreachable localhost default inside containers.
     # Source: github.com/Alloyium-ai/alloyium-brain.
     image: alloyium-brain:local

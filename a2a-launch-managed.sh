@@ -173,7 +173,7 @@ if [ "$A2A_PROFILE" = dev ]; then
     [ "$CODEX_GW_CODEX_SANDBOX" = danger-full-access ] || { echo 'REFUSE: managed worker sandbox downgrade' >&2; exit 2; }
     [ "$CODEX_GW_WORKSPACE_WRITE_CODEX_SANDBOX" = danger-full-access ] || { echo 'REFUSE: managed worker workspace sandbox downgrade' >&2; exit 2; }
     [ "$CODEX_GW_APPROVAL_POLICY" = never ] || { echo 'REFUSE: managed worker approval policy downgrade' >&2; exit 2; }
-    # Protocol values of codex_startup_config.ts: unset (signed store), launcher-request or signed-store.
+    # Protocol values of src/codex/codex_startup_config.ts: unset (signed store), launcher-request or signed-store.
     case "${CODEX_GW_STARTUP_CONFIG_SOURCE:-}" in
       ''|launcher-request|signed-store) ;;
       *) echo 'REFUSE: managed Codex startup source must be launcher-request or signed-store' >&2; exit 2 ;;
@@ -262,7 +262,7 @@ if [ -n "$WT" ]; then RUNDIR="$WORKER_WORKTREE_ROOT/$ID/wt"; else RUNDIR="$LAUNC
 STD_SP=""   # STD_SP: --append-system-prompt backstop (set below iff --worktree)
 
 # #10794: emit the registered cwd as a machine-readable stdout line so the launcher control-plane
-# (agent_launcher_tools.ts local spawn path) surfaces worktree_path/cwd in its result — without it the
+# (src/launch/agent_launcher_tools.ts local spawn path) surfaces worktree_path/cwd in its result — without it the
 # LOCAL backend returned no cwd and every requester had to reconstruct the worktree from the slug/Redis
 # (the exact reconstruction #10794 kills). JSON so it is unambiguous; RUNDIR is minimally escaped since a
 # path can (in theory) contain a backslash/quote via the controlled worktree-root env.
@@ -731,7 +731,7 @@ LSH="$LAUNCHDIR/launch.sh"
   # bus/brain endpoints — bake the launcher-RESOLVED (host-aware) values into the AGENT process env
   # so the boot beat + Stop/UserPromptSubmit/PostToolUse beat hooks reach the CORRECT bus on a REMOTE
   # host. The hooks read NATS_URL from THIS process env (NOT mcp.json — that only configures
-  # webhook.ts), and agent_beat.ts defaults to the nodeb LAN NATS endpoint. Emitted AFTER
+  # webhook.ts), and src/heartbeat/agent_beat.ts defaults to the nodeb LAN NATS endpoint. Emitted AFTER
   # the .a2a.env source so they win, and
   # mirrors heartbeat-supervisor.sh's component env. Removes the manual `tmux set-environment -g
   # NATS_URL …` remote workaround. On nodeb these now resolve to the compose MESH (top of
@@ -804,7 +804,7 @@ PY
     fi
     # Boot beat: emit ONE signed beat at agent START so the FIRST beat lands inside bootGrace
     # (a >5min first turn would else false-trip wedged:loop-dead). loop_seq=0/booting; fail-soft.
-    echo "bun \"$CHANNELS/agent_beat.ts\" --phase turn-start --state booting >/dev/null 2>&1 || true"
+    echo "bun \"$CHANNELS/src/heartbeat/agent_beat.ts\" --phase turn-start --state booting >/dev/null 2>&1 || true"
     if [ "$ID" = pm ] || [[ "$ID" == *-pm ]]; then
       echo "exec claude --name \"$ID\" --effort max --settings \"$SETTINGS\"$PROMPT_ARG --mcp-config \"$MCP\" --dangerously-load-development-channels server:alloyium --disallowedTools AskUserQuestion --dangerously-skip-permissions$DEBUG_ARG"
     else

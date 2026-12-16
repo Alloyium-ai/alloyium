@@ -10,27 +10,27 @@ import { runtimePaths } from './runtime_paths.ts'
 //
 // Monitor + operator send surface. Reads the full A2A namespace directly, and can
 // publish through a normal signed A2AChannel when an a2a-portal identity is configured.
-import { startPortalListener } from './public_portal_listener.ts'
+import { startPortalListener } from './src/portal/public_portal_listener.ts'
 import { connect, type NatsConnection } from 'nats'
 import type { RedisClient } from 'bun'
-import { createResilientRedis } from './redis_client.ts'
-import { readCurrentPublicLauncherGrant } from './public_local_stack.ts'
-import { openPublicPeerRuntime, publicTransportAuthenticator } from './public_peer_runtime.ts'
+import { createResilientRedis } from './src/transport/redis_client.ts'
+import { readCurrentPublicLauncherGrant } from './src/runtime/public_local_stack.ts'
+import { openPublicPeerRuntime, publicTransportAuthenticator } from './src/runtime/public_peer_runtime.ts'
 import { randomUUID } from 'node:crypto'
 import { appendFile } from 'node:fs/promises'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { A2AChannel, inboxSubject, normalizeA2ASubjectPrefix, topicSubject } from './a2a-channel.ts'
-import { ENCRYPTED_DIRECT_PLACEHOLDER, portalMessageFromDirectInjection, readPortalHistoryLines, upsertPortalMessage, type PortalMessage as Msg } from './a2a_portal_messages.ts'
-import { bindPortalTargetCwdRef, buildPortalDefaultCwd, buildPortalRealtimeStreamTopic, buildPortalSendArgs, buildPortalThreadKey, formatPortalRenderedBody, isCodexJobRecipient, isCodexSessionRecipient, isDirectPortalRequest, isSelfPortalRecipient, routePortalCodexTarget, wrapPlainCodexRealtimeInput, wrapPlainCodexRequest, type PortalSendBuildResult } from './a2a_portal_send.ts'
-import { findTerminalPortalReply, isTerminalPortalReplyBody, portalReplyOutcome, watchForReply } from './a2a_portal_reply_watch.ts'
-import { computeFleet, disabledTaskboardTotals, launcherParentAgent, type Fleet, type FleetActivityMessage, type FleetPresence, type FleetTaskboardTotals, type RawPresence } from './a2a_portal_hosts.ts'
-import { PortalLangChainAgent, PORTAL_LANGCHAIN_CHANNEL } from './portal_langchain_agent.ts'
-import { resolveRef } from './output_transport.ts'
-import { readFleetHostIdentity, readFleetQueueCapacity } from './fleet_host_identity.ts'
-import { runtimeConfigResolverFromRedis } from './runtime_config_consumer.ts'
-import { readBoundedBody } from './forgejo_event_webhook.ts'
-import { OneShotA2ARelay, oneShotRelaySettings, type OneShotRelaySendArgs } from './a2a_portal_oneshot_relay.ts'
+import { A2AChannel, inboxSubject, normalizeA2ASubjectPrefix, topicSubject } from './src/transport/a2a-channel.ts'
+import { ENCRYPTED_DIRECT_PLACEHOLDER, portalMessageFromDirectInjection, readPortalHistoryLines, upsertPortalMessage, type PortalMessage as Msg } from './src/portal/a2a_portal_messages.ts'
+import { bindPortalTargetCwdRef, buildPortalDefaultCwd, buildPortalRealtimeStreamTopic, buildPortalSendArgs, buildPortalThreadKey, formatPortalRenderedBody, isCodexJobRecipient, isCodexSessionRecipient, isDirectPortalRequest, isSelfPortalRecipient, routePortalCodexTarget, wrapPlainCodexRealtimeInput, wrapPlainCodexRequest, type PortalSendBuildResult } from './src/portal/a2a_portal_send.ts'
+import { findTerminalPortalReply, isTerminalPortalReplyBody, portalReplyOutcome, watchForReply } from './src/portal/a2a_portal_reply_watch.ts'
+import { computeFleet, disabledTaskboardTotals, launcherParentAgent, type Fleet, type FleetActivityMessage, type FleetPresence, type FleetTaskboardTotals, type RawPresence } from './src/portal/a2a_portal_hosts.ts'
+import { PortalLangChainAgent, PORTAL_LANGCHAIN_CHANNEL } from './src/portal/portal_langchain_agent.ts'
+import { resolveRef } from './src/transport/output_transport.ts'
+import { readFleetHostIdentity, readFleetQueueCapacity } from './src/launch/fleet_host_identity.ts'
+import { runtimeConfigResolverFromRedis } from './src/runtime/runtime_config_consumer.ts'
+import { readBoundedBody } from './src/forgejo/forgejo_event_webhook.ts'
+import { OneShotA2ARelay, oneShotRelaySettings, type OneShotRelaySendArgs } from './src/portal/a2a_portal_oneshot_relay.ts'
 import {
   FORGEJO_HOOK_ENV,
   FORGEJO_HOOK_EVENTS,
@@ -40,10 +40,10 @@ import {
   forgejoHookSecretProvider,
   forgejoHookSettings,
   type ForgejoHookResult,
-} from './a2a_portal_forgejo_hook.ts'
-import { buildOneShotQueueView, type OneShotRedis } from './a2a_portal_queue.ts'
-import { AciArchiveStore, type AciQueryFilters } from './aci_archive.ts'
-import { DEFAULT_A2A_PEER_PROTOCOL_KEY_PREFIX, parsePeerProtocolDescriptor } from './peer_protocol.ts'
+} from './src/portal/a2a_portal_forgejo_hook.ts'
+import { buildOneShotQueueView, type OneShotRedis } from './src/portal/a2a_portal_queue.ts'
+import { AciArchiveStore, type AciQueryFilters } from './src/agents/aci_archive.ts'
+import { DEFAULT_A2A_PEER_PROTOCOL_KEY_PREFIX, parsePeerProtocolDescriptor } from './src/transport/peer_protocol.ts'
 import {
   isPortalEventType,
   portalReplayCursor,
@@ -58,17 +58,17 @@ import {
   type PortalEventEnvelope,
   type PortalEventFilters,
   type PortalEventInput,
-} from './portal_events.ts'
-import { PublicPortalStorage } from './public_portal_storage.ts'
-import { PortalEventStore } from './portal_event_store.ts'
-import { PortalProjections } from './portal_projections.ts'
-import { auditPortalAction, authorizePortalSend, portalSessionFromRequest, type PortalAuditRecord, type PortalSession } from './portal_sessions.ts'
-import { PortalSendOutboxStore, commitTerminalReplyAfterEvent, drainPendingTerminalReplies, type PortalSendOutboxPayload, type PortalSendOutboxRow } from './portal_send_outbox.ts'
-import { acceptPortalLaunchResult, isPortalLaunchRequest, portalLaunchParents, portalLaunchWorkspace, queuePortalChildLaunch, readPortalChildLaunch, readPortalLaunchInput } from './portal_agent_launch.ts'
-import { secureRecoveryDatabasePath } from './recovery_storage.ts'
-import { PortalDeliveryRecoveryStore } from './portal_delivery_recovery.ts'
-import { RECOVERY_SCHEMA, parseRecoveryEnvelope, recoveryReferences } from './delivery_recovery.ts'
-import { PortalInboxAuth, readInboxLoginToken, sameOrigin } from './portal_inbox_auth.ts'
+} from './src/portal/portal_events.ts'
+import { PublicPortalStorage } from './src/portal/public_portal_storage.ts'
+import { PortalEventStore } from './src/portal/portal_event_store.ts'
+import { PortalProjections } from './src/portal/portal_projections.ts'
+import { auditPortalAction, authorizePortalSend, portalSessionFromRequest, type PortalAuditRecord, type PortalSession } from './src/portal/portal_sessions.ts'
+import { PortalSendOutboxStore, commitTerminalReplyAfterEvent, drainPendingTerminalReplies, type PortalSendOutboxPayload, type PortalSendOutboxRow } from './src/portal/portal_send_outbox.ts'
+import { acceptPortalLaunchResult, isPortalLaunchRequest, portalLaunchParents, portalLaunchWorkspace, queuePortalChildLaunch, readPortalChildLaunch, readPortalLaunchInput } from './src/portal/portal_agent_launch.ts'
+import { secureRecoveryDatabasePath } from './src/transport/recovery_storage.ts'
+import { PortalDeliveryRecoveryStore } from './src/portal/portal_delivery_recovery.ts'
+import { RECOVERY_SCHEMA, parseRecoveryEnvelope, recoveryReferences } from './src/transport/delivery_recovery.ts'
+import { PortalInboxAuth, readInboxLoginToken, sameOrigin } from './src/portal/portal_inbox_auth.ts'
 
 const NATS_URL = process.env.NATS_URL ?? 'nats://127.0.0.1:4222'
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'
@@ -969,7 +969,7 @@ function findPortalReply(fromPeer: string, corr: string): Msg | null {
   return findTerminalPortalReply(msgs, fromPeer, PORTAL_AGENT_ID, corr)
 }
 
-function appendRecoveryCompletion(receipt: import('./delivery_recovery.ts').RecoveryReceipt): boolean {
+function appendRecoveryCompletion(receipt: import('./src/transport/delivery_recovery.ts').RecoveryReceipt): boolean {
   return !!appendPortalEvent({ ...portalEventFromSendLifecycle('portal.send.completed.v1', { send_id: receipt.send_id, id: receipt.send_id, bus_id: receipt.references.corr, routed_to: receipt.references.agent_id, status: 'reply', reply_id: receipt.reply_id, recovery_id: receipt.recovery_id }), dedup_key: `delivery-recovery:${receipt.recovery_id}` })
 }
 

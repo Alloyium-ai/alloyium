@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ForgejoApiError, HttpForgejoReader, pathSegment } from '../forgejo_event_api.ts'
+import { ForgejoApiError, HttpForgejoReader, pathSegment } from '../src/forgejo/forgejo_event_api.ts'
 
 type Served = { paths: string[]; fetchImpl: typeof fetch }
 

@@ -19,7 +19,7 @@ import {
   type RedisHealth,
   type RedisReconnectPolicy,
   type RedisTimers,
-} from '../redis_client.ts'
+} from '../src/transport/redis_client.ts'
 
 const redisClientsForFile = trackRedisClients()
 

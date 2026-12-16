@@ -24,4 +24,4 @@ TQ="$(mktemp /tmp/dev_task.XXXXXX.txt)"; printf '%s\n' "$TITLE" > "$TQ"
 exec env A2A_AGENT_ID=dev-task A2A_SIG_ALG=ed25519 A2A_TRANSPORT_AUTH=none \
   A2A_SIGNING_KEY="$CH/a2a/dev-task.seed" A2A_MAX_SEND_BYTES=65536 \
   NATS_URL=nats://192.0.2.45:4222 REDIS_URL=redis://192.0.2.45:16379 \
-  bun "$CH/dev_task_client.ts" "$TQ" ${INPUT:+"$INPUT"} ${WAIT:+"$WAIT"}
+  bun "$CH/src/agents/dev_task_client.ts" "$TQ" ${INPUT:+"$INPUT"} ${WAIT:+"$WAIT"}

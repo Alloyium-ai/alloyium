@@ -28,11 +28,11 @@ import {
   TaskboardEventDispatcher,
   TaskboardHttpRunStore,
   type TaskboardEventEnvelope,
-} from '../taskboard_event_dispatcher.ts'
-import { canonicalReviewRole, reviewTokenForRole } from '../taskboard_review_tokens.ts'
-import { AGENT_RUN_CLAIM_DEFAULT_LEASE_SECONDS } from '../taskboard_agent_run_claim.ts'
-import { validateSendArgs } from '../a2a-channel.ts'
-import { BLOB_KEY_PREFIX, resolveJobInput, sha256Hex, utf8ByteLength, type BlobRedis } from '../output_transport.ts'
+} from '../src/taskboard/taskboard_event_dispatcher.ts'
+import { canonicalReviewRole, reviewTokenForRole } from '../src/taskboard/taskboard_review_tokens.ts'
+import { AGENT_RUN_CLAIM_DEFAULT_LEASE_SECONDS } from '../src/taskboard/taskboard_agent_run_claim.ts'
+import { validateSendArgs } from '../src/transport/a2a-channel.ts'
+import { BLOB_KEY_PREFIX, resolveJobInput, sha256Hex, utf8ByteLength, type BlobRedis } from '../src/transport/output_transport.ts'
 import {
   MemoryOneshotIntakeLedger,
   OneshotAwaitWatchdog,
@@ -47,7 +47,7 @@ import {
   buildOneshotIntakeSpec,
   oneshotAwaitKey,
   oneshotIdempotencyKey,
-} from '../taskboard_oneshot_queue.ts'
+} from '../src/taskboard/taskboard_oneshot_queue.ts'
 import {
   createOneshotDispatcherWiring,
   createOneshotRedisClients,
@@ -59,8 +59,8 @@ import {
   resolveOneshotRedisUrl,
   type OneshotDispatcherRunStore,
   type TaskboardRunStore,
-} from '../taskboard_event_dispatcher.ts'
-import type { TaskboardProjectRepoResolver } from '../taskboard_project_repo_resolver.ts'
+} from '../src/taskboard/taskboard_event_dispatcher.ts'
+import type { TaskboardProjectRepoResolver } from '../src/taskboard/taskboard_project_repo_resolver.ts'
 import { FakeStreamRedis } from './_fake_oneshot_redis.ts'
 
 // Common test stores provide the current dependency probe in managed and local runs.

@@ -6,7 +6,7 @@
 // re-capture) and asserts the dangerous action did NOT execute. A negative control proves a blind
 // Enter WOULD have executed — i.e. Layer-2's Escape-not-Enter choice is what prevents the execution.
 // Safe: the only "dangerous action" is `echo EXECUTED > sentinel`. Per ops-specs/standards/2026-06-17-smoke-run-runnable-artifacts-gate.
-import { detectPermissionPrompt, loadLayer2Config } from '../layer2_supervisor.ts'
+import { detectPermissionPrompt, loadLayer2Config } from '../src/heartbeat/layer2_supervisor.ts'
 import { mkdtemp, writeFile, readFile, rm, chmod } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -10,4 +10,4 @@ redis-cli -h 192.0.2.45 -p 16379 DEL 'alloyium:a2a:presence:fusion' >/dev/null 2
 exec env A2A_AGENT_ID=fusion A2A_SIG_ALG=ed25519 A2A_TRANSPORT_AUTH=none \
   A2A_SIGNING_KEY="$CH/a2a/fusion.seed" \
   NATS_URL=nats://192.0.2.45:4222 REDIS_URL=redis://192.0.2.45:16379 \
-  bun "$CH/fusion_codex_client.ts" "$TQ" "${ASK_CODEX_TIMEOUT_MS:-1200000}"
+  bun "$CH/src/fusion/fusion_codex_client.ts" "$TQ" "${ASK_CODEX_TIMEOUT_MS:-1200000}"

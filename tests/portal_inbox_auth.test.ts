@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { PortalInboxAuth, readInboxLoginToken, sameOrigin } from '../portal_inbox_auth.ts'
+import { PortalInboxAuth, readInboxLoginToken, sameOrigin } from '../src/portal/portal_inbox_auth.ts'
 
 test('inbox access uses a server-issued session, not caller role headers', async () => {
   let now = 1_000

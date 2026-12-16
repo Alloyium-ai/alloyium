@@ -25,6 +25,7 @@ RUN mkdir -p "$TMPDIR"
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY *.ts ./
+COPY src src
 COPY scripts scripts
 COPY portable portable
 COPY lib lib

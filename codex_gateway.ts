@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
-import { researchCodexConfig, researchCodexConfigArgs } from './quant_research_codex_policy.ts'
-import { WorkerTurnStops } from './worker_turn_stop.ts'
-import { CODEX_TURN_OUTPUT_METHODS, CodexTurnRouter, codexNotificationThreadId, codexNotificationTurnId, type CodexTurnRoute } from './codex_turn_router.ts'
-import { SharedWorkerCwdLeases, RedisWorkerCwdLeaseStore, type WorkerCwdLeaseManager } from './worker_cwd_lease.ts'
-import { runLocalReadOnlyReview } from './codex_local_review_adapter.ts'
-import { loadedSecurityReviewPolicy } from './codex_startup_config.ts'
-import { securityReviewAdmission, assertCyberModelEligibility, cyberTurnSelection, securityReviewExecutionContext, securityReviewReceipt, runBoundedReviewFallback, probeReviewFallback, SecurityReviewAdmissionError, type SecurityReviewPolicy } from './codex_security_review.ts'
+import { researchCodexConfig, researchCodexConfigArgs } from './src/research/quant_research_codex_policy.ts'
+import { WorkerTurnStops } from './src/workers/worker_turn_stop.ts'
+import { CODEX_TURN_OUTPUT_METHODS, CodexTurnRouter, codexNotificationThreadId, codexNotificationTurnId, type CodexTurnRoute } from './src/codex/codex_turn_router.ts'
+import { SharedWorkerCwdLeases, RedisWorkerCwdLeaseStore, type WorkerCwdLeaseManager } from './src/workers/worker_cwd_lease.ts'
+import { runLocalReadOnlyReview } from './src/codex/codex_local_review_adapter.ts'
+import { loadedSecurityReviewPolicy } from './src/codex/codex_startup_config.ts'
+import { securityReviewAdmission, assertCyberModelEligibility, cyberTurnSelection, securityReviewExecutionContext, securityReviewReceipt, runBoundedReviewFallback, probeReviewFallback, SecurityReviewAdmissionError, type SecurityReviewPolicy } from './src/codex/codex_security_review.ts'
 import type { CyberAccessProgram } from './codex-protocol/daybreak-0.160.0/v2/CyberAccessProgram.ts'
 // codex-gateway — the CANONICAL full-duplex codex agent on the A2A bus.
 //
@@ -32,16 +32,16 @@ import type { CyberAccessProgram } from './codex-protocol/daybreak-0.160.0/v2/Cy
 // app-server with Codex's dangerous bypass flag. Keep approval_policy=never for
 // these detached runtimes; there is no interactive operator watching the pane.
 // Capital fire is never on the bus. Env from the agent's *.a2a.env (A2A_AGENT_ID, keys, NATS/REDIS, SUBS_KEY).
-import { A2AChannel, A2A_INBOX_MAX_LIMIT, A2A_THREAD_MAX_LENGTH, isValidAgentId, workerExecutionPolicyFromEnv } from './a2a-channel.ts'
-import { bindDirectRequester, isSubjectPattern, subjectPatternMatches, CODEX_BUDGET_MAX_PCT_CONFIG_KEY, parseCodexBudgetMaxPct, type RuntimeConfigResolver } from './runtime_config_plane.ts'
-import { DEFAULT_LAUNCH_REQUESTER_ALLOWLIST } from './launch_requester_defaults.ts'
+import { A2AChannel, A2A_INBOX_MAX_LIMIT, A2A_THREAD_MAX_LENGTH, isValidAgentId, workerExecutionPolicyFromEnv } from './src/transport/a2a-channel.ts'
+import { bindDirectRequester, isSubjectPattern, subjectPatternMatches, CODEX_BUDGET_MAX_PCT_CONFIG_KEY, parseCodexBudgetMaxPct, type RuntimeConfigResolver } from './src/runtime/runtime_config_plane.ts'
+import { DEFAULT_LAUNCH_REQUESTER_ALLOWLIST } from './src/launch/launch_requester_defaults.ts'
 import type { RedisClient } from 'bun'
-import { createResilientRedis } from './redis_client.ts'
+import { createResilientRedis } from './src/transport/redis_client.ts'
 import { realpathSync, statSync } from 'node:fs'
-import { planReply, fitTruncate, putBlob, delBlob, truncateToBytes, utf8ByteLength, sentOk, sendError, resolveJobInput, INPUT_BLOB_FAILURE, type WrapFn, type BlobRef, type BlobRedis } from './output_transport.ts'
-import { accumulateRealtimeOutput, createRealtimeOutputBuffer, type RealtimeOutputBuffer } from './realtime_output_buffer.ts'
-import { deliverRealtimeTerminal, REALTIME_DELIVERY_MS, type RealtimeTerminal } from './realtime_terminal_transport.ts'
-import { canSendTooLargeFallback, deliverCriticalReply, ON_PATH_REPLY_RETRY, sendCriticalReplyOrThrow, TERMINAL_REPLY_RETRY, terminalReplyWindowMs } from './critical_reply_delivery.ts'
+import { planReply, fitTruncate, putBlob, delBlob, truncateToBytes, utf8ByteLength, sentOk, sendError, resolveJobInput, INPUT_BLOB_FAILURE, type WrapFn, type BlobRef, type BlobRedis } from './src/transport/output_transport.ts'
+import { accumulateRealtimeOutput, createRealtimeOutputBuffer, type RealtimeOutputBuffer } from './src/realtime/realtime_output_buffer.ts'
+import { deliverRealtimeTerminal, REALTIME_DELIVERY_MS, type RealtimeTerminal } from './src/realtime/realtime_terminal_transport.ts'
+import { canSendTooLargeFallback, deliverCriticalReply, ON_PATH_REPLY_RETRY, sendCriticalReplyOrThrow, TERMINAL_REPLY_RETRY, terminalReplyWindowMs } from './src/transport/critical_reply_delivery.ts'
 import {
   authorizeWriteJob,
   THREAD_OWNER_CLAIM_SCRIPT,
@@ -56,19 +56,19 @@ import {
   revokeTargetCwdSelector,
   unregisterCwd,
   type BuildAuthzRedis,
-} from './codex_build_authz.ts'
-import type { WorkerAdmissionCwdSource, WorkerAdmissionMetadata } from './peer_protocol.ts'
-import { CODEX_DETACHED_NO_INTERACTIVE_PROMPT_DIRECTIVE, buildCodexA2AToolsConfigArgs, buildCodexRuntimeTurnPrompt, codexA2AToolsEnabled, codexA2AToolsMode } from './codex_agent_tools.ts'
-import { AgentLauncherTools, allocateChildAgentId } from './agent_launcher_tools.ts'
-import { workerTerminalOutcomeForStatus, type WorkerJobPhase, type WorkerReadinessResult, type WorkerTerminalFault } from './worker_lifecycle.ts'
-import type { WorkerReplyRouteInput } from './worker_reply_routes.ts'
-import { readWorkerRecoveryPolicy, withErrorBackoffBase } from './worker_recovery_policy.ts'
-import { awaitCodexBudgetConfig, preflightRetryPolicyFrom } from './codex_budget_preflight.ts'
-import { currentProcessIncarnation } from './process_incarnation.ts'
-import { resolveCodexNativeInstructions, buildCodexLateInboxPrompt, codexResumePolicyKnown, type CodexNativeInstructions } from './codex_native_instructions.ts'
-import { AgentProfileError, describeAgentProfileResolution, resolveAgentProfile, type AgentProfileResolution, type ResolvedAgentProfile } from './agent_profile.ts'
-import { profilePresenceFromResolvedProfile } from './agent_profile_refs.ts'
-import { HEARTBEAT_SCHEMA } from './heartbeat_config.ts'
+} from './src/codex/codex_build_authz.ts'
+import type { WorkerAdmissionCwdSource, WorkerAdmissionMetadata } from './src/transport/peer_protocol.ts'
+import { CODEX_DETACHED_NO_INTERACTIVE_PROMPT_DIRECTIVE, buildCodexA2AToolsConfigArgs, buildCodexRuntimeTurnPrompt, codexA2AToolsEnabled, codexA2AToolsMode } from './src/codex/codex_agent_tools.ts'
+import { AgentLauncherTools, allocateChildAgentId } from './src/launch/agent_launcher_tools.ts'
+import { workerTerminalOutcomeForStatus, type WorkerJobPhase, type WorkerReadinessResult, type WorkerTerminalFault } from './src/workers/worker_lifecycle.ts'
+import type { WorkerReplyRouteInput } from './src/workers/worker_reply_routes.ts'
+import { readWorkerRecoveryPolicy, withErrorBackoffBase } from './src/workers/worker_recovery_policy.ts'
+import { awaitCodexBudgetConfig, preflightRetryPolicyFrom } from './src/codex/codex_budget_preflight.ts'
+import { currentProcessIncarnation } from './src/runtime/process_incarnation.ts'
+import { resolveCodexNativeInstructions, buildCodexLateInboxPrompt, codexResumePolicyKnown, type CodexNativeInstructions } from './src/codex/codex_native_instructions.ts'
+import { AgentProfileError, describeAgentProfileResolution, resolveAgentProfile, type AgentProfileResolution, type ResolvedAgentProfile } from './src/agents/agent_profile.ts'
+import { profilePresenceFromResolvedProfile } from './src/agents/agent_profile_refs.ts'
+import { HEARTBEAT_SCHEMA } from './src/heartbeat/heartbeat_config.ts'
 import { deploymentContractRequired } from './deployment_contract.ts'
 import {
   CODEX_DEFAULT_MODEL,
@@ -83,7 +83,7 @@ import {
   type CodexModelCatalog,
   type CodexThinkingLevel,
   type CodexUltraLimits,
-} from './codex_model_policy.ts'
+} from './src/codex/codex_model_policy.ts'
 import {
   localModelCatalog,
   localModelCodexConfigArgs,
@@ -92,7 +92,7 @@ import {
   mergeLocalModelCatalog,
   resolveLocalModelRequest,
   type LocalModelEndpoint,
-} from './local_model_routing.ts'
+} from './src/codex/local_model_routing.ts'
 import {
   CODEX_SESSION_CREATE_SCHEMA,
   CODEX_SESSION_INPUT_SCHEMA,
@@ -120,24 +120,24 @@ import {
   type CodexRealtimeEvent,
   type CodexRealtimeSession,
   type CodexRealtimeSessionStatus,
-} from './codex_realtime.ts'
-import { RealtimeJobLedger, type RealtimeJob } from './realtime_job_ledger.ts'
-import { workerCwdLeaseTtlSchema, codexWorkerSettingsSchema, codexWorkerThreadConfig, codexTurnRouteLimits, type CodexWorkerSettings } from './worker_runtime_config.ts'
-import { authorizeRuntimeCapability, runtimeConfigResolverFromRedis } from './runtime_config_consumer.ts'
-import { CodexCapacityClamp, LEGACY_CODEX_CAPACITY_DEFAULT, LegacyCodexWorkerCapacity, legacyCodexCapacityDefaults, reviewFallbackCeiling } from './worker_legacy_capacity.ts'
-import { assertCodexStartupLoaded, requiresCodexStartupConfig } from './codex_startup_config.ts'
+} from './src/codex/codex_realtime.ts'
+import { RealtimeJobLedger, type RealtimeJob } from './src/realtime/realtime_job_ledger.ts'
+import { workerCwdLeaseTtlSchema, codexWorkerSettingsSchema, codexWorkerThreadConfig, codexTurnRouteLimits, type CodexWorkerSettings } from './src/workers/worker_runtime_config.ts'
+import { authorizeRuntimeCapability, runtimeConfigResolverFromRedis } from './src/runtime/runtime_config_consumer.ts'
+import { CodexCapacityClamp, LEGACY_CODEX_CAPACITY_DEFAULT, LegacyCodexWorkerCapacity, legacyCodexCapacityDefaults, reviewFallbackCeiling } from './src/workers/worker_legacy_capacity.ts'
+import { assertCodexStartupLoaded, requiresCodexStartupConfig } from './src/codex/codex_startup_config.ts'
 import {
   codexWriteAuthorizationInput,
   loadRuntimeConfigLegacySource,
   runtimeConfigLegacySourceRef,
-} from './runtime_config_legacy_source.ts'
+} from './src/runtime/runtime_config_legacy_source.ts'
 
 // Managed standing gateways must enter through codex_gateway_boot.ts, which installs the
 // signed startup snapshot before this module binds settings. Fail before any identity state.
 assertCodexStartupLoaded()
 // Public entrypoints resolve the enrolled topology before any identity-scoped state is created.
 const publicPeer = import.meta.main
-  ? await (await import('./public_peer_runtime.ts')).openPublicPeerRuntime('codex', process.env.RUNTIME_CONFIG_BOOTSTRAP_FILE, process.env.A2A_AGENT_ID)
+  ? await (await import('./src/runtime/public_peer_runtime.ts')).openPublicPeerRuntime('codex', process.env.RUNTIME_CONFIG_BOOTSTRAP_FILE, process.env.A2A_AGENT_ID)
   : undefined
 const publicWorkerSettings = publicPeer ? codexWorkerSettingsSchema.parse(publicPeer.workerSettings) : undefined
 const AGENT_ID = publicPeer?.principalId ?? process.env.A2A_AGENT_ID ?? 'codex-gw'

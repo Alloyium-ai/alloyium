@@ -2,8 +2,8 @@
 // Opt-in: BRAIN_LIVE_TEST=1 BRAIN_URL=<throwaway brain> bun test tests/skill_namespace_live.test.ts
 // Every page goes to fresh isolated test-* sources, so a run never touches the `skills` source.
 import { describe, expect, test } from 'bun:test'
-import { BrainTools, type SkillCaller } from '../brain_tools.ts'
-import { emptyRuntimeConfigSnapshot } from '../runtime_config_plane.ts'
+import { BrainTools, type SkillCaller } from '../src/knowledge/brain_tools.ts'
+import { emptyRuntimeConfigSnapshot } from '../src/runtime/runtime_config_plane.ts'
 
 const LIVE = process.env.BRAIN_LIVE_TEST === '1'
 const BRAIN_URL = process.env.BRAIN_URL ?? 'http://127.0.0.1:8787'

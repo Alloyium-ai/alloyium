@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { AgentProfileError, AGENT_PROFILE_SCHEMA, resolveAgentProfile } from '../agent_profile.ts'
-import { profilePresenceFromResolvedProfile } from '../agent_profile_refs.ts'
-import { AGENT_ROLES } from '../materialize_kai_token.ts'
+import { AgentProfileError, AGENT_PROFILE_SCHEMA, resolveAgentProfile } from '../src/agents/agent_profile.ts'
+import { profilePresenceFromResolvedProfile } from '../src/agents/agent_profile_refs.ts'
+import { AGENT_ROLES } from '../src/access/materialize_kai_token.ts'
 
 async function withFixture<T>(fn: (f: { base: string; agents: string; outside: string }) => Promise<T> | T): Promise<T> {
   const base = await mkdtemp(join(tmpdir(), 'agent-profile-'))

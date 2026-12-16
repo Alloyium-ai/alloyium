@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { A2AInboxStore } from '../a2a_inbox_store.ts'
-import { AciArchiveStore } from '../aci_archive.ts'
+import { A2AInboxStore } from '../src/transport/a2a_inbox_store.ts'
+import { AciArchiveStore } from '../src/agents/aci_archive.ts'
 
 const baseEnv = (id: string, over: Record<string, unknown> = {}) => ({
   id,

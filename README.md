@@ -62,6 +62,9 @@ This is a single-machine, trusted-team installation with two seeded Engineering 
 
 [Component revisions](sources.json) · [Software license](LICENSE) · [Documentation license](LICENSE-DOCS)
 
+## Working on Alloyium
+
+Use the [source guide](src/README.md) to find implementation files, update existing imports and run the contributor checks. Start with [Companion](src/companion/) for the ChatGPT connection or [transport](src/transport/) for signed peer messages.
 
 ## License and attribution
 

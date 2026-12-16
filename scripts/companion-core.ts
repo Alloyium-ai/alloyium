@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
-import { openCompanionCoreReader } from '../companion_core_runtime_config.ts'
+import { openCompanionCoreReader } from '../src/companion/companion_core_runtime_config.ts'
 import { runA2ACore } from '../a2a_core.ts'
-import { containerCoreEnv, openContainerCore, ownCoreLifecycle, startContainerCore, writeCoreTunnelBootstrap } from '../companion_container.ts'
-import { lifecycleStalePrefix, ownerServingAs, reportLifecycle, writeLifecycle } from '../companion_lifecycle.ts'
-import { evidenceHealth } from '../companion_evidence.ts'
+import { containerCoreEnv, openContainerCore, ownCoreLifecycle, startContainerCore, writeCoreTunnelBootstrap } from '../src/companion/companion_container.ts'
+import { lifecycleStalePrefix, ownerServingAs, reportLifecycle, writeLifecycle } from '../src/companion/companion_lifecycle.ts'
+import { evidenceHealth } from '../src/companion/companion_evidence.ts'
 import { dirname } from 'node:path'
-import { serviceFailureCode } from '../companion_failure.ts'
-import { openEventStore } from '../companion_events_store.ts'
-import { CompanionEvents } from '../companion_events.ts'
+import { serviceFailureCode } from '../src/companion/companion_failure.ts'
+import { openEventStore } from '../src/companion/companion_events_store.ts'
+import { CompanionEvents } from '../src/companion/companion_events.ts'
 
 /** Dedicated image entrypoint. A marker of an ended owner moves aside; every other unsafe marker holds the start in process. */
 export async function coreContainerMain(args: string[]): Promise<void> {

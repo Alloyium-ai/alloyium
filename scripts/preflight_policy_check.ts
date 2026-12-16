@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { pmParityProbes } from './pm-access-parity.ts'
 import pmParity from '../config/pm-access-parity.dev.json'
-import { evaluatePolicy, type AccessPolicy } from '../access_token_issuer.ts'
+import { evaluatePolicy, type AccessPolicy } from '../src/access/access_token_issuer.ts'
 import {
   loadReviewerRepoContract, reviewerIdentityDecisionViolations, reviewerRepoViolations, verbScope, type ReviewerRepoContract,
 } from './reviewer_repo_access.ts'

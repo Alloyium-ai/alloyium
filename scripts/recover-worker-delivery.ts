@@ -3,8 +3,8 @@
 import { lstat, readFile, writeFile, rename, open, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createPrivateKey, createPublicKey, randomUUID } from 'node:crypto'
-import { parseRecoveryRegistry, recoveryLimits, recoveryPortalUrl, recoveryTiming, selectRecoveryTarget } from '../delivery_recovery_settings.ts'
-import { operatorDeploymentContract } from '../operator_deployment.ts'
+import { parseRecoveryRegistry, recoveryLimits, recoveryPortalUrl, recoveryTiming, selectRecoveryTarget } from '../src/transport/delivery_recovery_settings.ts'
+import { operatorDeploymentContract } from '../src/runtime/operator_deployment.ts'
 
 async function protectedRead(path: string, maxBytes: number): Promise<Buffer> {
   const stat=await lstat(path)
@@ -20,8 +20,8 @@ export async function assertPrivateRollout(path:string):Promise<void>{
   const stat=await lstat(path)
   if(!stat.isFile()||stat.isSymbolicLink()||stat.uid!==process.getuid?.()||(stat.mode&0o077)||stat.size>512*1024*1024)throw new Error('recovery_source_file_invalid')
 }
-export async function verifyStartForPublication(proof: import('../a2a-channel.ts').Envelope, refs: import('../delivery_recovery.ts').RecoveryReferences, agentPub:Uint8Array,portalPub:Uint8Array,attest:(proof:unknown,refs:unknown)=>Promise<unknown>):Promise<void>{
-  const protocol=await import('../delivery_recovery.ts')
+export async function verifyStartForPublication(proof: import('../src/transport/a2a-channel.ts').Envelope, refs: import('../src/transport/delivery_recovery.ts').RecoveryReferences, agentPub:Uint8Array,portalPub:Uint8Array,attest:(proof:unknown,refs:unknown)=>Promise<unknown>):Promise<void>{
+  const protocol=await import('../src/transport/delivery_recovery.ts')
   await protocol.verifyRecoveryStartSignature(proof,refs,agentPub)
   if(proof.enc)await protocol.verifyStartAttestation(await attest(proof,refs),refs,portalPub)
   else await protocol.verifyRecoveryStart(proof,refs,agentPub)
@@ -49,10 +49,10 @@ async function main(args: string[]): Promise<void> {
   if (!registryFile) throw new Error('recovery_registry_required')
   let targets: ReturnType<typeof parseRecoveryRegistry>
   try { targets=parseRecoveryRegistry(JSON.parse((await protectedRead(registryFile,65536)).toString())) } catch { throw new Error('recovery_registry_invalid') }
-  const protocol=await import('../delivery_recovery.ts')
-  const {runRecovery}=await import('../delivery_recovery_runner.ts')
-  const {A2AChannel}=await import('../a2a-channel.ts')
-  const {deliverCriticalReply}=await import('../critical_reply_delivery.ts')
+  const protocol=await import('../src/transport/delivery_recovery.ts')
+  const {runRecovery}=await import('../src/transport/delivery_recovery_runner.ts')
+  const {A2AChannel}=await import('../src/transport/a2a-channel.ts')
+  const {deliverCriticalReply}=await import('../src/transport/critical_reply_delivery.ts')
   const {RedisClient}=await import('bun')
   const refs=protocol.recoveryReferences(JSON.parse((await protectedRead(flag(args,'--manifest'),16384)).toString()))
   // Exact identity, signing-key, inactive-owner and debt checks all use this one registry record.
@@ -61,7 +61,7 @@ async function main(args: string[]): Promise<void> {
   const proof=JSON.parse((await protectedRead(flag(args,'--start-proof'),6144)).toString())
   const sourcePath=flag(args,'--source-rollout')
   await assertPrivateRollout(sourcePath)
-  await (await import('../delivery_recovery_source.ts')).verifyRecoverySource(sourcePath,refs,text)
+  await (await import('../src/transport/delivery_recovery_source.ts')).verifyRecoverySource(sourcePath,refs,text)
   const seed=protocol.seedBytes(await protectedRead(process.env.A2A_SIGNING_KEY ?? '',4096))
   const privateKey=createPrivateKey({key:Buffer.concat([Buffer.from('302e020100300506032b657004220420','hex'),seed]),format:'der',type:'pkcs8'})
   const agentPub=new Uint8Array(createPublicKey(privateKey).export({format:'der',type:'spki'}).subarray(-32))

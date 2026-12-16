@@ -11,7 +11,7 @@
 // - a sweep at start deletes the suite's streams that an earlier killed run left behind.
 import { constants as osConstants } from 'node:os'
 import { DEPLOYMENT_DEFINITIONS } from '../deployment_contract.ts'
-import { TASKBOARD_EVENT_STREAM } from '../taskboard_event_core.ts'
+import { TASKBOARD_EVENT_STREAM } from '../src/taskboard/taskboard_event_core.ts'
 
 /** Name prefix of a throwaway stream of this suite. A name-grammar invariant, not a tunable. */
 export const IT_STREAM_PREFIX = 'ALLOYIUM_A2A_IT_'

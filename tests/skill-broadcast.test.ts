@@ -14,7 +14,7 @@ import {
   classifySkillScope, skillSummary, buildSkillCreatedEvent,
   A2AChannel, RESERVED_ATTRS, SKILLS_GLOBAL_TOPIC, SKILLS_TOPIC,
   verifyEnvelope, topicSubject, type A2AChannelOpts, type Envelope,
-} from '../a2a-channel.ts'
+} from '../src/transport/a2a-channel.ts'
 
 const REPO = new URL('..', import.meta.url).pathname
 const decodeEnv = (payload: Uint8Array): Envelope => JSON.parse(new TextDecoder().decode(payload))
@@ -237,7 +237,7 @@ describe('broadcastSkillCreated — only a fleet save may be global (ticket 1367
 
 describe('publish-confinement invariant (§9)', () => {
   test('no new `.publish(` call site — ALL publishes stay INSIDE publishA2A', async () => {
-    const code = (await Bun.file(REPO + 'a2a-channel.ts').text()).replace(/\/\/.*$/gm, '')
+    const code = (await Bun.file(REPO + 'src/transport/a2a-channel.ts').text()).replace(/\/\/.*$/gm, '')
     const total = [...code.matchAll(/\.publish\s*\(/g)].length
     expect(total).toBeLessThanOrEqual(2)
     // Slice publishA2A's body (signature → the next method) and prove every

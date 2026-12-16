@@ -8,7 +8,7 @@
 // teardown() deletes every stream + Redis key it created.
 import { connect, type NatsConnection } from 'nats'
 import { RedisClient } from 'bun'
-import { A2AChannel, type A2AChannelOpts, inboxSubject, type Envelope } from '../a2a-channel.ts'
+import { A2AChannel, type A2AChannelOpts, inboxSubject, type Envelope } from '../src/transport/a2a-channel.ts'
 
 export const NATS_URL = process.env.NATS_URL ?? 'nats://127.0.0.1:4222'
 export const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'

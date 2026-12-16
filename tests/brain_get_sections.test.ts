@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import type { SkillCaller } from '../brain_tools.ts'
-import { cutText, headingNames, markdownSections, missingSections, parseSectionArg, saveReceipt, viewMarkdown } from '../brain_view.ts'
+import type { SkillCaller } from '../src/knowledge/brain_tools.ts'
+import { cutText, headingNames, markdownSections, missingSections, parseSectionArg, saveReceipt, viewMarkdown } from '../src/knowledge/brain_view.ts'
 import { NOTES, SRC, setup } from './_brain_setup.ts'
 
 const A: SkillCaller = { agentId: 'agent-a' }
