@@ -14,7 +14,7 @@ Alloyium runs a team of coding agents on one Docker host. You can assign work, e
 docker compose up
 ```
 
-Run the command from this directory with a current Docker Compose v2 and internet access for initial downloads. For a detached start with health checks use `docker compose up -d --wait`. No host paths, API keys, OAuth client setup, model account, GPU or pre-existing Git server are required. Give Authentik a few minutes to migrate on a new installation. Setup jobs exit successfully and the services remain running.
+Run the command from this directory with Docker Engine, BuildKit, a current Docker Compose plugin (`docker compose`) and internet access for initial downloads. For a detached start with health checks use `docker compose up -d --wait`. No host paths, API keys, OAuth client setup, model account, GPU or pre-existing Git server are required. Give Authentik a few minutes to migrate on a new installation. Setup jobs exit successfully and the services remain running.
 
 ## Connect ChatGPT to the fleet
 

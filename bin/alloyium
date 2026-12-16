@@ -24,12 +24,21 @@ Usage:
   bin/alloyium config [core|full-codex]
   bin/alloyium down [core|full-codex]
 
-Common fresh-clone flow:
+Start the integrated workspace from a fresh clone
+  docker compose up -d --wait
+  bin/alloyium verify
+
+Test Companion separately with disposable peers and no OpenAI credentials
+  bin/alloyium companion smoke
+  See docs/companion.md to connect a hosted tunnel.
+
+Optional full-codex provider setup (mounts host CLI logins and the Docker socket)
+  Use a separate checkout. Keep the generated .env private.
   bin/alloyium init
   bin/alloyium up full-codex
   bin/alloyium verify full-codex
 
-Useful overrides:
+Provider overrides
   A2A_PORTAL_BIND=127.0.0.1 bin/alloyium up full-codex
   BRAIN_URL=http://brain-host:8787 bin/alloyium up full-codex
   ALLOYIUM_FULL_CODEX_AGENT_ID=my-codex-node bin/alloyium launch full-codex --replace
@@ -38,7 +47,7 @@ EOF
 
 need_docker_compose() {
   command -v docker >/dev/null 2>&1 || die "docker is required"
-  docker compose version >/dev/null 2>&1 || die "docker compose v2 is required"
+  docker compose version >/dev/null 2>&1 || die "the Docker Compose plugin is required"
 }
 
 compose_core() {
