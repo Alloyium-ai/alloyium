@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+set +ax
+set -euo pipefail
+umask 077
+export LC_ALL=C
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$ROOT"
+
+die() { printf 'Companion: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  cat <<'HELP'
+Usage: bin/alloyium companion COMMAND
+
+  install       Build the Companion image for this local source version
+  revision      Print the local image revision for this checkout
+  smoke         Exercise an isolated local fleet without OpenAI credentials
+  configure     Save an OpenAI tunnel ID, runtime key and allowed peer IDs
+  start         Start or replace Companion on the running default Compose fleet
+  status        Show Companion containers and health
+  verify        Check the running tunnel
+  logs          Display recent Companion logs
+  restart       Stop and apply the current image and settings
+  stop          Drain Companion and clear the container's key copy
+  help          Show these instructions
+
+Run configure interactively, or use:
+  bin/alloyium companion configure --tunnel-id ID [--peer ID ...] < /path/to/runtime-key
+
+Messaging is off by default. To enable it for explicit peers, add
+--peer ID --enable-messaging /absolute/review-directory. Provide distinct,
+nonempty code_review, security_review and qa files in a private directory
+outside the checkout. Only their SHA-256 fingerprints enter the configuration.
+
+The default peer is a2a-portal. Each configure replaces the entire list and
+disables messaging unless --enable-messaging is supplied again. Run restart
+to apply the new settings. Use stop before docker compose down.
+Use a different directory for each installation. The default is
+$HOME/.config/alloyium/companion-local, overridable via ALLOYIUM_COMPANION_DIR.
+For a custom stack set the same COMPOSE_PROJECT_NAME as the base fleet.
+HELP
+}
+
+compose_files=(-f compose.yaml -f compose.companion.yaml)
+compose() { docker compose "${compose_files[@]}" "$@"; }
+services=(companion companion-core companion-authority companion-init)
+
+source_revision() {
+  # Match docker/companion/Dockerfile.dockerignore. A dirty build or unpacked
+  # release gets a local content identifier, independent of uid and timestamps.
+  local file
+  local -a inputs=() config_files=()
+  mapfile -t config_files < <(sed -n 's|^!/\(config/[A-Za-z0-9._-]*\.json\)$|\1|p' docker/companion/Dockerfile.dockerignore)
+  [[ ${#config_files[@]} -gt 0 ]] || die 'Missing Companion image configuration allowlist.'
+  shopt -s nullglob globstar dotglob
+  for file in *.ts package.json bun.lock LICENSE LICENSE-DOCS NOTICE \
+      docker/companion/{Dockerfile,Dockerfile.dockerignore,upstream.py,manifest.ts} \
+      a2a-shim/{Cargo.toml,Cargo.lock} a2a-shim/src/**/*.rs "${config_files[@]}" \
+      lib/**/*.ts codex-protocol/LICENSE codex-protocol/**/*.ts operator_voice/*.ts triage/*.ts vv/*.ts \
+      portable/**/*.ts scripts/*.ts scripts/lib/**/*.ts; do
+    case "$file" in
+      selftest.ts|l2-test-stub.ts|scripts/*-fixture.ts|*/node_modules/*|*/.git/*|*/.env*|.env*) continue ;;
+    esac
+    inputs+=("$file")
+  done
+  if [[ -e .git ]] && command -v git >/dev/null &&
+     git diff --quiet HEAD -- ':(glob)*.ts' package.json bun.lock LICENSE LICENSE-DOCS NOTICE \
+       docker/companion a2a-shim config lib codex-protocol operator_voice triage vv portable scripts &&
+     git --literal-pathspecs ls-files --error-unmatch -- "${inputs[@]}" >/dev/null 2>&1; then
+    git rev-parse --verify HEAD
+  else
+    tar --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=0644 \
+      -cf - -- "${inputs[@]}" | sha256sum | cut -c1-40
+  fi
+}
+
+# Versioned configurations allow one atomic switch for all input files.
+# Serialize switches with startup until the one-shot init has copied the inputs.
+lock_config() {
+  [[ ! -L "$config" && -d "$config" && -O "$config" && "$(stat -c %a "$config")" = 700 ]] ||
+    die 'Use an owner-only directory (0700), or run configure first.'
+  exec 9<"$config"
+  flock -n 9 || die 'Another Companion operation is in progress.'
+  generation=""
+  if [[ -L "$config/current" ]]; then
+    generation="$(readlink -- "$config/current")"
+    [[ "$generation" =~ ^inputs\.[A-Za-z0-9]{10}$ && ! -L "$config/$generation" &&
+       -O "$config/$generation" && -d "$config/$generation" ]] ||
+      die 'Invalid configuration link.'
+  elif [[ -e "$config/current" ]]; then
+    die 'A non-Companion file occupies the configuration link.'
+  fi
+}
+
+review_fingerprints() {
+  local dir="$1" role file digest
+  local -A hashes=()
+  [[ "$dir" = /* && ! -L "$dir" && -d "$dir" && -O "$dir" && "$(stat -c %a "$dir")" = 700 ]] ||
+    die 'Use an absolute, private review directory (0700).'
+  dir="$(realpath -- "$dir")"
+  [[ "$dir" != "$ROOT" && "$dir" != "$ROOT"/* ]] || die 'Keep reviews outside the checkout.'
+  for role in code_review security_review qa; do
+    file="$dir/$role"
+    [[ -f "$file" && ! -L "$file" && -O "$file" && -s "$file" && -r "$file" && "$(stat -c '%h' "$file")" = 1 ]] ||
+      die 'Provide nonempty, regular code_review, security_review and qa files.'
+    digest="$(sha256sum < "$file" | cut -d ' ' -f1 | sed 's/../&:/g;s/:$//')"
+    [[ "$digest" =~ ^([0-9a-f]{2}:){31}[0-9a-f]{2}$ ]] || die 'Failed to hash review file.'
+    hashes[$role]="$digest"
+  done
+  [[ "${hashes[code_review]}" != "${hashes[security_review]}" &&
+     "${hashes[code_review]}" != "${hashes[qa]}" &&
+     "${hashes[security_review]}" != "${hashes[qa]}" ]] || die 'Provide three distinct reviews.'
+  printf '{"code_review":"%s","security_review":"%s","qa":"%s"}\n' \
+    "${hashes[code_review]}" "${hashes[security_review]}" "${hashes[qa]}"
+}
+
+configure() {
+  local tunnel="" peer reviews=""
+  local -a peers=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --tunnel-id) [[ $# -ge 2 && -z "$tunnel" ]] || die 'Expected one tunnel ID.'
+        tunnel="$2" ;;
+      --enable-messaging)
+        [[ $# -ge 2 && -z "$reviews" && -n "$2" ]] || die 'Specify a single review directory.'
+        reviews="$(review_fingerprints "$2")" ;;
+      --peer) peer="${2:-}"
+        [[ "$peer" =~ ^[a-z0-9-]{1,64}$ && ${#peers[@]} -lt 64 ]] ||
+          die 'Use up to 64 peer IDs of 1-64 lowercase letters, numbers or hyphens.'
+        [[ " ${peers[*]} " != *" $peer "* ]] || die 'Duplicate peer ID.'
+        peers+=("$peer") ;;
+      *) die 'Unknown configure option. Read the key from stdin. See bin/alloyium companion help.' ;;
+    esac
+    shift 2
+  done
+  if [[ -z "$tunnel" && -t 0 ]]; then
+    IFS= read -r -p 'OpenAI tunnel ID: ' tunnel
+  fi
+  [[ "$tunnel" =~ ^tunnel_[a-f0-9]{32}$ ]] || die 'Supply --tunnel-id tunnel_ followed by 32 lowercase hex digits.'
+  [[ -z "$reviews" || ${#peers[@]} -gt 0 ]] || die 'Messaging requires an explicit --peer ID.'
+  [[ ${#peers[@]} -gt 0 ]] || peers=(a2a-portal)
+  mkdir -p -m 700 -- "$config"
+  lock_config
+  unset runtime_key
+  local runtime_key
+  if [[ -t 0 ]]; then
+    IFS= read -rs -p 'OpenAI tunnel runtime key: ' runtime_key
+    printf '\n' >&2
+  else
+    # NUL, excess bytes and embedded newlines are errors, including a second key.
+    if IFS= read -rd '' -n 8194 runtime_key; then die 'Invalid runtime key.'; fi
+    runtime_key="${runtime_key%$'\n'}"
+  fi
+  [[ "$runtime_key" =~ ^[[:graph:]]+$ && ${#runtime_key} -le 8192 ]] ||
+    die 'Supply a single nonempty runtime key without whitespace.'
+  stage="$(mktemp -d "$config/inputs.XXXXXXXXXX")"
+  trap 'if [[ "$(readlink "$config/current" || :)" != "${stage##*/}" ]]; then
+    rm -f -- "$stage"/{next,peers,tunnel-id,runtime-access,reviews.json}
+    rmdir -- "$stage"
+  fi' EXIT
+  printf '%s\n' "$runtime_key" > "$stage/runtime-access"
+  unset runtime_key
+  printf '%s\n' "$tunnel" > "$stage/tunnel-id"
+  printf '%s\n' "${peers[@]}" > "$stage/peers"
+  if [[ -n "$reviews" ]]; then printf '%s\n' "$reviews" > "$stage/reviews.json"; fi
+  ln -s "${stage##*/}" "$stage/next"
+  mv -Tf -- "$stage/next" "$config/current"
+  trap - EXIT
+  if [[ -n "$generation" ]]; then
+    rm -f -- "$config/$generation"/{peers,tunnel-id,runtime-access,reviews.json}
+    rmdir -- "$config/$generation"
+  fi
+  printf '%s\n' 'Saved Companion settings. Run bin/alloyium companion restart to apply changes.'
+}
+
+clear_access() (
+  # Clean the volume using the previously installed image, even across upgrades.
+  # Avoid reading any operator input or remounting outdated configuration.
+  local image
+  image="$(docker inspect --format '{{.Config.Image}}' "$1")"
+  [[ "$image" =~ ^alloyium-companion:[a-f0-9]{40}$ ]] || die 'Unexpected Companion image.'
+  export COMPANION_SOURCE_SHA="${image#*:}"
+  ALLOYIUM_COMPANION_DIR="$(mktemp -d)"
+  trap 'rmdir -- "$ALLOYIUM_COMPANION_DIR"' EXIT
+  compose run --rm -T --no-deps --pull never companion-init --clear-access
+)
+
+stop_companion() {
+  # Drain the client while both the core and the signer are still serving.
+  local service init
+  init="$(compose ps -a -q companion-init)"
+  for service in "${services[@]}"; do
+    compose stop "$service"
+  done
+  if [[ -n "$init" ]]; then clear_access "$init"; fi
+  compose rm -f "${services[@]}"
+}
+
+start_companion() {
+  local service id file
+  lock_config
+  [[ -n "$generation" ]] || die 'Run configure first.'
+  export ALLOYIUM_COMPANION_DIR="$config/$generation"
+  [[ "$(stat -c %a "$ALLOYIUM_COMPANION_DIR")" = 700 ]] || die 'Expected private settings directory.'
+  for file in "$ALLOYIUM_COMPANION_DIR"/{peers,tunnel-id,runtime-access,reviews.json}; do
+    if [[ "$file" = */reviews.json && ! -e "$file" && ! -L "$file" ]]; then continue; fi
+    [[ -f "$file" && ! -L "$file" && -O "$file" && -s "$file" &&
+      "$(stat -c '%a %h' "$file")" = '600 1' ]] || die 'Missing or unsafe configuration. Run configure again.'
+  done
+  docker image inspect "alloyium-companion:$COMPANION_SOURCE_SHA" >/dev/null 2>&1 ||
+    die 'Run bin/alloyium companion install for this source version.'
+  for service in redis nats a2a-core; do
+    id="$(compose ps -q "$service")"
+    [[ -n "$id" && "$(docker inspect --format '{{.State.Health.Status}}' "$id")" = healthy ]] ||
+      die "Start the default fleet with docker compose up -d --wait first ($service is not healthy)."
+  done
+  stop_companion
+  if ! compose up -d --no-build --pull never --wait --wait-timeout 180 companion; then
+    die 'Startup failed. Check bin/alloyium companion logs, then run bin/alloyium companion stop.'
+  fi
+}
+
+cmd="${1:-help}"
+shift || :
+case "$cmd" in
+  help|-h|--help) usage; exit 0 ;;
+  configure) ;;
+  install|revision|smoke|start|restart|stop|status|verify|logs) [[ $# = 0 ]] || die 'Unexpected arguments.' ;;
+  *) die 'Unknown command. See bin/alloyium companion help.' ;;
+esac
+config="${ALLOYIUM_COMPANION_DIR:-$HOME/.config/alloyium/companion-local}"
+[[ "$config" = /* && ! -L "$config" ]] || die 'Use an absolute, non-symlink settings directory.'
+config="$(realpath -m -- "$config")"
+[[ "$config" != "$ROOT" && "$config" != "$ROOT"/* ]] || die 'Store settings outside the checkout.'
+if [[ "$cmd" = configure ]]; then configure "$@"; exit 0; fi
+
+COMPANION_SOURCE_SHA="$(source_revision)"
+[[ "$COMPANION_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || die 'Invalid source revision.'
+export COMPANION_SOURCE_SHA
+if [[ "$cmd" = revision ]]; then printf '%s\n' "$COMPANION_SOURCE_SHA"; exit 0; fi
+docker compose version >/dev/null || die 'Docker Compose v2 is required.'
+case "$cmd" in
+  smoke) exec bash tests/companion-smoke.sh ;;
+esac
+export ALLOYIUM_COMPANION_DIR="$config/current"
+case "$cmd" in
+  install)
+    if [[ -n "${ALLOYIUM_COMPANION_BUILD_CA:-}" ]]; then
+      [[ "$ALLOYIUM_COMPANION_BUILD_CA" = /* && -f "$ALLOYIUM_COMPANION_BUILD_CA" ]] ||
+        die 'Expected an absolute build CA bundle path.'
+      compose_files+=(-f compose.presets/companion-build-ca.yaml)
+    fi
+    compose build --build-arg "COMPANION_SOURCE_SHA=$COMPANION_SOURCE_SHA" companion ;;
+  start|restart) start_companion ;;
+  stop) stop_companion ;;
+  status) compose ps -a "${services[@]}" ;;
+  verify) compose exec -T companion bun portable/companion-check.ts ;;
+  logs) compose logs --tail=100 "${services[@]}" ;;
+esac

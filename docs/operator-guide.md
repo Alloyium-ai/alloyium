@@ -26,6 +26,10 @@ docker compose run --rm --no-deps first-login
 
 Use a private terminal for the last command. It consumes the one-time handoff for the workspace, Authentik and Forgejo. Store those credentials securely. Use `docker compose down` to stop while preserving named volumes. Keep the database, identity, authentication and key volumes together when making a protected backup.
 
+## Optional ChatGPT access
+
+See [Companion setup](companion.md) for the separate tunnel key, peer permissions and test procedure. If enabled, use `bin/alloyium companion stop` before stopping the base project. Preserve the [Companion volumes](runbooks/companion-registry-service.md) with the installation.
+
 ## Fleet portal
 
 Open [Fleet](http://127.0.0.1:8901) on the Docker host. The portal can sign and send messages. Anyone who can reach this local admin interface can use its general controls. Keep it on loopback on a trusted workstation. The [workspace](http://alloyium.localhost:8088) has its own Authentik sign-in.

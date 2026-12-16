@@ -16,12 +16,18 @@ export const absolutePath = z.string().regex(/^\/[A-Za-z0-9_./-]+$/).refine(valu
   !value.includes('//') && !value.split('/').some(part => part === '.' || part === '..'))
 export const packageFile = z.string().regex(/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/)
   .refine(value => !value.split('/').some(part => part === '.' || part === '..'))
+/** The managed release path pins the exact image owner and digest. */
+export function registryImage(name: 'alloyium-a2a-core' | 'companion-client') {
+  const prefix = `${new URL(packageRegistry.origin).host}/${packageRegistry.writer_username}/${name}@sha256:`
+  return z.string().refine(value => value.startsWith(prefix) && digest.safeParse(value.slice(prefix.length)).success)
+}
+
 export const installManifestSchema = z.strictObject({
   schema: z.literal('alloyium.companion.install.v1'), source_sha: sourceSha,
   package_origin: z.literal(packageRegistry.origin), owner: z.literal(packageRegistry.owner),
   package_name: z.literal(packageRegistry.package_name), package_version: sourceSha,
   download_base: z.string().url(),
-  core_image: z.string().regex(/^forge\.example\.invalid\/sample-owner\/alloyium-a2a-core@sha256:[a-f0-9]{64}$/),
+  core_image: registryImage('alloyium-a2a-core'),
   core_source_sha: sourceSha, upstream_version: z.literal('v0.0.16'),
   service_archive: z.strictObject({ file: z.literal('companion-linux-amd64.tar.gz'), sha256: digest, bytes: z.number().int().positive() }),
   artifacts: z.array(z.strictObject({ file: packageFile.refine(value => !value.includes('/')), sha256: digest, bytes: z.number().int().positive() })).min(1),
@@ -37,6 +43,23 @@ export const installManifestSchema = z.strictObject({
 })
 export type InstallManifest = z.infer<typeof installManifestSchema>
 
+/** The all-in-one local image has neither a release registry nor a second core image.
+ * Never accept this schema in registry, package promotion or Compose completion code. */
+export const imageManifestSchema = z.strictObject({
+  schema: z.literal('alloyium.companion.image.v1'), source_sha: sourceSha,
+  upstream_version: z.literal(pin.version), upstream_archive_sha256: z.literal(pin.archive_sha256),
+  files: installManifestSchema.shape.files,
+}).refine(({ files }) => {
+  const inventory = new Map(files.map(file => [file.path, file]))
+  const bins = ['bin/a2a-shim', 'bin/companion', 'bin/tunnel-client', 'bin/tunnel-stdio']
+  return inventory.size === files.length && bins.every(name => inventory.get(name)?.executable)
+    && inventory.get('bin/tunnel-client')?.sha256 === pin.executable_sha256
+    && files.every(file => file.executable === bins.includes(file.path))
+    && ['licenses/openai/LICENSE', 'licenses/openai/NOTICE', 'licenses/LICENSE', 'alloyium-source.tar.gz']
+      .every(path => inventory.has(path))
+}, 'companion_image_inventory')
+export type ClientManifest = InstallManifest | z.infer<typeof imageManifestSchema>
+
 /** Reject symlinks in every path component, including missing leaf destinations. */
 export async function safePath(path: string): Promise<void> {
   absolutePath.parse(path)
@@ -49,12 +72,26 @@ export async function safePath(path: string): Promise<void> {
 }
 
 /** Validate a pinned manifest before trusting package file names or hashes. */
-export async function readInstallManifest(directory: string, expected: string): Promise<InstallManifest> {
+async function manifestDocument(directory: string, expected: string) {
   digest.parse(expected)
   await safePath(directory)
   const raw = await readRegular(join(directory, 'install-manifest.json'))
   if (sha256(raw) !== expected) throw new Error('companion_manifest_digest')
-  return installManifestSchema.parse(JSON.parse(raw.toString()))
+  return JSON.parse(raw.toString())
+}
+
+export async function readInstallManifest(directory: string, expected: string): Promise<InstallManifest> {
+  return installManifestSchema.parse(await manifestDocument(directory, expected))
+}
+
+export async function readClientManifest(directory: string, expected: string): Promise<ClientManifest> {
+  const doc = await manifestDocument(directory, expected)
+  if (doc?.schema !== 'alloyium.companion.image.v1') return installManifestSchema.parse(doc)
+  const manifest = imageManifestSchema.parse(doc)
+  if (directory !== `/opt/alloyium/companion/${manifest.source_sha}`
+    || (await readRegular('/opt/alloyium/manifest.sha256')).toString().trim() !== expected)
+    throw new Error('companion_image_binding')
+  return manifest
 }
 
 async function readRegular(path: string): Promise<Buffer> {
@@ -68,7 +105,11 @@ async function readRegular(path: string): Promise<Buffer> {
 }
 
 /** Check every installed executable before any package entrypoint starts. */
-export async function verifyPackage(directory: string, manifest: InstallManifest): Promise<void> {
+export async function verifyPackage(directory: string, manifest: ClientManifest): Promise<void> {
+  if (manifest.schema === 'alloyium.companion.image.v1') {
+    const allowed = new Set(['install-manifest.json', ...manifest.files.map(file => file.path)])
+    if ((await listFiles(directory)).some(file => !allowed.has(file))) throw new Error('companion_package_extra_file')
+  }
   for (const file of manifest.files) {
     const path = join(directory, file.path)
     if (directory.startsWith('/opt/')) {

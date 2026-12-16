@@ -71,14 +71,28 @@ const PROD_NAMESPACE: Record<NamespaceKey, string> = {
   A2A_SKILLS_GLOBAL_KEY: 'alloyium-prod:a2a:skills:global',
 }
 
+// Select once, before enrollment or any connection. The opt-in Compose deployment
+// shares the default local fleet's namespace but has its own sentinel fingerprint.
+// User-supplied endpoint overrides still go through the full contract checks.
+export const LOCAL_COMPANION = process.env.ALLOYIUM_COMPANION_LOCAL === '1'
+const devBus = LOCAL_COMPANION ? {
+  busId: 'alloyium-compose-v1',
+  busHost: 'nats',
+  natsUrl: 'nats://nats:4222',
+  redisUrl: 'redis://redis:6379',
+  redisPort: '6379',
+} : {
+  busId: 'sample-bus-v1',
+  busHost: '192.0.2.45',
+  natsUrl: 'nats://192.0.2.45:4222',
+  redisUrl: 'redis://192.0.2.45:16379',
+  redisPort: '16379',
+}
+
 export const DEPLOYMENT_DEFINITIONS: Record<AlloyiumDeploymentId, DeploymentDefinition> = {
   dev: {
     deploymentId: 'dev',
-    busId: 'sample-bus-v1',
-    busHost: '192.0.2.45',
-    natsUrl: 'nats://192.0.2.45:4222',
-    redisUrl: 'redis://192.0.2.45:16379',
-    redisPort: '16379',
+    ...devBus,
     namespace: DEV_NAMESPACE,
     silentSubsKey: 'alloyium:a2a-silent-subs',
     sentinelKey: 'alloyium:a2a:deployment-contract:v1',

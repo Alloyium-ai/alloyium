@@ -95,6 +95,7 @@ import { openTunnelBootstrap } from './tunnel_bootstrap.ts'
 import { sanitizeBody } from './nats-channel.ts'
 import {
   deploymentContractRequired,
+  LOCAL_COMPANION,
   ensureNatsDeploymentSentinel,
   ensureRedisDeploymentSentinel,
   resolveDeploymentContract,
@@ -1203,7 +1204,8 @@ export class A2ACore {
           name === 'a2a_send' && policy.send?.delegation ? dispatchCompanionSend(a2a, args, policy, signal, revalidate)
             : name === 'a2a-inbox-messages' ? a2a.callTool(name, { ...args,
               ...(args.action === 'wait' ? { timeout_ms: args.timeout_ms ?? policy.limits.inbox_wait_timeout_ms } : {}) },
-              { signal, beforePublish: async () => { await revalidate?.() } })
+              { signal, beforePublish: async () => { await revalidate?.() },
+                ...(this.companionCoreReader && LOCAL_COMPANION ? { inboxSenders: policy.peer_ids } : {}) })
             : this.companionCoreReader ? a2a.callTool(name, args) : isJobSiteTool(name) ? credentialBroker!.call(name, args, policy, signal, revalidate)
             : name.startsWith('a2a_taskboard_') ? reader!.call(name, args, policy, signal) : a2a.callTool(name, args,
               name === 'a2a_send' ? { signal, beforePublish: async () => { await revalidate?.() } } : undefined), Date.now,

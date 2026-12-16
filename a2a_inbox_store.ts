@@ -45,6 +45,8 @@ export type InboxListFilters = {
   recipient: string
   handled?: boolean
   from?: string | null
+  /** Server-side grant, independent of the user-supplied sender filter. */
+  allowedSenders?: readonly string[]
   type?: string | null
   corr?: string | null
   thread?: string | null
@@ -464,6 +466,10 @@ export class A2AInboxStore {
       where.push('handled = ?')
       args.push(filters.handled ? 1 : 0)
     }
+    if (filters.allowedSenders !== undefined) {
+      where.push('from_agent IN (SELECT value FROM json_each(?))')
+      args.push(JSON.stringify(filters.allowedSenders))
+    }
     if (filters.from) {
       where.push('from_agent = ?')
       args.push(filters.from)
@@ -514,21 +520,23 @@ export class A2AInboxStore {
     }
   }
 
-  read(recipient: string, envId: string): InboxMessageRow | null {
+  read(recipient: string, envId: string, allowedSenders?: readonly string[]): InboxMessageRow | null {
     return this.db.prepare(`
       SELECT * FROM a2a_inbox_message
       WHERE recipient = ? AND env_id = ?
-    `).get(recipient, envId) as InboxMessageRow | null
+        AND (? IS NULL OR from_agent IN (SELECT value FROM json_each(?)))
+    `).get(recipient, envId, allowedSenders ? 1 : null, JSON.stringify(allowedSenders ?? [])) as InboxMessageRow | null
   }
 
-  ack(recipient: string, envId: string, handledAt = nowIso()): InboxMessageRow | null {
+  ack(recipient: string, envId: string, handledAt = nowIso(), allowedSenders?: readonly string[]): InboxMessageRow | null {
     this.db.prepare(`
       UPDATE a2a_inbox_message
       SET handled = 1,
           handled_at = COALESCE(handled_at, ?)
       WHERE recipient = ? AND env_id = ?
-    `).run(handledAt, recipient, envId)
-    return this.read(recipient, envId)
+        AND (? IS NULL OR from_agent IN (SELECT value FROM json_each(?)))
+    `).run(handledAt, recipient, envId, allowedSenders ? 1 : null, JSON.stringify(allowedSenders ?? []))
+    return this.read(recipient, envId, allowedSenders)
   }
 
   markInjected(recipient: string, envId: string, injectedAt = nowIso()): InboxMessageRow | null {

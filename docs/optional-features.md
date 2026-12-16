@@ -2,6 +2,10 @@
 
 The local workspace starts with both additional notification paths off. The built-in code reviewer already receives repository events through its own service. Enable these options only when another agent needs direct notifications.
 
+## ChatGPT through Secure MCP Tunnel
+
+[Set up Companion](companion.md) to expose selected peer tools through an outbound connection. The base workspace leaves it off. Companion uses its own runtime key and peer identity, separate from the portal's optional assistant.
+
 ## Job completion notifications
 
 Set `A2A_PORTAL_ONESHOT_A2A_RELAY_ENABLED=1` on the Docker host and recreate the portal with `docker compose up -d a2a-portal`. The portal reads terminal results from the configured queue over `PORTAL_ONESHOT_REDIS_URL` and sends them to known requesters. Check [relay status](http://127.0.0.1:8901/api/oneshot/relay). An empty queue is normal until a compatible job producer writes results. This option does not start a job dispatcher.
