@@ -1,0 +1,4 @@
+{
+  "schema": "alloyium.research-results-peers.v1",
+  "peers": [{"peerId": "research-results-agent", "runtime": "pi", "role": "research-results"}]
+}

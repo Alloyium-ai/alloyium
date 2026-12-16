@@ -1,0 +1,9 @@
+Pi subagent extension
+
+Based on examples/extensions/subagent in @earendil-works/pi-coding-agent 0.84.2
+from https://github.com/earendil-works/pi (commit 914cf1472e715297caa30db4b9535d534a9eb718).
+Copyright (c) 2025 Mario Zechner. See LICENSE for the complete MIT notice.
+
+The MIT-licensed modifications to index.ts and agents.ts include background
+execution, completion markers, wait safeguards, bounded continuation and
+child process isolation. Preserve PROVENANCE.md with this notice.

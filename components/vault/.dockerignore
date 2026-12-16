@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!requirements*.txt
+!requirements.lock
+!/*.py
+!scripts/
+!scripts/*.py
+!scripts/vault-*
+!tests/
+!tests/**/*.py
+!pytest.ini

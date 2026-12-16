@@ -1,0 +1,5 @@
+{
+  "turn_ms": 1,
+  "max_turns": 2000,
+  "bounds": { "turn_ms": 10, "max_turns": 2000, "max_wait_ms": 2000 }
+}

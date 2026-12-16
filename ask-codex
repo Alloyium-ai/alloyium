@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# ask-codex "your question" [input_file]
+# Ask GPT-5.5 directly via the RUNNING codex-gw app-server (single model, fast — no judge).
+set -euo pipefail
+CH=/workspaces
+Q="${1:?usage: ask-codex \"question\" [input_file]}"; INPUT="${2:-}"
+TQ="$(mktemp /tmp/ask_codex.XXXX.txt)"
+if [ -n "$INPUT" ]; then printf '%s\n\n(Read the file %s for context.)\n' "$Q" "$INPUT" > "$TQ"; else printf '%s\n' "$Q" > "$TQ"; fi
+redis-cli -h 192.0.2.45 -p 16379 DEL 'alloyium:a2a:presence:fusion' >/dev/null 2>&1 || true
+exec env A2A_AGENT_ID=fusion A2A_SIG_ALG=ed25519 A2A_TRANSPORT_AUTH=none \
+  A2A_SIGNING_KEY="$CH/a2a/fusion.seed" \
+  NATS_URL=nats://192.0.2.45:4222 REDIS_URL=redis://192.0.2.45:16379 \
+  bun "$CH/fusion_codex_client.ts" "$TQ" "${ASK_CODEX_TIMEOUT_MS:-1200000}"

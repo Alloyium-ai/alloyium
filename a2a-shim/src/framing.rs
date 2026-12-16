@@ -37,6 +37,11 @@ pub struct Frame {
 }
 
 pub async fn read_frame<R: AsyncRead + Unpin>(r: &mut R) -> io::Result<Frame> {
+    read_frame_bounded(r, MAX_FRAME - 1).await
+}
+
+/// Enforce the live tunnel payload bound before allocating.
+pub async fn read_frame_bounded<R: AsyncRead + Unpin>(r: &mut R, max_payload: usize) -> io::Result<Frame> {
     let mut len_buf = [0_u8; 4];
     r.read_exact(&mut len_buf).await?;
 
@@ -44,7 +49,7 @@ pub async fn read_frame<R: AsyncRead + Unpin>(r: &mut R) -> io::Result<Frame> {
     if len < 1 {
         return Err(invalid_data("bad_length"));
     }
-    if len > MAX_FRAME {
+    if len > MAX_FRAME || len - 1 > max_payload {
         return Err(invalid_data("frame_too_large"));
     }
 

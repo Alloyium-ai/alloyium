@@ -1,0 +1,54 @@
+{
+  "decision": "a2a/decisions/pm-instances-full-access-20261101",
+  "agent_ids": [
+    "agent-1-pm-1",
+    "agent-1-pm-2",
+    "agent-1-pm-3",
+    "agent-1-pm-4",
+    "agent-1-pm-5"
+  ],
+  "repo_owners": [
+    "sample-owner",
+    "example-team",
+    "sample-qa",
+    "sample-org"
+  ],
+  "vault_read_paths": [
+    "team/*",
+    "forgejo/fleet-registry-pull/api_token"
+  ],
+  "denied_vault_paths": [
+    "agents/owner/signing-key",
+    "agents/admin/token",
+    "production/coinbase/replay",
+    "production/btf/sync",
+    "kai/mainnet/signers",
+    "kai/mainnet/funds",
+    "agents/developer/parity-canary",
+    "api-keys/parity-canary"
+  ],
+  "owner_aliases": {
+    "sample-org": "sample-org"
+  },
+  "working_branch_patterns": [
+    "fix/*",
+    "codex/*",
+    "feat/*",
+    "chore/*",
+    "docs/*",
+    "test/*"
+  ],
+  "protected_branches": [
+    "main",
+    "master",
+    "integration",
+    "release-01.10.30a"
+  ],
+  "queue_ssh": {
+    "host_alias": "nodee",
+    "container_directory": "/home/bun/.ssh/queue"
+  },
+  "vault_acceptance_field": "username",
+  "subject_pattern": "agent-1-pm-*",
+  "role": "pm"
+}

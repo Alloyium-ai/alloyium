@@ -1,5 +1,7 @@
 # Shim/Core Performance RCA - 2026-06-25
 
+> Historical engineering note from the earlier public runtime. See the [operator guide](operator-guide.md) for current startup and configuration.
+
 ## Scope
 
 Reviewed the host-level A2A shim and central MCP core paths for scaling risks under many peers and concurrent tool sessions.

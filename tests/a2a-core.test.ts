@@ -17,10 +17,14 @@ import { connect, type NatsConnection, type JetStreamClient } from 'nats'
 import { RedisClient } from 'bun'
 import { A2AChannel, type A2AChannelOpts, inboxSubject, type Envelope } from '../a2a-channel.ts'
 import { A2ACore } from '../a2a_core.ts'
+import { parsePeerProtocolDescriptor } from '../peer_protocol.ts'
 import { requireBus } from './_require_bus.ts'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 
-const NATS_URL = process.env.NATS_URL ?? 'nats://nats:4222'
-const REDIS_URL = process.env.REDIS_URL ?? 'redis://redis:6379'
+const NATS_URL = process.env.NATS_URL ?? 'nats://127.0.0.1:4222'
+const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'
 const TEST_STREAM_LIMITS = {
   streamMaxMsgSize: 64 * 1024,
   streamMaxBytes: 2 * 1024 * 1024,
@@ -47,6 +51,7 @@ const channels: A2AChannel[] = []
 const cores: A2ACore[] = []
 const streams: string[] = []
 const redisKeys: string[] = []
+const tempDirs: string[] = []
 
 type Rec = { feed?: string; kind?: string; from?: string; type?: string; corr?: string; id?: string; content: string }
 type Fleet = { prefix: string; stream: string }
@@ -69,10 +74,10 @@ async function startShared(agentId: string, fleet: Fleet, received: Rec[] = [], 
   return { ch, received }
 }
 
-async function waitFor(fn: () => boolean, ms = 12000, step = 40): Promise<boolean> {
+async function waitFor(fn: () => boolean | Promise<boolean>, ms = 12000, step = 40): Promise<boolean> {
   const t0 = Date.now()
-  while (Date.now() - t0 < ms) { if (fn()) return true; await Bun.sleep(step) }
-  return fn()
+  while (Date.now() - t0 < ms) { if (await fn()) return true; await Bun.sleep(step) }
+  return await fn()
 }
 
 // Publish straight to a peer's inbox via the shared js — lets a test deliver without a
@@ -96,6 +101,7 @@ afterAll(async () => {
     try { await sharedNats.drain() } catch {}
     try { (sharedRedis as any).close?.() } catch {}
   }
+  for (const d of tempDirs) rmSync(d, { recursive: true, force: true })
 })
 
 // ── (A) A2AChannel shared-connection refactor ──────────────────────────────────
@@ -224,15 +230,61 @@ describe.skipIf(!available)('A2ACore skeleton — multiplex sessions over owned 
     expect(ra.length).toBe(0) // not delivered to the wrong session
   }, 40_000)
 
-  test('tool surface + routing: listTools spans a2a+brain+kai+vault; a2a_peers runs on the session; unknown session errors', async () => {
+  test('core publishes a peer protocol descriptor with core-specific features', async () => {
+    const f = newFleet(); const coreId = `corep-${uid}`
+    const presenceKey = `alloyium:a2a:presence:${coreId}`
+    const protocolKey = `alloyium:a2a:peer-protocol:${coreId}`
+    redisKeys.push(presenceKey, protocolKey)
+    const core = new A2ACore({
+      devNoAuth: true,
+      natsUrl: NATS_URL,
+      redisUrl: REDIS_URL,
+      prefix: f.prefix,
+      stream: f.stream,
+      coreAgentId: coreId,
+      runtimeHost: 'nodea',
+      productVersion: 'release-test',
+      protocolVersion: '1.0.1',
+      app: { name: 'alloyium', version: 'release-test', revision: 'abc123', image: { name: 'cc:abc123', tag: 'abc123' } },
+      presenceTtlS: 10,
+      heartbeatMs: 1000,
+      sessionDefaults: { devNoAuth: true, ...TEST_STREAM_LIMITS },
+    })
+    cores.push(core)
+    await core.start()
+    expect(await waitFor(async () => !!(await sharedRedis.get(protocolKey)), 5000)).toBe(true)
+    const desc = parsePeerProtocolDescriptor(await sharedRedis.get(protocolKey))
+    expect(desc).not.toBeNull()
+    expect(desc).toMatchObject({
+      agent_id: coreId,
+      protocol_version: '1.0.1',
+      product_version: 'release-test',
+      app: { name: 'alloyium', version: 'release-test', revision: 'abc123', image: { tag: 'abc123' } },
+      runtime: { kind: 'a2a-core', mcp_path: 'a2a-core', host: 'nodea' },
+    })
+    expect(desc!.features).toEqual(expect.arrayContaining([
+      'a2a.core.v1',
+      'a2a.core.shared-connections.v1',
+      'a2a.core.session-registry.v1',
+      'a2a.core.uds-session.v1',
+      'a2a.app.version.v1',
+      'a2a.peer.protocol.v1',
+      'a2a.status-plane.v1',
+      'a2a.transport.none.v1',
+    ]))
+    await core.stop()
+    expect(await waitFor(async () => (await sharedRedis.get(protocolKey)) == null, 5000)).toBe(true)
+  }, 35_000)
+
+  test('tool surface + routing: listTools spans a2a+brain+kai+vault+access+taskboard; a2a_peers runs on the session; unknown session errors', async () => {
     const f = newFleet(); const A = `cpa-${uid}`, B = `cpb-${uid}`
     const core = newCore(f)
     await core.start()
     await core.addSession(A, async () => {})
     await core.addSession(B, async () => {})
 
-    const names = core.listTools(A).map((t: any) => t.name)
-    expect(names).toEqual(expect.arrayContaining(['a2a_send', 'a2a_peers', 'a2a_join_topic', 'a2a_remember', 'a2a_recall', 'kai_send', 'vault_howto']))
+    const names = (await core.listTools(A)).map((t: any) => t.name)
+    expect(names).toEqual(expect.arrayContaining(['a2a_send', 'a2a_peers', 'a2a_join_topic', 'a2a_remember', 'a2a_recall', 'kai_send', 'vault_howto', 'a2a_issue_scoped_token', 'a2a_taskboard_recent_epics']))
 
     // a2a_peers is dispatched to A's own channel → sees B as a live peer.
     const pr = JSON.parse((await core.callTool(A, 'a2a_peers', {})).content[0].text)
@@ -271,6 +323,24 @@ describe.skipIf(!available)('A2ACore skeleton — multiplex sessions over owned 
     expect(core.isStarted()).toBe(false)
     expect(core.natsUp()).toBe(false)
     expect(core.sessionCount()).toBe(0)
+  }, 35_000)
+
+  test('listener close failure preserves its error after global core resource cleanup', async () => {
+    const core = newCore(newFleet())
+    await core.start()
+    const connections = [(core as any).nc, (core as any).ncPublish, (core as any).ncControl]
+    const failure = new Error('fixture_listener_close_failed')
+    await core.attachUdsAcceptor({ socketPath: '/fixture/unused.sock', async rebind() {}, async close() { throw failure } })
+    let actual: unknown
+    try { await core.stop() } catch (error) { actual = error }
+    expect(actual).toBe(failure)
+    expect(core.isStarted()).toBe(false)
+    expect(core.natsUp()).toBe(false)
+    expect(connections.every(connection => connection.isClosed())).toBe(true)
+    expect((core as any).redis).toBeUndefined()
+    expect((core as any).operationsTimer).toBeUndefined()
+    expect((core as any).publicTransportTimer).toBeUndefined()
+    expect((core as any).peerProtocolTimer).toBeUndefined()
   }, 35_000)
 
   // ── 2C: traffic-class pool + per-session backpressure ──
@@ -332,19 +402,27 @@ describe.skipIf(!available)('A2ACore skeleton — multiplex sessions over owned 
     expect(await waitFor(() => rb.some((x) => x.content === 'pool2'))).toBe(true)
   }, 40_000)
 
-  test('2C bound — the per-session in-flight bound (max_ack_pending) caps un-acked under a wedged inject (folds P1)', async () => {
+  test('2C bound — wedged inject no longer holds JetStream ack or inbox list visibility', async () => {
     const f = newFleet(); const A = `cbnd-${uid}`
+    const dir = mkdtempSync(join(tmpdir(), 'a2a-core-inbox-bound-')); tempDirs.push(dir)
+    const inboxDbPath = join(dir, 'a.sqlite3')
     redisKeys.push(`alloyium:a2a:presence:${A}`)
-    // tiny bound (4) so a modest flood proves the cap; wedged inject (never completes in-test).
-    const core = new A2ACore({ devNoAuth: true, natsUrl: NATS_URL, redisUrl: REDIS_URL, prefix: f.prefix, stream: f.stream, natsPoolSize: 3, sessionDefaults: { devNoAuth: true, ...TEST_STREAM_LIMITS, inboxQueueMax: 4, inboxMaxAckPending: 4, inboxAckWaitMs: 120000 } })
+    // tiny pull/ack bounds plus a wedged injector. The receive loop must still persist+ack all
+    // rows promptly; only the async injector is blocked.
+    const core = new A2ACore({ devNoAuth: true, natsUrl: NATS_URL, redisUrl: REDIS_URL, prefix: f.prefix, stream: f.stream, natsPoolSize: 3, sessionDefaults: { devNoAuth: true, ...TEST_STREAM_LIMITS, inboxDbPath, inboxQueueMax: 4, inboxInjectQueueMax: 4, inboxMaxAckPending: 4, inboxAckWaitMs: 120000 } })
     cores.push(core); await core.start()
-    await core.addSession(A, async () => { await Bun.sleep(120000) }) // wedged: never acks
+    let injectAttempts = 0
+    await core.addSession(A, async () => { injectAttempts++; await Bun.sleep(120000) }) // wedged
     for (let i = 0; i < 20; i++) await rawPublishInbox(f, A, mkEnv('peer-x', A, { body: `a${i}` }))
-    await Bun.sleep(1500) // let JS deliver up to the ceiling
-    const info: any = await (await sharedNats.jetstreamManager()).consumers.info(f.stream, `alloyium-a2a-${A}`)
-    // delivered-but-unacked is capped by max_ack_pending (4), NOT 20 — the bound holds (per consume.js).
-    expect(info.num_ack_pending).toBeLessThanOrEqual(4)
-    expect(info.num_pending).toBeGreaterThan(0) // the rest stay parked in the stream, undelivered
+    expect(await waitFor(async () => {
+      const listed = JSON.parse((await core.callTool(A, 'a2a-inbox-messages', { action: 'list', limit: 20 })).content[0].text)
+      return listed.messages.length === 20
+    }, 4000)).toBe(true)
+    expect(injectAttempts).toBe(1)
+    expect(await waitFor(async () => {
+      const info: any = await (await sharedNats.jetstreamManager()).consumers.info(f.stream, `claude-a2a-${A}`)
+      return info.num_ack_pending === 0 && info.num_pending === 0
+    }, 4000)).toBe(true)
   }, 40_000)
 
   test('2C tuning — an EXISTING durable is tuned IN PLACE (no recreate/replay) — folds P1-1', async () => {
@@ -358,7 +436,7 @@ describe.skipIf(!available)('A2ACore skeleton — multiplex sessions over owned 
     // NOT delete+recreate (which would replay the backlog). Core fields match → no drift recreate.
     const ch2 = own({ inboxMaxAckPending: 7, inboxAckWaitMs: 90000 }); channels.push(ch2); await ch2.start()
     expect(ch2.isStarted()).toBe(true)
-    const info: any = await (await sharedNats.jetstreamManager()).consumers.info(f.stream, `alloyium-a2a-${A}`)
+    const info: any = await (await sharedNats.jetstreamManager()).consumers.info(f.stream, `claude-a2a-${A}`)
     expect(info.config.max_ack_pending).toBe(7) // applied in place
     await ch2.stop()
   }, 40_000)

@@ -2,12 +2,24 @@ import { RedisClient } from 'bun'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { PresenceClaimer } from '../presence.ts'
+import { requireBus } from './_require_bus.ts'
 
-const REDIS_URL = process.env.REDIS_URL ?? 'redis://redis:6379'
+const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'
 const PRESENCE_PREFIX = 'alloyium:a2a:presence:'
 const TEST_HOST = 'presence-test-host'
 
 const redis = new RedisClient(REDIS_URL)
+let available = false
+try {
+  await Promise.race([
+    redis.send('PING', []),
+    Bun.sleep(500).then(() => { throw new Error('presence test Redis probe timed out') }),
+  ])
+  available = true
+} catch {
+  redis.close()
+}
+requireBus(available, 'presence', { REDIS_URL })
 const cleanupKeys = new Set<string>()
 
 function keyFor(agentId: string): string {
@@ -29,6 +41,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 afterAll(async () => {
+  if (!available) return
   try {
     if (cleanupKeys.size > 0) {
       await redis.send('DEL', [...cleanupKeys])
@@ -39,7 +52,7 @@ afterAll(async () => {
 })
 
 describe('PresenceClaimer', () => {
-  test('claims presence with detector-compatible JSON value', async () => {
+  test.skipIf(!available)('claims presence with detector-compatible JSON value', async () => {
     const agentId = makeAgentId()
     await delKey(agentId)
 
@@ -62,7 +75,7 @@ describe('PresenceClaimer', () => {
     }
   })
 
-  test('refreshes last_seen on heartbeat before TTL expiry', async () => {
+  test.skipIf(!available)('refreshes last_seen on heartbeat before TTL expiry', async () => {
     const agentId = makeAgentId()
     await delKey(agentId)
 
@@ -96,7 +109,7 @@ describe('PresenceClaimer', () => {
     }
   })
 
-  test('releases presence on stop', async () => {
+  test.skipIf(!available)('releases presence on stop', async () => {
     const agentId = makeAgentId()
     await delKey(agentId)
 
@@ -108,7 +121,7 @@ describe('PresenceClaimer', () => {
     expect(await redis.get(keyFor(agentId))).toBeNull()
   })
 
-  test('guards duplicate claim and foreign-token release', async () => {
+  test.skipIf(!available)('guards duplicate claim and foreign-token release', async () => {
     const agentId = makeAgentId()
     await delKey(agentId)
 
@@ -140,7 +153,7 @@ describe('PresenceClaimer', () => {
     })).toThrow(/heartbeatMs/)
   })
 
-  test('retries claim until owned after a stale predecessor key expires (folds Opus P0)', async () => {
+  test.skipIf(!available)('retries claim until owned after a stale predecessor key expires (folds Opus P0)', async () => {
     const agentId = makeAgentId()
     const key = keyFor(agentId)
     // simulate a crashed predecessor: a FOREIGN-token record still present with a short TTL (no clean release)
@@ -159,7 +172,7 @@ describe('PresenceClaimer', () => {
     }
   }, 15_000)
 
-  test('isOwned() reflects claim/stop lifecycle (gates the core self-beat)', async () => {
+  test.skipIf(!available)('isOwned() reflects claim/stop lifecycle (gates the core self-beat)', async () => {
     const agentId = makeAgentId()
     await delKey(agentId)
     const claimer = new PresenceClaimer(redis, { agentId, host: TEST_HOST })

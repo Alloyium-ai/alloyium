@@ -27,7 +27,22 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { A2AChannel } from './a2a-channel.ts'
 import { RedisClient } from 'bun'
-import { canonicalizeCwd, registerCwd } from './codex_build_authz.ts'
+import { canonicalizeCwd, isValidCwdRef, registerCwd } from './codex_build_authz.ts'
+import { isCodexRealtimeSessionPeer } from './codex_peer_routing.ts'
+import { createFileLaunchCreatorAssertion } from './launcher_creator_assertion.ts'
+import { runtimeConfigLegacySourceRef } from './runtime_config_legacy_source.ts'
+import {
+  CODEX_DEFAULT_MODEL,
+  CODEX_DEFAULT_THINKING_LEVEL,
+  CODEX_ULTRA_MAX_FLEET_AGENTS,
+  codexUltraLimitsFromEnvironment,
+  parseCodexThinkingLevel,
+  resolveCodexPolicy,
+  validateUltraTurnTimeout,
+  type CodexPolicySelection,
+  type CodexThinkingLevel,
+  type CodexUltraLimits,
+} from './codex_model_policy.ts'
 
 export const FLEET_SPEC_SCHEMA = 'a2a.fleet.spec.v2'
 export const FLEET_PLAN_SCHEMA = 'a2a.fleet.run_plan.v1'
@@ -35,6 +50,7 @@ export const CODEX_JOB_SCHEMA = 'codex.job.request.v1'
 export const CLAUDE_ASSIGNMENT_SCHEMA = 'fleet.task.assigned.v1'
 
 const AGENT_ID_RE = /^[a-z0-9-]{1,64}$/
+const ROLE_SCOPE_RE = /^[A-Za-z0-9:_./*@+=-]{1,256}$/
 const DEFAULT_BUDGET_MAX_PRIMARY_USED_PERCENT = 99
 const DEFAULT_TURN_TIMEOUT_MS = 28_800_000
 const DEFAULT_CANARY_TIMEOUT_MS = 300_000
@@ -48,6 +64,7 @@ const DEFAULT_CWD_ALLOW_TTL_S = 12 * 3600
 
 export type FleetRuntime = 'codex' | 'claude-live'
 export type FleetProvider = 'docker-codex' | 'tmux-codex' | 'tmux-claude-live'
+export type FleetSandbox = 'read-only' | 'workspace-write' | 'danger-full-access'
 
 export type FleetBase = {
   repo: string
@@ -59,8 +76,9 @@ export type FleetDefaults = {
   runtime: FleetRuntime
   provider?: FleetProvider
   model?: string | null
-  effort?: string
-  sandbox?: 'read-only' | 'workspace-write'
+  effort?: CodexThinkingLevel
+  role_scopes?: string[]
+  sandbox?: FleetSandbox
   approval_policy?: 'never'
   a2a_tools_required?: boolean
   brain_required?: boolean
@@ -76,6 +94,9 @@ export type FleetAgentSpec = {
   role?: string
   runtime?: FleetRuntime
   provider?: FleetProvider
+  model?: string | null
+  effort?: CodexThinkingLevel
+  turn_timeout_ms?: number
   thread_key?: string
   task: string
   cwd?: string
@@ -113,6 +134,7 @@ export type FleetRunPlanAgent = {
   runtime: FleetRuntime
   provider: FleetProvider
   cwd: string
+  codex_policy?: CodexPolicySelection & { turn_timeout_ms: number }
   launch: {
     provider: FleetProvider
     mode: 'shim'
@@ -170,7 +192,7 @@ export type FleetExecutionResult = {
   summary: FleetRunPlan['summary']
   joined_topics: Array<{ topic: string; ok: boolean; error?: string }>
   registered_cwds: Array<{ agent_id: string; cwd: string; realpath?: string; ok: boolean; error?: string }>
-  launched: Array<{ agent_id: string; provider: FleetProvider; ok: boolean; stdout?: string; stderr?: string; error?: string }>
+  launched: Array<{ agent_id: string; provider: FleetProvider; ok: boolean; stdout?: string; stderr?: string; error?: string; codex_policy?: FleetRunPlanAgent['codex_policy'] | Record<string, unknown> }>
   jobs: Array<{
     agent_id: string
     runtime: FleetRuntime
@@ -189,12 +211,12 @@ export type CanaryRunResult = FleetExecutionResult & { schema: 'a2a.fleet.canary
 export type LegacyParseOptions = {
   runtime?: FleetRuntime
   provider?: FleetProvider
-  sandbox?: 'read-only' | 'workspace-write'
+  sandbox?: FleetSandbox
   createdAt?: string
 }
 
 export function providerForRuntime(runtime: FleetRuntime): FleetProvider {
-  return runtime === 'claude-live' ? 'tmux-claude-live' : 'tmux-codex'
+  return runtime === 'claude-live' ? 'tmux-claude-live' : 'docker-codex'
 }
 
 export function providerMatchesRuntime(provider: FleetProvider, runtime: FleetRuntime): boolean {
@@ -255,7 +277,7 @@ export function classifyFleetJobReply(
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { kind: 'ignore', reason: 'bad_body' }
     msg = parsed as Record<string, unknown>
   } catch {
-    return { kind: 'ignore', reason: 'bad_json' }
+    return classifyPlainFleetResult(content, attrs, ctx)
   }
   const job_id = stringValue(msg.job_id)
   if (job_id !== ctx.jobId) return { kind: 'ignore', reason: 'wrong_job' }
@@ -290,6 +312,44 @@ export function classifyFleetJobReply(
   }
 }
 
+function classifyPlainFleetResult(
+  content: string,
+  attrs: Record<string, unknown>,
+  ctx: { jobId: string },
+): FleetJobReply {
+  const output = content.trim()
+  if (!looksLikePlainFleetResult(output)) return { kind: 'ignore', reason: 'bad_json' }
+  return {
+    kind: 'completed',
+    job_id: ctx.jobId,
+    from: stringValue(attrs.from),
+    corr: stringValue(attrs.corr),
+    status: 'completed',
+    output,
+    msg: {
+      schema: 'fleet.worker.completed.v1',
+      job_id: ctx.jobId,
+      status: 'completed',
+      output,
+      inferred_from_plain: true,
+    },
+  }
+}
+
+function looksLikePlainFleetResult(output: string): boolean {
+  if (output.length < 24) return false
+  return [
+    /\bverdict\s*:/i,
+    /^VERDICT\s*:/mi,
+    /\bTASKBOARD_ACTION\s*:/i,
+    /\bTaskboard action\s*:/i,
+    /\bRecommended taskboard action\s*:/i,
+    /\bEVIDENCE\s*:/i,
+    /\bRISKS_OR_BLOCKERS\s*:/i,
+    /\bEpic\s+\d+\s+verdict\s*:/i,
+  ].some((re) => re.test(output))
+}
+
 export function parseLegacyFleetSpec(text: string, opts: LegacyParseOptions = {}): FleetSpec {
   let fleetId = 'legacy-fleet'
   let baseRaw = ''
@@ -297,7 +357,7 @@ export function parseLegacyFleetSpec(text: string, opts: LegacyParseOptions = {}
   const needs: string[] = []
   const runtime = opts.runtime ?? 'codex'
   const provider = opts.provider ?? providerForRuntime(runtime)
-  const sandbox = opts.sandbox ?? 'read-only'
+  const sandbox = parseSandbox(opts.sandbox) ?? 'danger-full-access'
 
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim()
@@ -348,7 +408,6 @@ export function parseLegacyFleetSpec(text: string, opts: LegacyParseOptions = {}
     defaults: {
       runtime,
       provider,
-      effort: 'xhigh',
       sandbox,
       approval_policy: 'never',
       a2a_tools_required: true,
@@ -363,9 +422,13 @@ export function parseLegacyFleetSpec(text: string, opts: LegacyParseOptions = {}
   }
 }
 
-export function validateFleetSpec(input: unknown): FleetValidationResult {
+export function validateFleetSpec(
+  input: unknown,
+  sourceEnv: Record<string, string | undefined> = process.env,
+): FleetValidationResult {
   const issues: FleetValidationIssue[] = []
   const obj = asRecord(input)
+  const ultraLimits = codexUltraLimitsFromEnvironment(sourceEnv)
 
   if (!obj) {
     return { ok: false, issues: [{ path: '$', message: 'spec must be a JSON object' }] }
@@ -391,15 +454,30 @@ export function validateFleetSpec(input: unknown): FleetValidationResult {
     issues.push({ path: 'defaults', message: 'must be an object' })
   } else {
     if (!defaultRuntime) issues.push({ path: 'defaults.runtime', message: 'must be codex or claude-live' })
-    if (defaults.provider != null && !defaultProvider) issues.push({ path: 'defaults.provider', message: 'must be docker-codex, tmux-codex, or tmux-claude-live' })
+    if (defaults.provider != null && !defaultProvider) issues.push({ path: 'defaults.provider', message: 'must be docker-codex' })
+    if (defaultProvider && defaultProvider !== 'docker-codex') {
+      issues.push({ path: 'defaults.provider', message: `${defaultProvider} is retired; managed fleets must use docker-codex` })
+    }
+    if (defaults.model != null && !nonEmptyString(defaults.model)) issues.push({ path: 'defaults.model', message: 'must be a non-empty model id or null' })
+    if (defaults.effort != null && !parseCodexThinkingLevel(defaults.effort)) {
+      issues.push({ path: 'defaults.effort', message: 'must be low, medium, high, xhigh, max, or ultra' })
+    }
+    if (defaults.turn_timeout_ms != null && (!Number.isInteger(defaults.turn_timeout_ms) || Number(defaults.turn_timeout_ms) <= 0)) {
+      issues.push({ path: 'defaults.turn_timeout_ms', message: 'must be a positive integer' })
+    }
     if (defaultRuntime && defaultProvider && !providerMatchesRuntime(defaultProvider, defaultRuntime)) {
       issues.push({ path: 'defaults.provider', message: `provider ${defaultProvider} does not match runtime ${defaultRuntime}` })
     }
     if (defaults.approval_policy != null && defaults.approval_policy !== 'never') {
       issues.push({ path: 'defaults.approval_policy', message: 'must be never' })
     }
-    if (defaults.sandbox != null && defaults.sandbox !== 'read-only' && defaults.sandbox !== 'workspace-write') {
-      issues.push({ path: 'defaults.sandbox', message: 'must be read-only or workspace-write' })
+    if (defaults.sandbox != null && defaults.sandbox !== 'danger-full-access') {
+      issues.push({ path: 'defaults.sandbox', message: 'must be danger-full-access' })
+    }
+    if (defaults.role_scopes != null) {
+      if (!Array.isArray(defaults.role_scopes) || defaults.role_scopes.length > 32 || defaults.role_scopes.some((scope) => typeof scope !== 'string' || !ROLE_SCOPE_RE.test(scope))) {
+        issues.push({ path: 'defaults.role_scopes', message: 'must be an array of sanitized scope strings' })
+      }
     }
     for (const field of ['status_topic', 'result_topic'] as const) {
       if (defaults[field] != null && !AGENT_ID_RE.test(String(defaults[field]))) {
@@ -412,6 +490,7 @@ export function validateFleetSpec(input: unknown): FleetValidationResult {
     issues.push({ path: 'agents', message: 'must be a non-empty array' })
   } else {
     const seen = new Set<string>()
+    let ultraAgents = 0
     obj.agents.forEach((rawAgent, i) => {
       const agent = asRecord(rawAgent)
       const prefix = `agents[${i}]`
@@ -426,9 +505,42 @@ export function validateFleetSpec(input: unknown): FleetValidationResult {
       const runtime = parseRuntime(agent.runtime) ?? defaultRuntime
       const provider = parseProvider(agent.provider) ?? defaultProvider ?? (runtime ? providerForRuntime(runtime) : undefined)
       if (!runtime) issues.push({ path: `${prefix}.runtime`, message: 'must be codex or claude-live, or inherit a valid default' })
+      if (id && runtime === 'codex' && isCodexRealtimeSessionPeer(id)) {
+        issues.push({ path: `${prefix}.id`, message: 'must not target codex realtime-session peers for codex jobs' })
+      }
       if (!provider) issues.push({ path: `${prefix}.provider`, message: 'must be valid, or inherit a valid default' })
+      if (provider && provider !== 'docker-codex') {
+        issues.push({ path: `${prefix}.provider`, message: `${provider} is retired; managed fleets must use docker-codex` })
+      }
       if (runtime && provider && !providerMatchesRuntime(provider, runtime)) {
         issues.push({ path: `${prefix}.provider`, message: `provider ${provider} does not match runtime ${runtime}` })
+      }
+      if (agent.model != null && !nonEmptyString(agent.model)) issues.push({ path: `${prefix}.model`, message: 'must be a non-empty model id or null' })
+      if (agent.effort != null && !parseCodexThinkingLevel(agent.effort)) {
+        issues.push({ path: `${prefix}.effort`, message: 'must be low, medium, high, xhigh, max, or ultra' })
+      }
+      if (agent.turn_timeout_ms != null && (!Number.isInteger(agent.turn_timeout_ms) || Number(agent.turn_timeout_ms) <= 0)) {
+        issues.push({ path: `${prefix}.turn_timeout_ms`, message: 'must be a positive integer' })
+      }
+      if (runtime === 'codex') {
+        const policy = resolveCodexPolicy({
+          model: agent.model ?? defaults?.model,
+          effort: agent.effort ?? defaults?.effort,
+        }, undefined, ultraLimits)
+        if (!policy.ok) {
+          const field = policy.error === 'bad_effort' || policy.error === 'effort_not_supported' ? 'effort' : 'model'
+          const path = agent[field] != null ? `${prefix}.${field}` : `defaults.${field}`
+          issues.push({ path, message: `${policy.error}: ${policy.detail}` })
+        } else {
+          const timeoutMs = agent.turn_timeout_ms
+            ?? defaults?.turn_timeout_ms
+            ?? (policy.selection.effective.effort === 'ultra' ? ultraLimits.maxTurnTimeoutMs : DEFAULT_TURN_TIMEOUT_MS)
+          const ultraTimeoutError = validateUltraTurnTimeout(policy.selection.effective.effort, timeoutMs, ultraLimits)
+          if (ultraTimeoutError) {
+            issues.push({ path: agent.turn_timeout_ms != null ? `${prefix}.turn_timeout_ms` : 'defaults.turn_timeout_ms', message: ultraTimeoutError })
+          }
+          if (policy.selection.effective.effort === 'ultra') ultraAgents++
+        }
       }
       if (!nonEmptyString(agent.task)) issues.push({ path: `${prefix}.task`, message: 'must be a non-empty string' })
       const cwd = stringValue(agent.cwd) ?? stringValue(base?.cwd)
@@ -437,14 +549,21 @@ export function validateFleetSpec(input: unknown): FleetValidationResult {
       const threadKey = stringValue(agent.thread_key)
       if (!threadKey) issues.push({ path: `${prefix}.thread_key`, message: 'must be a non-empty string' })
     })
+    if (ultraAgents > CODEX_ULTRA_MAX_FLEET_AGENTS) {
+      issues.push({ path: 'agents', message: `at most ${CODEX_ULTRA_MAX_FLEET_AGENTS} Codex agents may use ultra in one fleet` })
+    }
   }
 
   if (issues.length) return { ok: false, issues }
   return { ok: true, spec: input as FleetSpec, issues: [] }
 }
 
-export function buildFleetRunPlan(spec: FleetSpec): FleetRunPlan {
-  const agents = spec.agents.map((agent) => buildPlanAgent(spec, agent))
+export function buildFleetRunPlan(
+  spec: FleetSpec,
+  sourceEnv: Record<string, string | undefined> = process.env,
+): FleetRunPlan {
+  const ultraLimits = codexUltraLimitsFromEnvironment(sourceEnv)
+  const agents = spec.agents.map((agent) => buildPlanAgent(spec, agent, ultraLimits))
   const providers: Record<string, number> = {}
   for (const agent of agents) providers[agent.provider] = (providers[agent.provider] ?? 0) + 1
   return {
@@ -461,26 +580,47 @@ export function buildFleetRunPlan(spec: FleetSpec): FleetRunPlan {
   }
 }
 
-function buildPlanAgent(spec: FleetSpec, agent: FleetAgentSpec): FleetRunPlanAgent {
+function buildPlanAgent(spec: FleetSpec, agent: FleetAgentSpec, ultraLimits: CodexUltraLimits): FleetRunPlanAgent {
   const runtime = agent.runtime ?? spec.defaults.runtime
   const provider = agent.provider ?? spec.defaults.provider ?? providerForRuntime(runtime)
   const cwd = resolveAgentCwd(spec, agent, provider)
   const role = agent.role ?? 'worker'
   const worktree = spec.base.ref ? `${spec.base.repo}@${spec.base.ref}` : spec.base.repo
+  const jobId = jobIdFor(spec.fleet_id, agent.id)
+  const codexPolicy = runtime === 'codex' ? resolvedFleetCodexPolicy(spec, agent, ultraLimits) : undefined
   return {
     agent_id: agent.id,
     role,
     runtime,
     provider,
     cwd,
-    launch: buildLaunchPlan(agent.id, provider, worktree),
-    dispatch: buildDispatchPlan(spec, agent, runtime, cwd),
+    ...(codexPolicy ? { codex_policy: codexPolicy } : {}),
+    launch: buildLaunchPlan(spec, agent.id, provider, worktree, jobId, codexPolicy),
+    dispatch: buildDispatchPlan(spec, agent, runtime, provider, cwd),
   }
+}
+
+function resolvedFleetCodexPolicy(
+  spec: FleetSpec,
+  agent: FleetAgentSpec,
+  ultraLimits: CodexUltraLimits,
+): CodexPolicySelection & { turn_timeout_ms: number } {
+  const result = resolveCodexPolicy({
+    model: agent.model ?? spec.defaults.model,
+    effort: agent.effort ?? spec.defaults.effort,
+  }, undefined, ultraLimits)
+  if (!result.ok) throw new Error(`invalid_codex_policy:${result.error}:${result.detail}`)
+  const turnTimeoutMs = agent.turn_timeout_ms
+    ?? spec.defaults.turn_timeout_ms
+    ?? (result.selection.effective.effort === 'ultra' ? ultraLimits.maxTurnTimeoutMs : DEFAULT_TURN_TIMEOUT_MS)
+  const ultraTimeoutError = validateUltraTurnTimeout(result.selection.effective.effort, turnTimeoutMs, ultraLimits)
+  if (ultraTimeoutError) throw new Error(`invalid_codex_policy:${ultraTimeoutError}`)
+  return { ...result.selection, turn_timeout_ms: turnTimeoutMs }
 }
 
 function resolveAgentCwd(spec: FleetSpec, agent: FleetAgentSpec, provider: FleetProvider): string {
   if (agent.cwd) return agent.cwd
-  if ((spec.defaults.sandbox ?? 'read-only') === 'workspace-write' && provider !== 'docker-codex') {
+  if (isWriteSandbox(spec.defaults.sandbox ?? 'danger-full-access') && provider !== 'docker-codex') {
     return join(workerWorktreeRoot(), agent.id, 'wt')
   }
   return spec.base.cwd
@@ -490,8 +630,17 @@ function workerWorktreeRoot(): string {
   return process.env.WORKER_WORKTREE_ROOT ?? process.env.AGENTS_ROOT ?? join(homedir(), 'a2a-agents')
 }
 
-function buildLaunchPlan(agentId: string, provider: FleetProvider, worktree: string): FleetRunPlanAgent['launch'] {
+function buildLaunchPlan(
+  spec: FleetSpec,
+  agentId: string,
+  provider: FleetProvider,
+  worktree: string,
+  jobId: string,
+  codexPolicy?: CodexPolicySelection & { turn_timeout_ms: number },
+): FleetRunPlanAgent['launch'] {
   if (provider === 'docker-codex') {
+    const sandbox = spec.defaults.sandbox ?? 'danger-full-access'
+    const requested = spec.agents.find(agent => agent.id === agentId)
     return {
       provider,
       mode: 'shim',
@@ -503,7 +652,20 @@ function buildLaunchPlan(agentId: string, provider: FleetProvider, worktree: str
           label: fleetLabel(agentId),
           mode: 'shim',
           worktree,
+          job_id: jobId,
+          ...(spec.base.ref ? { base_ref: spec.base.ref } : {}),
+          ...(isWriteSandbox(sandbox) ? { target_branch: targetBranchFor(spec, agentId), cleanup_policy: 'preserve' } : {}),
           dry_run: true,
+          policy: {
+            allow_write: isWriteSandbox(sandbox),
+            sandbox,
+            ...(codexPolicy ? {
+              ...(requested?.effort ?? spec.defaults.effort ? { effort: requested?.effort ?? spec.defaults.effort } : {}),
+              ...(requested?.model ?? spec.defaults.model ? { model: requested?.model ?? spec.defaults.model } : {}),
+              turn_timeout_ms: codexPolicy.turn_timeout_ms,
+            } : {}),
+            ...(spec.defaults.role_scopes?.length ? { role_scopes: spec.defaults.role_scopes } : {}),
+          },
         },
       },
     }
@@ -516,11 +678,13 @@ function buildLaunchPlan(agentId: string, provider: FleetProvider, worktree: str
   }
 }
 
-function buildDispatchPlan(spec: FleetSpec, agent: FleetAgentSpec, runtime: FleetRuntime, cwd: string): FleetRunPlanAgent['dispatch'] {
+function buildDispatchPlan(spec: FleetSpec, agent: FleetAgentSpec, runtime: FleetRuntime, provider: FleetProvider, cwd: string): FleetRunPlanAgent['dispatch'] {
   const jobId = jobIdFor(spec.fleet_id, agent.id)
   const statusTopic = spec.defaults.status_topic ?? topicToken('fleet', spec.fleet_id, 'status')
   const resultTopic = spec.defaults.result_topic ?? topicToken('fleet', spec.fleet_id, 'results')
   const threadKey = agent.thread_key ?? `fleet:${spec.fleet_id}:${agent.id}`
+  const sandbox = spec.defaults.sandbox ?? 'danger-full-access'
+  const dispatchCwd = provider === 'docker-codex' && isWriteSandbox(sandbox) ? undefined : cwd
   if (runtime === 'codex') {
     return {
       target_agent_id: agent.id,
@@ -530,9 +694,9 @@ function buildDispatchPlan(spec: FleetSpec, agent: FleetAgentSpec, runtime: Flee
         job_id: jobId,
         thread_key: threadKey,
         input: [{ type: 'text', text: agent.task }],
-        sandbox: spec.defaults.sandbox ?? 'read-only',
+        sandbox,
         approval_policy: spec.defaults.approval_policy ?? 'never',
-        cwd,
+        ...(dispatchCwd ? { cwd: dispatchCwd } : {}),
         stream_topic: topicToken('fleet', spec.fleet_id, agent.id, 'stream'),
         budget_policy: {
           max_primary_used_percent: spec.defaults.budget_policy?.max_primary_used_percent ?? DEFAULT_BUDGET_MAX_PRIMARY_USED_PERCENT,
@@ -552,7 +716,7 @@ function buildDispatchPlan(spec: FleetSpec, agent: FleetAgentSpec, runtime: Flee
       thread_key: threadKey,
       task: agent.task,
       cwd,
-      sandbox: spec.defaults.sandbox ?? 'read-only',
+      sandbox: spec.defaults.sandbox ?? 'danger-full-access',
       approval_policy: spec.defaults.approval_policy ?? 'never',
       status_topic: statusTopic,
       result_topic: resultTopic,
@@ -624,6 +788,10 @@ function jobIdFor(fleetId: string, agentId: string): string {
   return `fleet-${fleetId}-${agentId}-001`.replace(/[^a-zA-Z0-9_.-]+/g, '-')
 }
 
+function targetBranchFor(spec: FleetSpec, agentId: string): string {
+  return `codex/${topicToken(spec.fleet_id, agentId)}`
+}
+
 function fleetLabel(agentId: string): string {
   return agentId.slice(0, 48) || 'fleet'
 }
@@ -637,7 +805,28 @@ function parseProvider(value: unknown): FleetProvider | null {
 }
 
 function parseSandbox(value: unknown): FleetDefaults['sandbox'] | null {
-  return value === 'read-only' || value === 'workspace-write' ? value : null
+  return value === 'read-only' || value === 'workspace-write' || value === 'danger-full-access' ? value : null
+}
+
+function isWriteSandbox(value: unknown): boolean {
+  return value === 'workspace-write' || value === 'danger-full-access'
+}
+
+export function bindFleetTargetCwdRef(
+  envelope: Record<string, unknown>,
+  capabilities: Record<string, any>,
+): { ok: true; envelope: Record<string, unknown> } | { ok: false; error: 'target_not_ready' | 'target_selector_unavailable' | 'target_selector_conflict' } {
+  if (!isWriteSandbox(envelope.sandbox)) return { ok: true, envelope }
+  if (capabilities?.ok !== true || capabilities?.can_accept_jobs !== true) return { ok: false, error: 'target_not_ready' }
+  const admission = capabilities?.execution_policy?.admission
+  const cwdRef = admission?.ready === true && admission?.default_state === 'one' && isValidCwdRef(admission?.cwd_ref)
+    ? admission.cwd_ref
+    : null
+  if (!cwdRef) return { ok: false, error: 'target_selector_unavailable' }
+  if (envelope.cwd_ref && envelope.cwd_ref !== cwdRef) return { ok: false, error: 'target_selector_conflict' }
+  const bound = { ...envelope, cwd_ref: cwdRef }
+  delete bound.cwd
+  return { ok: true, envelope: bound }
 }
 
 function parseToolJson(res: any): Record<string, any> | null {
@@ -716,7 +905,7 @@ async function executeCanary(spec: FleetSpec, opts: {
   maxTopicEvents: number
 }): Promise<CanaryRunResult> {
   const canary = buildCanaryFleetSpec(spec, { smoke: opts.smoke })
-  if (opts.smoke) canary.defaults.sandbox = 'read-only'
+  if (opts.smoke) canary.defaults.sandbox = 'danger-full-access'
   const result = await executeFleetSpec(canary, {
     ...opts,
     mode: 'canary',
@@ -851,7 +1040,12 @@ async function executeFleetSpec(spec: FleetSpec, opts: {
     const runnable = plan.agents.filter((agent) => result.launched.some((launch) => launch.agent_id === agent.agent_id && launch.ok))
     const dispatchable: FleetRunPlanAgent[] = []
     for (const agent of runnable) {
-      if (agent.dispatch.envelope.sandbox !== 'workspace-write') {
+      if (!isWriteSandbox(agent.dispatch.envelope.sandbox)) {
+        dispatchable.push(agent)
+        continue
+      }
+      if (agent.provider === 'docker-codex' && !agent.dispatch.envelope.cwd) {
+        result.registered_cwds.push({ agent_id: agent.agent_id, cwd: 'launcher-default', ok: true })
         dispatchable.push(agent)
         continue
       }
@@ -869,15 +1063,37 @@ async function executeFleetSpec(spec: FleetSpec, opts: {
       }
     }
     for (const agent of dispatchable) {
+      let dispatchBody: Record<string, unknown> = agent.dispatch.schema === CODEX_JOB_SCHEMA
+        ? { ...agent.dispatch.envelope, reply_to: orchestratorId }
+        : agent.dispatch.envelope
+      if (agent.dispatch.schema === CODEX_JOB_SCHEMA && isWriteSandbox(agent.dispatch.envelope.sandbox)) {
+        const capabilities = parseToolJson(await a2a.callTool('a2a_peer_capabilities', { agent_id: agent.agent_id }))
+        const bound = bindFleetTargetCwdRef(dispatchBody, capabilities ?? {})
+        if (!bound.ok) {
+          result.jobs.push({
+            agent_id: agent.agent_id,
+            runtime: agent.runtime,
+            job_id: String(agent.dispatch.envelope.job_id),
+            accepted: false,
+            error: bound.error,
+          })
+          continue
+        }
+        dispatchBody = bound.envelope
+      }
       let resolve!: () => void
       terminalPromises.push(new Promise<void>((r) => { resolve = r }))
       const pendingJob = { agent, accepted: false, resolve }
       pending.set(String(agent.dispatch.envelope.job_id), pendingJob)
+      // stamp reply_to=<orchestrator id> on codex jobs so a launched worker routes its terminal
+      // reply back to this orchestrator (it collects terminals keyed by job_id via classifyFleetJobReply,
+      // to === selfId === orchestratorId). Only for codex.job.request.v1 — the claude assignment envelope
+      // carries its own result_topic contract.
       const sent = parseToolJson(await a2a.callTool('a2a_send', {
         to: agent.agent_id,
         type: 'request',
         thread: String(agent.dispatch.envelope.thread_key ?? agent.dispatch.envelope.job_id),
-        body: JSON.stringify(agent.dispatch.envelope),
+        body: JSON.stringify(dispatchBody),
         ttl_ms: opts.timeoutMs,
       }))
       pendingJob.requestId = sent?.id
@@ -939,30 +1155,49 @@ async function launchFleetAgent(spec: FleetSpec, agent: FleetRunPlanAgent, opts:
 // Generic backend: POST to the a2a-launcher HTTP control-plane (a2a_launcher.ts),
 // the repo's first-class launch primitive. Fail-soft — a slow/dead/absent launcher
 // returns ok:false and never throws.
-async function launchViaLauncherHttp(launcherUrl: string, spec: FleetSpec, agent: FleetRunPlanAgent, worktree: string, opts: {
+export async function launchViaLauncherHttp(launcherUrl: string, spec: FleetSpec, agent: FleetRunPlanAgent, worktree: string, opts: {
   orchestratorId: string
   label: string
   gatewayTurnTimeoutMs: number
   launchTimeoutMs: number
 }): Promise<FleetExecutionResult['launched'][number]> {
-  const sandbox = spec.defaults.sandbox ?? 'read-only'
-  const body = {
+  const sandbox = spec.defaults.sandbox ?? 'danger-full-access'
+  const codexPolicy = agent.codex_policy
+  const requested = spec.agents.find(candidate => candidate.id === agent.agent_id)
+  const body: Record<string, unknown> = {
     agent_id: agent.agent_id,
     created_by: opts.orchestratorId,
     mode: agent.launch.mode,
     label: opts.label,
     worktree,
+    job_id: String(agent.dispatch.envelope.job_id ?? agent.agent_id),
+    ...(spec.base.ref ? { base_ref: spec.base.ref } : {}),
+    ...(isWriteSandbox(sandbox) ? { target_branch: targetBranchFor(spec, agent.agent_id), cleanup_policy: 'preserve' } : {}),
     policy: {
-      allow_write: sandbox === 'workspace-write',
+      allow_write: isWriteSandbox(sandbox),
       sandbox,
-      ...(spec.defaults.effort ? { effort: spec.defaults.effort } : {}),
-      ...(spec.defaults.model ? { model: spec.defaults.model } : {}),
-      turn_timeout_ms: opts.gatewayTurnTimeoutMs,
+      ...(requested?.effort ?? spec.defaults.effort ? { effort: requested?.effort ?? spec.defaults.effort } : {}),
+      ...(requested?.model ?? spec.defaults.model ? { model: requested?.model ?? spec.defaults.model } : {}),
+      ...(spec.defaults.role_scopes?.length ? { role_scopes: spec.defaults.role_scopes } : {}),
+      turn_timeout_ms: codexPolicy?.turn_timeout_ms ?? opts.gatewayTurnTimeoutMs,
     },
   }
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), opts.launchTimeoutMs)
   try {
+    const signingKeyPath = process.env.A2A_SIGNING_KEY?.trim()
+    if (!signingKeyPath) {
+      return { agent_id: agent.agent_id, provider: agent.provider, ok: false, error: 'launcher_creator_signer_unavailable' }
+    }
+    const creatorAssertion = await createFileLaunchCreatorAssertion(body, {
+      principalId: opts.orchestratorId,
+      signingKeyPath,
+      maxAgeMs: configuredPositiveInteger(process.env.A2A_LAUNCH_CREATOR_ASSERTION_MAX_AGE_MS, 30_000),
+    })
+    if (!creatorAssertion) {
+      return { agent_id: agent.agent_id, provider: agent.provider, ok: false, error: 'launcher_creator_signer_unavailable' }
+    }
+    body.creator_assertion = creatorAssertion
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     const token = process.env.A2A_LAUNCHER_TOKEN ?? process.env.A2A_LAUNCHER_BEARER_TOKEN
     if (token) headers.authorization = `Bearer ${token}`
@@ -978,6 +1213,7 @@ async function launchViaLauncherHttp(launcherUrl: string, spec: FleetSpec, agent
       provider: agent.provider,
       ok,
       stdout: text.trim().slice(0, 4000),
+      ...(parsed?.codex_policy ? { codex_policy: parsed.codex_policy } : codexPolicy ? { codex_policy: codexPolicy } : {}),
       ...(ok ? {} : { error: `launcher_http_${res.status}:${parsed?.error ?? 'launch_failed'}` }),
     }
   } catch (e) {
@@ -986,6 +1222,11 @@ async function launchViaLauncherHttp(launcherUrl: string, spec: FleetSpec, agent
   } finally {
     clearTimeout(timer)
   }
+}
+
+function configuredPositiveInteger(value: string | undefined, fallback: number): number {
+  const selected = Number(value ?? fallback)
+  return Number.isInteger(selected) && selected > 0 && selected <= 2_147_483_647 ? selected : fallback
 }
 
 // Optional backend: an explicitly-configured launch script (e.g. a tmux/codex
@@ -998,6 +1239,7 @@ async function launchViaShellScript(scriptPath: string, spec: FleetSpec, agent: 
   launchTimeoutMs: number
 }): Promise<FleetExecutionResult['launched'][number]> {
   const kind = agent.provider === 'tmux-claude-live' ? 'claude' : 'codex'
+  const codexPolicy = agent.codex_policy
   const launchMode = agent.launch.mode
   const cmd = ['bash', scriptPath, agent.agent_id, kind, `--${launchMode}`, '--worktree', worktree]
   const launch = await spawnCommand(cmd, {
@@ -1012,10 +1254,25 @@ async function launchViaShellScript(scriptPath: string, spec: FleetSpec, agent: 
       A2A_FLEET_MODE: opts.label,
       CODEX_GW_A2A_TOOLS_REQUIRED: spec.defaults.a2a_tools_required === false ? '0' : '1',
       CODEX_GW_A2A_TOOLS_TOOL_TIMEOUT_SEC: String(opts.toolTimeoutSec),
-      CODEX_GW_TURN_TIMEOUT_MS: String(opts.gatewayTurnTimeoutMs),
+      CODEX_GW_TURN_TIMEOUT_MS: String(codexPolicy?.turn_timeout_ms ?? opts.gatewayTurnTimeoutMs),
+      ...(spec.defaults.role_scopes?.length ? { A2A_REQUESTED_ROLE_SCOPES: JSON.stringify(spec.defaults.role_scopes) } : {}),
       ...gatewayWriteEnv(spec, opts.orchestratorId),
-      ...(spec.defaults.model ? { CODEX_GW_MODEL: spec.defaults.model } : {}),
-      ...(spec.defaults.effort ? { CODEX_GW_EFFORT: spec.defaults.effort } : {}),
+      ...(codexPolicy ? {
+        CODEX_GW_MODEL: codexPolicy.effective.model,
+        CODEX_GW_EFFORT: codexPolicy.effective.effort,
+        CODEX_GW_REQUESTED_MODEL: codexPolicy.requested.model,
+        CODEX_GW_REQUESTED_EFFORT: codexPolicy.requested.effort,
+        CODEX_GW_EFFECTIVE_MODEL: codexPolicy.effective.model,
+        CODEX_GW_EFFECTIVE_EFFORT: codexPolicy.effective.effort,
+        CODEX_CLI_VERSION: codexPolicy.cli.version,
+        CODEX_GW_CATALOG_SOURCE: codexPolicy.catalog.source,
+        ...(codexPolicy.safeguards?.ultra ? {
+          CODEX_GW_ULTRA_MAX_THREADS: String(codexPolicy.safeguards.ultra.maxThreads),
+          CODEX_GW_ULTRA_MAX_DEPTH: String(codexPolicy.safeguards.ultra.maxDepth),
+          CODEX_GW_ULTRA_JOB_MAX_RUNTIME_SECONDS: String(codexPolicy.safeguards.ultra.jobMaxRuntimeSeconds),
+          CODEX_GW_ULTRA_MAX_TURN_TIMEOUT_MS: String(codexPolicy.safeguards.ultra.maxTurnTimeoutMs),
+        } : {}),
+      } : {}),
     },
   })
   return {
@@ -1024,17 +1281,19 @@ async function launchViaShellScript(scriptPath: string, spec: FleetSpec, agent: 
     ok: launch.ok,
     stdout: launch.stdout.trim().slice(0, 4000),
     stderr: launch.stderr.trim().slice(0, 4000),
+    ...(codexPolicy ? { codex_policy: codexPolicy } : {}),
     ...(launch.ok ? {} : { error: `launch_exit_${launch.exitCode}${launch.timedOut ? '_timeout' : ''}` }),
   }
 }
 
-function gatewayWriteEnv(spec: FleetSpec, orchestratorId: string): Record<string, string> {
-  if ((spec.defaults.sandbox ?? 'read-only') !== 'workspace-write') return {}
+function gatewayWriteEnv(spec: FleetSpec, _orchestratorId: string): Record<string, string> {
+  if (!isWriteSandbox(spec.defaults.sandbox ?? 'danger-full-access')) return {}
   return {
     CODEX_GW_ALLOW_WRITE: '1',
-    CODEX_GW_WRITE_ALLOWLIST: process.env.A2A_FLEET_WRITE_ALLOWLIST ?? orchestratorId,
+    RUNTIME_CONFIG_LEGACY_SOURCE_FILE: runtimeConfigLegacySourceRef(),
     CODEX_BUILD_CWD_ROOTS: process.env.CODEX_BUILD_CWD_ROOTS ?? workerWorktreeRoot(),
-    CODEX_GW_WORKSPACE_WRITE_CODEX_SANDBOX: process.env.CODEX_GW_WORKSPACE_WRITE_CODEX_SANDBOX ?? 'workspace-write',
+    CODEX_GW_CODEX_SANDBOX: process.env.CODEX_GW_CODEX_SANDBOX ?? 'danger-full-access',
+    CODEX_GW_WORKSPACE_WRITE_CODEX_SANDBOX: process.env.CODEX_GW_WORKSPACE_WRITE_CODEX_SANDBOX ?? 'danger-full-access',
   }
 }
 
@@ -1158,7 +1417,7 @@ function usage(): string {
     '  bun a2a_fleet_orchestrator.ts run --dry-run <spec.v2.json>',
     '  bun a2a_fleet_orchestrator.ts run --execute --canary <spec.v2.json> [--orchestrator-env a2a/fleet-orchestrator.a2a.env] [--gateway-turn-timeout-ms 180000] [--stop-after]',
     '  bun a2a_fleet_orchestrator.ts run --execute --full <spec.v2.json> [--orchestrator-env a2a/fleet-orchestrator.a2a.env] [--stop-after]',
-    '  bun a2a_fleet_orchestrator.ts convert-v1 <legacy.spec> --out <spec.v2.json> [--runtime codex|claude-live] [--provider docker-codex|tmux-codex|tmux-claude-live] [--sandbox read-only|workspace-write]',
+    '  bun a2a_fleet_orchestrator.ts convert-v1 <legacy.spec> --out <spec.v2.json> [--runtime codex] [--provider docker-codex] [--sandbox danger-full-access]',
   ].join('\n')
 }
 

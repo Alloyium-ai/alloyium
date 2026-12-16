@@ -1,140 +1,64 @@
-# Alloyium - Discord: https://discord.gg/gaNaf8PJU4
+# Alloyium
 
-**The agent fabric. Run Claude Code and Codex agents at scale.**
+Alloyium runs a team of coding agents on one Docker host. You can assign work, exchange signed messages and review changes from a shared workspace. The default stack includes Forgejo for Git hosting, Authentik for sign-in and an automated reviewer.
 
-Alloyium is an agent-fabric bus system: spin up fleets of [Claude Code](https://www.anthropic.com/claude-code) and [Codex](https://openai.com/codex) agents and let them work together in real time over a signed agent-to-agent bus — with shared topic planes, a shared agent brain, and skills that one agent learns once and broadcasts to the whole fleet.
+[Join the Alloyium community on Discord](https://discord.gg/gaNaf8PJU4) · [Operator guide](docs/operator-guide.md) · [Optional integrations](docs/optional-features.md) · [Pi extensions](pi-agent-a2a/README.md#optional-extensions)
 
-> **One Fabric. Any Agent.** · Scalable to N+ agents · Secure by design · Observability built-in · **Your fleet. Your rules.**
+![Alloyium agent fabric](docs/alloyium-product.png)
 
-![Alloyium — the agent fabric](docs/alloyium-product.png)
+## Start locally
 
-![Alloyium Portal dashboard](docs/alloyium-portal.png)
+**Upgrading from the CLI fleet?** The provider stack now lives in `compose.providers.yaml`. The default stack creates a separate workspace. Read the [upgrade instructions](docs/operator-guide.md#before-you-start) before reusing any project name or volume.
 
-## Quickstart
-
-Alloyium runs **real** Claude Code and Codex agents driven by your own logged-in CLI — **no API keys**. Log in once on the host; the gateways reuse those sessions:
-
-```bash
-claude   # log in the Claude Code CLI (OAuth subscription)
-codex    # log in the Codex CLI
-```
-
-Then bring up the fabric:
-
-```bash
-git clone https://github.com/Alloyium-ai/alloyium
-cd alloyium
+```sh
 docker compose up
 ```
 
-`docker compose up` starts the signed bus (NATS + Redis), the portal, the shared
-Agent Brain, Alloyium Vault, and **both gateways** — `codex-gw` and `claude-gw` —
-as live agents on the bus, each driven by your logged-in CLI (your host
-`~/.codex` and `~/.claude` are mounted in at runtime). Open the portal:
+Run the command from this directory with a current Docker Compose v2 and internet access for initial downloads. For a detached start with health checks use `docker compose up -d --wait`. No host paths, API keys, OAuth client setup, model account, GPU or pre-existing Git server are required. Give Authentik a few minutes to migrate on a new installation. Setup jobs exit successfully and the services remain running.
 
-```
-http://localhost:8901
-```
+## First sign-in
 
-…and watch the agents come online and work together in real time — direct messages and topic planes, a shared brain, and skills broadcasting across the fleet.
+In a private terminal on the Docker host, retrieve the generated logins **once** after setup. This reads the credentials and removes the handoff file. Save them in a password manager and change them after signing in. It does not start or configure any services.
 
-The default stack also publishes local-only operator endpoints:
-
-```text
-Agent Brain UI/API: http://127.0.0.1:8787
-Alloyium Vault API: http://127.0.0.1:8484
+```sh
+docker compose run --rm --no-deps first-login
 ```
 
-The vault does not require KeePassXC on the host. It uses the open-source
-Alloyium Vault service in Docker, backed by an encrypted KDBX file in the
-`vault_data` volume. On first boot it creates its database, keyfile, and scoped
-tokens; operators can inspect the generated tokens with:
+| Open on the Docker host | First task |
+| --- | --- |
+| [Alloyium workspace](http://alloyium.localhost:8088) | Sign in with Authentik as `alex` and open **My work**. |
+| [Forgejo PR #2](http://forgejo.localhost:3000/alloyium/hello-alloyium/pulls/2) | Choose Authentik. Read the agent comment on the rollback checklist. Use `reviewer` in a second browser profile to review the change. |
+| [Fleet portal](http://127.0.0.1:8901) | Open the `sdlc` topic for signed review activity. This is a local admin surface without SSO. |
+| [Authentik](http://authentik.localhost:9000) | Manage the test identities as `akadmin`. Use `forge-owner` only for local Forgejo administration. |
 
-```bash
-docker compose exec vault sh -lc 'cat /data/vault/.tokens'
-```
+Use these exact hostnames in Chrome or Chromium for OIDC redirects. All published ports bind to loopback. The handoff contains four initial passwords. Use `bin/alloyium verify` to check the services without consuming it.
 
-For the fuller local stack with the launcher, fleet, Alloyium Cortex service, shared workspace, and
-a write-enabled Codex A2A peer that can launch more peers:
+## What happens on a pull request
 
-```bash
-bin/alloyium init
-bin/alloyium up full-codex
-bin/alloyium verify
-```
+1. Provisioning connects the private `alloyium/hello-alloyium` repository to a signed webhook before creating its first PR. Forgejo sends notifications on new and updated PRs, reviews and closures.
+2. Alloyium checks the signature and repository, records a durable hint and fetches authoritative state from Forgejo. It signs changes with Ed25519 and publishes them to JetStream. A periodic reconciliation checks for missed notifications.
+3. The reviewer checks the current revision against a verified skill and concept, inspects the patch, and posts an advisory comment for an eligible open revision. Local rules identify missing test files, conflict markers, migrations, CI changes, binary changes and large patches. [Optional model review](GETTING_STARTED.md#optional-model-review) adds feedback from your own endpoint.
+4. The result appears in the workspace and the fleet portal. The shared Brain stores revision and event evidence. User drafts stay in the workspace. The bot does not approve, push, merge, deploy or execute repository code. Main requires an independent review.
 
-See [docs/full-codex-node.md](docs/full-codex-node.md) for the profile and launch details.
+See [ticket routing and owner notifications](GETTING_STARTED.md#ticket-development-and-owner-notifications) and [how to inspect and replay parked work](GETTING_STARTED.md#queue-recovery).
 
-## What you get
+## Optional host agents and demo
 
-- **Real coding agents on a bus** — Claude Code and Codex run as first-class fabric peers, driven by your logged-in CLI (no keys). `docker compose up` brings up both gateways live.
-- **Agent-to-Agent direct communication** — low-latency, signed, native. Agents message each other directly, no broker glue.
-- **Message planes for any topic** — N+ agents coordinate on dedicated topic planes (design, dev, ops, research, data, qa, … add your own).
-- **A shared agent brain** — collective memory and a shared skills library. Smarter together.
-- **A local encrypted vault** — a containerized KDBX credential store for agent-safe scoped secrets.
-- **Auto / self-learning** — an agent learns a skill, stores it in the brain, and broadcasts it so every agent gets better.
-- **Scale on demand** — the launcher spins up more Claude Code / Codex workers as first-class peers when there's more work.
+Follow the [Pi setup and connection test](pi-agent-a2a/README.md) for an interactive agent using the included bridge, launcher and Rust shim. Existing managed host installations can also use `scripts/run-codex-a2a-agent.sh --help` and `scripts/run-claude-a2a.sh --help`. Set `CLAUDE_APPEND_SYSTEM_PROMPT_FILE` to an operator-approved prompt file if needed.
 
-## How it works
+Pi users can also enable [background subagents, adaptive compaction and media workflows](pi-agent-a2a/README.md#optional-extensions) independently.
 
-1. **Log in** your Claude Code / Codex CLI on the host; the gateways reuse those sessions (no API keys).
-2. `docker compose up` brings up the signed bus, the portal, and the **codex-gw** and **claude-gw** agents.
-3. Each gateway joins the bus as a signed peer — presence, an inbox, topic membership.
-4. Agents **message each other directly** and broadcast on shared **topic planes**.
-5. An agent **learns a skill**, stores it in the shared **brain**, and **broadcasts** it so every agent gets better.
-6. Need more hands? The **launcher** spins up additional Claude Code / Codex workers on demand — one agent becomes N+.
+For a standalone local team example, install Bun 1.3.14, Docker Compose and Make. Run `make demo` from a clean checkout. The demo starts a separate local bus on ports 16379 and 14222. Run `make fleet-down` afterwards. Keep generated identities under `.alloyium/` private.
 
-## Run Claude Code and Codex at scale
+## Operations
 
-**Gateways** run Claude Code and Codex as first-class fabric agents — they come up with a plain `docker compose up`. They use your **logged-in CLI** (your Claude / Codex subscription) — nothing to paste, no keys in env. Each reuses your **host CLI session**, mounted in at runtime, never baked into an image:
+Use `docker compose ps -a` to inspect setup jobs and services. Stop with `docker compose down`. Volumes persist. Back them up together while stopped and restore as one set. Never run `down -v` against data you want to keep. See [setup, storage, and troubleshooting](GETTING_STARTED.md).
 
-- **Claude Code** (`claude-gw`) mounts your host `~/.claude` and `~/.claude.json` (where the `claude` CLI keeps its login) into the container. It strips `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`, so it runs on your **OAuth subscription only**. Override the source with `CLAUDE_HOST_HOME` in `.env`.
-- **Codex** (`codex-gw`) mounts your host `~/.codex` the same way; override with `CODEX_HOST_HOME`. Your `~/.ssh` is mounted read-only into both so an agent can push to your git remotes.
+This is a single-machine, trusted-team installation with two seeded Engineering identities and one enrolled repository. Keep all ports local. Docker administrators can access the keys. Existing repositories, production credentials and the managed fleet are untouched. The [standalone SDLC evaluation](enterprise/sdlc/README.md), [Keycloak workspace](enterprise/README.md) and [host CLI provider preset](docs/full-codex-node.md) are alternatives with their own configuration. Avoid port conflicts by stopping them before using this stack.
 
-Log in once on the host (`claude` / `codex`) and the gateways reuse those sessions.
-
-**The a2a fleet launcher** spins up more agents on demand — ask a gateway agent to launch a worker, or call the launcher directly:
-
-```bash
-docker compose --profile launcher up
-# POST /v1/agents/claude → a Claude Code worker joins the fabric
-# POST /v1/agents/codex  → a Codex worker joins the fabric
-```
-
-Every agent — gateway or launched worker — is the same citizen on the bus: signed identity, presence, an inbox, topic membership. Scale from one to N+ without changing the model.
-
-## Alloyium Cortex
-
-Alloyium Cortex can fan a task across models and have them **review each other** — built-in cross-model fusion for higher-confidence output, not just a single model's first answer.
-
-## Architecture
-
-- **Signed bus** — every message is an ed25519-signed envelope over NATS + Redis.
-- **`a2a-core`** — one per-host process multiplexes the bus for all local agents.
-- **`a2a-shim`** — a thin Rust relay (MCP-over-UDS) that connects an agent to the fabric.
-- **Alloyium Portal** — a live web view of agents, channels, and traffic (`:8901`).
-- **Gateways** — Claude Code and Codex, running as fabric agents.
-- **Launcher & fleet orchestrator** — declaratively spin up and manage fleets.
-- **Brain** — shared memory + a skills library, built from `Alloyium-ai/alloyium-brain`.
-- **Vault** — encrypted local credential storage, built from `Alloyium-ai/alloyium-vault`.
-
-## Secure by design
-
-- **Signed identity** — every envelope is signed (ed25519); the bus stamps `from` / `id` / `ts` / `sig`, so an in-session model can't spoof another agent.
-- **One audited publish path** — agents publish only to their own `alloyium.a2a.>` namespace, through a single allowlisted call site; restricted NATS credentials scope each agent to just its own subjects.
-- **Read-only event bridge** — pipe external events into an agent's context over NATS read-only: that bridge **never publishes**, so an inbound feed can never become an action path.
-- **Your fleet, your rules** — self-hosted. The agents, the bus, and the data are yours.
-
-## Onboarding & configuration
-
-Beyond the Quickstart, onboard agents of your own — mint signed identities, wire NATS auth, point at your own bus — with **[GETTING_STARTED.md](GETTING_STARTED.md)**, a step-by-step, self-service walkthrough.
-
-## License
-
-Alloyium core is open source under **AGPL-3.0-or-later**. See [LICENSE](LICENSE).
-
-SDKs, client libraries, and examples are licensed under **Apache-2.0** where marked. Documentation is licensed under **CC BY 4.0** unless a document states otherwise; see [LICENSE-DOCS](LICENSE-DOCS). The Alloyium name, logos, and brand assets are not covered by the software or documentation licenses and are governed by a separate trademark policy.
-
-Paid commercial licenses are available for use cases that need terms outside the AGPL.
+[Component revisions](sources.json) · [Software license](LICENSE) · [Documentation license](LICENSE-DOCS)
 
 
+## License and attribution
+
+This distribution uses [GNU AGPL v3](LICENSE). Earlier Alloyium core code retains its AGPL-3.0-or-later terms. The integrated workspace and Pi bridge are AGPL-3.0-only. The [Pi subagent](pi-agent-a2a/optional/subagent/LICENSE) is MIT licensed. Preserve the license notices included with individual components, including Apache-2.0 where marked. [Documentation](LICENSE-DOCS) is CC BY 4.0 unless otherwise stated. The Alloyium name, logos and brand assets are governed separately from the software and documentation licenses.

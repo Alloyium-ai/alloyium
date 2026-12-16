@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent Brain Notepad</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f7f8fa;
+        --panel: #ffffff;
+        --line: #d8dde6;
+        --text: #18202b;
+        --muted: #637083;
+        --accent: #146c5b;
+        --accent-2: #9b4d1f;
+        --danger: #a73535;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        letter-spacing: 0;
+      }
+      header {
+        height: 56px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 18px;
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 700;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 320px minmax(420px, 1fr) 360px;
+        min-height: calc(100vh - 56px);
+      }
+      aside, section {
+        min-width: 0;
+        border-right: 1px solid var(--line);
+        background: var(--panel);
+      }
+      aside:last-child { border-right: 0; }
+      .pane-head {
+        min-height: 52px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      .editor-toolbar {
+        flex-wrap: wrap;
+      }
+      .source-select, .sort-select {
+        max-width: 116px;
+        flex: 0 0 116px;
+      }
+      .search-input {
+        min-width: 0;
+      }
+      input, select, textarea, button {
+        font: inherit;
+        letter-spacing: 0;
+      }
+      input, select, textarea {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        color: var(--text);
+      }
+      input, select {
+        height: 36px;
+        padding: 0 10px;
+      }
+      textarea {
+        min-height: calc(100vh - 262px);
+        resize: vertical;
+        padding: 12px;
+        line-height: 1.45;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+        font-size: 13px;
+      }
+      .hidden { display: none; }
+      button {
+        height: 36px;
+        padding: 0 12px;
+        border: 1px solid var(--accent);
+        border-radius: 6px;
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button.secondary {
+        background: #fff;
+        color: var(--accent);
+      }
+      button.active {
+        background: #e6f2ef;
+        color: var(--accent);
+      }
+      button.warn {
+        border-color: var(--accent-2);
+        background: var(--accent-2);
+      }
+      .left {
+        display: flex;
+        flex-direction: column;
+      }
+      .left .pane-head {
+        flex: 0 0 auto;
+        flex-wrap: wrap;
+        align-content: flex-start;
+      }
+      .left .source-select, .left .sort-select {
+        flex: 1 1 calc(50% - 4px);
+        max-width: none;
+      }
+      .left .search-input {
+        flex: 1 1 190px;
+      }
+      .list {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: auto;
+      }
+      .item {
+        width: 100%;
+        display: block;
+        text-align: left;
+        padding: 10px 12px;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+        background: #fff;
+        color: var(--text);
+      }
+      .item:hover, .item.active {
+        background: #eef7f4;
+      }
+      .item strong {
+        display: block;
+        font-size: 13px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .item span {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 2px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .editor {
+        padding: 12px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr 120px;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .status {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .legal-link {
+        color: var(--muted);
+        font-size: 12px;
+        text-decoration: none;
+      }
+      .legal-link:hover { color: var(--accent); }
+      .markdown-preview {
+        min-height: calc(100vh - 262px);
+        max-height: calc(100vh - 218px);
+        overflow: auto;
+        padding: 18px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        line-height: 1.6;
+      }
+      .markdown-preview > :first-child { margin-top: 0; }
+      .markdown-preview > :last-child { margin-bottom: 0; }
+      .markdown-preview h1,
+      .markdown-preview h2,
+      .markdown-preview h3,
+      .markdown-preview h4,
+      .markdown-preview h5,
+      .markdown-preview h6 {
+        margin: 1.15em 0 0.45em;
+        line-height: 1.25;
+      }
+      .markdown-preview h1 {
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--line);
+        font-size: 26px;
+      }
+      .markdown-preview h2 { font-size: 21px; }
+      .markdown-preview h3 { font-size: 17px; }
+      .markdown-preview p { margin: 0.7em 0; }
+      .markdown-preview ul,
+      .markdown-preview ol {
+        margin: 0.65em 0 0.65em 1.3em;
+        padding: 0;
+      }
+      .markdown-preview li { margin: 0.25em 0; }
+      .markdown-preview blockquote {
+        margin: 0.9em 0;
+        padding: 0.1em 0 0.1em 14px;
+        border-left: 3px solid var(--line);
+        color: var(--muted);
+      }
+      .markdown-preview pre {
+        overflow: auto;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #f3f5f7;
+      }
+      .markdown-preview code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+        font-size: 0.92em;
+      }
+      .markdown-preview :not(pre) > code {
+        padding: 1px 5px;
+        border: 1px solid #dfe4eb;
+        border-radius: 4px;
+        background: #f3f5f7;
+      }
+      .markdown-preview table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0.9em 0;
+        font-size: 13px;
+      }
+      .markdown-preview th,
+      .markdown-preview td {
+        padding: 7px 8px;
+        border: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      .markdown-preview th {
+        background: #f3f5f7;
+        font-weight: 700;
+      }
+      .markdown-preview a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      .markdown-preview a:hover { text-decoration: underline; }
+      .markdown-preview img {
+        max-width: 100%;
+        height: auto;
+      }
+      .markdown-preview hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+        margin: 1.2em 0;
+      }
+      .task-box {
+        width: auto;
+        height: auto;
+        margin-right: 6px;
+      }
+      .editor-status {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .right-body {
+        height: calc(100vh - 108px);
+        overflow: auto;
+        padding: 12px;
+      }
+      .edge {
+        border-bottom: 1px solid var(--line);
+        padding: 9px 0;
+        font-size: 13px;
+      }
+      .edge code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+        font-size: 12px;
+        color: var(--accent);
+      }
+      .muted { color: var(--muted); }
+      #accessDialog {
+        width: min(400px, 92vw);
+        padding: 24px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        color: var(--text);
+      }
+      #accessDialog::backdrop { background: rgb(15 27 41 / 42%); }
+      #accessDialog h2 { margin: 0; font-size: 20px; }
+      #accessDialog form { display: grid; gap: 12px; }
+      #accessDialog p { margin: 0; font-size: 14px; }
+      #accessError { color: var(--danger); }
+      .row { display: flex; gap: 8px; align-items: center; }
+      @media (max-width: 1050px) {
+        main { grid-template-columns: 280px 1fr; }
+        aside.graph { display: none; }
+      }
+      @media (max-width: 760px) {
+        main { grid-template-columns: 1fr; }
+        aside.left { border-right: 0; }
+        section { min-height: 70vh; }
+        aside.graph { display: block; }
+        .grid { grid-template-columns: 1fr; }
+        .markdown-preview { max-height: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Agent Brain Notepad</h1>
+      <div class="row">
+        <span id="health" class="status">checking</span>
+        <a class="legal-link" href="/license" target="_blank" rel="noreferrer">AGPL-3.0</a>
+        <button class="secondary" id="newBtn">New</button>
+      </div>
+    </header>
+    <dialog id="accessDialog" aria-labelledby="accessTitle">
+      <form method="dialog" autocomplete="off">
+        <h2 id="accessTitle">Sign in to Brain</h2>
+        <p class="muted">Use the API token for this server. Reloading clears it from this page.</p>
+        <label for="accessToken">API token</label>
+        <input type="password" id="accessToken" required autofocus autocomplete="off" />
+        <p id="accessError" role="alert"></p>
+        <div class="row">
+          <button type="submit" value="submit">Sign in</button>
+          <button class="secondary" value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <main>
+      <aside class="left">
+        <div class="pane-head">
+          <select id="sourceInput" class="source-select">
+            <option value="default">default</option>
+          </select>
+          <select id="sortInput" class="sort-select">
+            <option value="updated_at:desc">Recent updates</option>
+            <option value="created_at:desc">Newest entries</option>
+            <option value="created_at:asc">Oldest entries</option>
+            <option value="updated_at:asc">Oldest updates</option>
+          </select>
+          <input id="searchInput" class="search-input" placeholder="Search memory" />
+          <button id="searchBtn" class="secondary">Search</button>
+        </div>
+        <div id="pageList" class="list"></div>
+      </aside>
+      <section>
+        <div class="pane-head editor-toolbar">
+          <div class="status editor-status" id="editorStatus">No page selected</div>
+          <button id="editModeBtn" class="secondary">Edit</button>
+          <button id="previewModeBtn" class="secondary active">Preview</button>
+          <button id="copyUrlBtn" class="secondary">Copy URL</button>
+          <button id="copyMdBtn" class="secondary">Copy MD</button>
+          <button id="saveBtn">Save</button>
+          <button id="graphBtn" class="secondary">Graph</button>
+        </div>
+        <div class="editor">
+          <div class="grid">
+            <input id="slugInput" placeholder="notes/example" />
+            <input id="titleInput" placeholder="Title" />
+            <select id="typeInput">
+              <option>note</option>
+              <option>project</option>
+              <option>person</option>
+              <option>company</option>
+              <option>meeting</option>
+              <option>concept</option>
+              <option>source</option>
+            </select>
+          </div>
+          <textarea id="bodyInput" spellcheck="false" placeholder="Write markdown. Use [[people/alice]] or [Acme](companies/acme) to build graph links."></textarea>
+          <div id="previewBody" class="markdown-preview hidden"></div>
+        </div>
+      </section>
+      <aside class="graph">
+        <div class="pane-head">
+          <select id="directionInput">
+            <option value="out">Outgoing</option>
+            <option value="in">Incoming</option>
+            <option value="both">Both</option>
+          </select>
+          <select id="depthInput">
+            <option value="1">1 hop</option>
+            <option value="2" selected>2 hops</option>
+            <option value="3">3 hops</option>
+            <option value="4">4 hops</option>
+          </select>
+        </div>
+        <div id="graphBody" class="right-body">
+          <div class="muted">Select a page and load graph.</div>
+        </div>
+      </aside>
+    </main>
+    <script>
+      const state = { sourceId: "default", selectedSlug: "" };
+      const $ = (id) => document.getElementById(id);
+      const pageRefFromLocation = () => {
+        const params = new URLSearchParams(window.location.search);
+        const sourceId = params.get("source_id");
+        const slug = params.get("slug");
+        return sourceId && slug ? { sourceId, slug } : null;
+      };
+      const pageUrl = (sourceId, slug) => {
+        const url = new URL(window.location.href);
+        url.pathname = "/";
+        url.searchParams.set("source_id", sourceId);
+        url.searchParams.set("slug", slug);
+        return url;
+      };
+      const encodeSlugPath = (slug) => slug.split("/").map(encodeURIComponent).join("/");
+      const pageApiPath = (sourceId, slug) => `/api/pages/${encodeURIComponent(sourceId)}/${encodeSlugPath(slug)}`;
+      const graphApiPath = (sourceId, slug) => `/api/graph/${encodeURIComponent(sourceId)}/${encodeSlugPath(slug)}`;
+      const markdownUrl = (sourceId, slug) => {
+        const url = new URL(window.location.href);
+        url.pathname = `/md/${encodeURIComponent(sourceId)}/${encodeSlugPath(slug)}`;
+        url.search = "";
+        return url;
+      };
+      const writePageUrl = (sourceId, slug, mode = "push") => {
+        if (!sourceId || !slug || !window.history) return;
+        const url = pageUrl(sourceId, slug);
+        if (url.toString() === window.location.href) return;
+        const statePayload = { source_id: sourceId, slug };
+        if (mode === "replace") {
+          window.history.replaceState(statePayload, "", url);
+        } else if (mode !== "none") {
+          window.history.pushState(statePayload, "", url);
+        }
+      };
+      const clearPageUrl = (mode = "push") => {
+        if (!window.history) return;
+        const url = new URL(window.location.href);
+        url.pathname = "/";
+        url.searchParams.delete("source_id");
+        url.searchParams.delete("slug");
+        if (url.toString() === window.location.href) return;
+        if (mode === "replace") {
+          window.history.replaceState({}, "", url);
+        } else {
+          window.history.pushState({}, "", url);
+        }
+      };
+      const fallbackCopy = (text) => {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.left = "-1000px";
+        textarea.style.top = "-1000px";
+        document.body.appendChild(textarea);
+        textarea.select();
+        const copied = document.execCommand("copy");
+        document.body.removeChild(textarea);
+        if (!copied) throw new Error("copy command unavailable");
+      };
+      const copyText = async (text) => {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+        fallbackCopy(text);
+      };
+      let apiToken = "";
+      let pendingLogin;
+      const signIn = () => {
+        if (pendingLogin) return pendingLogin;
+        const dialog = $("accessDialog");
+        const field = $("accessToken");
+        $("accessError").textContent = apiToken ? "Token rejected. Try again." : "";
+        apiToken = "";
+        dialog.returnValue = "";
+        pendingLogin = new Promise((resolve, reject) => {
+          dialog.addEventListener("close", () => {
+            pendingLogin = undefined;
+            const value = field.value.trim();
+            field.value = "";
+            if (dialog.returnValue !== "submit" || !value) {
+              reject(new Error("Sign-in cancelled. Reload to try again."));
+              return;
+            }
+            apiToken = value;
+            resolve();
+          }, { once: true });
+          dialog.showModal();
+        });
+        return pendingLogin;
+      };
+      const api = async (path, options = {}) => {
+        let res;
+        do {
+          const headers = new Headers(options.headers);
+          headers.set("Content-Type", "application/json");
+          const sent = apiToken;
+          if (sent) headers.set("Authorization", "Bearer " + sent);
+          res = await fetch(path, { ...options, headers, mode: "same-origin", redirect: "error" });
+          if (res.status !== 401) break;
+          if (sent === apiToken || !apiToken) await signIn();
+        } while (true);
+        if (!res.ok) throw new Error(await res.text());
+        return res.json();
+      };
+      const escapeHtml = (value) => String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+      const escapeAttr = (value) => escapeHtml(value).replaceAll("`", "&#96;");
+      const stripFrontmatter = (markdown) => markdown.replace(/^---\s*\n[\s\S]*?\n---\s*(?:\n|$)/, "");
+      const normalizeLinkSlug = (raw) => {
+        let value = raw.replaceAll("&amp;", "&").trim();
+        if (!value || /^[a-z][a-z0-9+.-]*:/i.test(value)) return "";
+        value = value.split("#", 1)[0].split("?", 1)[0].replace(/\.md$/i, "");
+        while (value.startsWith("../")) value = value.slice(3);
+        value = value.replace(/^\.\//, "").replace(/^\/+|\/+$/g, "").toLowerCase().replace(/\/+/g, "/");
+        return /^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)+$/.test(value) ? value : "";
+      };
+      const linkHref = (target, sourceId = state.sourceId) => {
+        const value = target.replaceAll("&amp;", "&").trim();
+        if (/^https?:\/\//i.test(value) || /^mailto:/i.test(value)) return value;
+        const slug = normalizeLinkSlug(value);
+        return slug ? pageUrl(sourceId, slug).toString() : "";
+      };
+      const renderLink = (label, target, sourceId = state.sourceId) => {
+        const href = linkHref(target, sourceId);
+        if (!href) return label;
+        const external = /^https?:\/\//i.test(href) || /^mailto:/i.test(href);
+        return `<a href="${escapeAttr(href)}"${external ? ' target="_blank" rel="noreferrer"' : ""}>${label}</a>`;
+      };
+      const renderInlineMarkdown = (text) => {
+        let html = escapeHtml(text);
+        html = html.replace(/\[\[(?:(?<source>[a-z0-9][a-z0-9_-]{0,63}):)?(?<slug>[A-Za-z0-9_./-]+)(?:#[^\]|]+)?(?:\|(?<label>[^\]]+))?\]\]/g, (match, source, slug, label) => {
+          const normalized = normalizeLinkSlug(slug);
+          if (!normalized) return match;
+          const targetSource = source || state.sourceId;
+          return renderLink(label || normalized, normalized, targetSource);
+        });
+        html = html.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, target) => {
+          const href = linkHref(target);
+          if (!href || !/^https?:\/\//i.test(href)) return match;
+          return `<img src="${escapeAttr(href)}" alt="${alt}" loading="lazy" />`;
+        });
+        html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, target) => renderLink(label, target));
+        html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+        html = html.replace(/\*\*([^*\n][\s\S]*?[^*\n])\*\*/g, "<strong>$1</strong>");
+        html = html.replace(/__([^_\n][\s\S]*?[^_\n])__/g, "<strong>$1</strong>");
+        html = html.replace(/(^|[^\*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+        html = html.replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
+        return html;
+      };
+      const renderListItem = (text) => {
+        const task = text.match(/^\[( |x|X)\]\s+(.+)$/);
+        if (!task) return renderInlineMarkdown(text);
+        const checked = task[1].toLowerCase() === "x" ? " checked" : "";
+        return `<input class="task-box" type="checkbox" disabled${checked} />${renderInlineMarkdown(task[2])}`;
+      };
+      const isTableSeparator = (line) => /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+      const splitTableRow = (line) => line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+      const renderTable = (lines) => {
+        const header = splitTableRow(lines[0]);
+        const rows = lines.slice(2).map(splitTableRow).filter((row) => row.length);
+        const head = `<thead><tr>${header.map((cell) => `<th>${renderInlineMarkdown(cell)}</th>`).join("")}</tr></thead>`;
+        const body = rows.map((row) => `<tr>${header.map((_, index) => `<td>${renderInlineMarkdown(row[index] || "")}</td>`).join("")}</tr>`).join("");
+        return `<table>${head}<tbody>${body}</tbody></table>`;
+      };
+      const renderMarkdown = (markdown) => {
+        const lines = stripFrontmatter(markdown).replace(/\r\n/g, "\n").split("\n");
+        const html = [];
+        let paragraph = [];
+        let listItems = [];
+        let listType = "";
+        let quoteLines = [];
+        let inCode = false;
+        let codeLines = [];
+        const flushParagraph = () => {
+          if (!paragraph.length) return;
+          html.push(`<p>${renderInlineMarkdown(paragraph.join(" "))}</p>`);
+          paragraph = [];
+        };
+        const flushList = () => {
+          if (!listItems.length) return;
+          html.push(`<${listType}>${listItems.map((item) => `<li>${renderListItem(item)}</li>`).join("")}</${listType}>`);
+          listItems = [];
+          listType = "";
+        };
+        const flushQuote = () => {
+          if (!quoteLines.length) return;
+          html.push(`<blockquote>${renderMarkdown(quoteLines.join("\n"))}</blockquote>`);
+          quoteLines = [];
+        };
+        const flushBlocks = () => {
+          flushParagraph();
+          flushList();
+          flushQuote();
+        };
+        for (let i = 0; i < lines.length; i += 1) {
+          const line = lines[i];
+          const trimmed = line.trim();
+          if (trimmed.startsWith("```")) {
+            if (inCode) {
+              html.push(`<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+              codeLines = [];
+              inCode = false;
+            } else {
+              flushBlocks();
+              inCode = true;
+            }
+            continue;
+          }
+          if (inCode) {
+            codeLines.push(line);
+            continue;
+          }
+          if (!trimmed) {
+            flushBlocks();
+            continue;
+          }
+          if (line.includes("|") && lines[i + 1] && isTableSeparator(lines[i + 1])) {
+            flushBlocks();
+            const tableLines = [line, lines[i + 1]];
+            i += 2;
+            while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+              tableLines.push(lines[i]);
+              i += 1;
+            }
+            i -= 1;
+            html.push(renderTable(tableLines));
+            continue;
+          }
+          const heading = line.match(/^(#{1,6})\s+(.+)$/);
+          if (heading) {
+            flushBlocks();
+            const level = heading[1].length;
+            html.push(`<h${level}>${renderInlineMarkdown(heading[2])}</h${level}>`);
+            continue;
+          }
+          if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+            flushBlocks();
+            html.push("<hr />");
+            continue;
+          }
+          const quote = line.match(/^>\s?(.*)$/);
+          if (quote) {
+            flushParagraph();
+            flushList();
+            quoteLines.push(quote[1]);
+            continue;
+          }
+          const list = line.match(/^\s*(([-*+])|(\d+\.))\s+(.+)$/);
+          if (list) {
+            flushParagraph();
+            flushQuote();
+            const nextType = list[3] ? "ol" : "ul";
+            if (listType && listType !== nextType) flushList();
+            listType = nextType;
+            listItems.push(list[4]);
+            continue;
+          }
+          flushList();
+          flushQuote();
+          paragraph.push(line);
+        }
+        if (inCode) html.push(`<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+        flushBlocks();
+        return html.join("\n") || '<div class="muted">No markdown content.</div>';
+      };
+      const refreshPreview = () => {
+        $("previewBody").innerHTML = renderMarkdown($("bodyInput").value);
+      };
+      const setViewMode = (mode) => {
+        state.viewMode = mode;
+        const isPreview = mode === "preview";
+        if (isPreview) refreshPreview();
+        $("bodyInput").classList.toggle("hidden", isPreview);
+        $("previewBody").classList.toggle("hidden", !isPreview);
+        $("editModeBtn").classList.toggle("active", !isPreview);
+        $("previewModeBtn").classList.toggle("active", isPreview);
+      };
+      const setStatus = (text) => { $("editorStatus").textContent = text; };
+      const selectedSource = () => $("sourceInput").value || state.sourceId || "default";
+      const selectedSort = () => {
+        const [sortBy, order] = ($("sortInput").value || "updated_at:desc").split(":");
+        return { sortBy: sortBy || "updated_at", order: order || "desc" };
+      };
+      const formatTime = (value) => {
+        if (!value) return "";
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return value;
+        return date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+      };
+      const pageTimeLabel = (page) => {
+        const { sortBy } = selectedSort();
+        const key = sortBy === "created_at" ? "created_at" : "updated_at";
+        const label = key === "created_at" ? "entered" : "updated";
+        return page[key] ? `${label} ${formatTime(page[key])}` : "";
+      };
+      const setSource = (sourceId) => {
+        state.sourceId = sourceId || "default";
+        const select = $("sourceInput");
+        if (![...select.options].some((opt) => opt.value === state.sourceId)) {
+          const opt = document.createElement("option");
+          opt.value = state.sourceId;
+          opt.textContent = state.sourceId;
+          select.appendChild(opt);
+        }
+        select.value = state.sourceId;
+      };
+      const loadHealth = async () => {
+        try {
+          const h = await api("/api/health");
+          $("health").textContent = h.ok ? `${h.sources} source(s)` : "offline";
+        } catch {
+          $("health").textContent = "offline";
+        }
+      };
+      const loadSources = async () => {
+        const sources = await api("/api/sources");
+        const current = selectedSource();
+        $("sourceInput").innerHTML = "";
+        sources.forEach((source) => {
+          const opt = document.createElement("option");
+          opt.value = source.id;
+          opt.textContent = source.id;
+          $("sourceInput").appendChild(opt);
+        });
+        if (!sources.some((source) => source.id === current)) {
+          const opt = document.createElement("option");
+          opt.value = current;
+          opt.textContent = current;
+          $("sourceInput").appendChild(opt);
+        }
+        setSource(current);
+      };
+      const renderList = (pages) => {
+        $("pageList").innerHTML = "";
+        pages.forEach((p) => {
+          const btn = document.createElement("button");
+          const active = p.source_id === state.sourceId && p.slug === state.selectedSlug;
+          btn.className = `item ${active ? "active" : ""}`;
+          const title = document.createElement("strong");
+          title.textContent = p.title;
+          const detail = document.createElement("span");
+          const timeLabel = pageTimeLabel(p);
+          detail.textContent = `${timeLabel ? `${timeLabel} | ` : ""}${p.source_id}:${p.slug}`;
+          btn.appendChild(title);
+          btn.appendChild(detail);
+          btn.onclick = () => loadPage(p.source_id, p.slug);
+          $("pageList").appendChild(btn);
+        });
+      };
+      const loadPages = async () => {
+        const sourceId = selectedSource();
+        const { sortBy, order } = selectedSort();
+        const params = new URLSearchParams({
+          source_id: sourceId,
+          limit: "100",
+          sort_by: sortBy,
+          order,
+        });
+        const pages = await api(`/api/pages?${params.toString()}`);
+        renderList(pages);
+      };
+      const runSearch = async () => {
+        const q = $("searchInput").value.trim();
+        if (!q) return loadPages();
+        const sourceId = selectedSource();
+        const results = await api(`/api/search?q=${encodeURIComponent(q)}&source_id=${encodeURIComponent(sourceId)}&mode=hybrid&limit=50`);
+        renderList(results.map((r) => ({ ...r, body: "" })));
+      };
+      const loadPage = async (sourceId, slug, options = {}) => {
+        const page = await api(pageApiPath(sourceId, slug));
+        setSource(sourceId);
+        state.selectedSlug = page.slug;
+        $("slugInput").value = page.slug;
+        $("titleInput").value = page.title;
+        $("typeInput").value = page.type;
+        $("bodyInput").value = page.body;
+        setStatus(`${page.source_id}:${page.slug}`);
+        setViewMode("preview");
+        writePageUrl(page.source_id, page.slug, options.history || "push");
+        await loadPages();
+      };
+      const savePage = async () => {
+        const payload = {
+          source_id: selectedSource(),
+          slug: $("slugInput").value.trim(),
+          title: $("titleInput").value.trim(),
+          type: $("typeInput").value,
+          body: $("bodyInput").value,
+          auto_link: true,
+        };
+        const result = await api("/api/pages", { method: "POST", body: JSON.stringify(payload) });
+        setSource(result.page.source_id);
+        state.selectedSlug = result.page.slug;
+        setStatus(`Saved ${result.page.source_id}:${result.page.slug} | +${result.links_created} -${result.links_removed}`);
+        if (state.viewMode === "preview") refreshPreview();
+        writePageUrl(result.page.source_id, result.page.slug);
+        await loadPages();
+        await loadGraph();
+      };
+      const loadGraph = async () => {
+        const slug = $("slugInput").value.trim() || state.selectedSlug;
+        if (!slug) return;
+        const direction = $("directionInput").value;
+        const depth = $("depthInput").value;
+        const edges = await api(`${graphApiPath(state.sourceId, slug)}?direction=${direction}&depth=${depth}`);
+        $("graphBody").innerHTML = edges.length ? "" : `<div class="muted">No graph edges.</div>`;
+        edges.forEach((e) => {
+          const div = document.createElement("div");
+          div.className = "edge";
+          div.innerHTML = `<code>${e.from_slug}</code> --${e.link_type}--&gt; <code>${e.to_slug}</code><div class="muted">depth ${e.depth} | ${e.link_source || ""}</div>`;
+          $("graphBody").appendChild(div);
+        });
+      };
+      $("newBtn").onclick = () => {
+        setSource(selectedSource());
+        state.selectedSlug = "";
+        clearPageUrl();
+        $("slugInput").value = "notes/untitled";
+        $("titleInput").value = "";
+        $("typeInput").value = "note";
+        $("bodyInput").value = "# Untitled\n\n";
+        setViewMode("edit");
+        setStatus("Draft");
+      };
+      $("editModeBtn").onclick = () => setViewMode("edit");
+      $("previewModeBtn").onclick = () => setViewMode("preview");
+      $("bodyInput").addEventListener("input", () => {
+        if (state.viewMode === "preview") refreshPreview();
+      });
+      $("saveBtn").onclick = () => savePage().catch((e) => setStatus(`Save failed: ${e.message}`));
+      $("graphBtn").onclick = () => loadGraph().catch((e) => { $("graphBody").textContent = e.message; });
+      $("copyUrlBtn").onclick = () => {
+        const sourceId = state.sourceId;
+        const slug = state.selectedSlug;
+        if (!slug) {
+          setStatus("Save or select a page before copying its URL.");
+          return;
+        }
+        const url = pageUrl(sourceId, slug).toString();
+        copyText(url)
+          .then(() => setStatus(`Copied URL for ${sourceId}:${slug}`))
+          .catch((e) => setStatus(`Copy failed: ${e.message}`));
+      };
+      $("copyMdBtn").onclick = () => {
+        const sourceId = state.sourceId;
+        const slug = state.selectedSlug;
+        if (!slug) {
+          setStatus("Save or select a page before copying its markdown URL.");
+          return;
+        }
+        const url = markdownUrl(sourceId, slug).toString();
+        copyText(url)
+          .then(() => setStatus(`Copied markdown URL for ${sourceId}:${slug}`))
+          .catch((e) => setStatus(`Copy failed: ${e.message}`));
+      };
+      $("searchBtn").onclick = () => runSearch().catch((e) => setStatus(`Search failed: ${e.message}`));
+      $("searchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+      $("sourceInput").addEventListener("change", () => {
+        state.sourceId = selectedSource();
+        state.selectedSlug = "";
+        clearPageUrl();
+        loadPages().catch((e) => setStatus(`Load failed: ${e.message}`));
+      });
+      $("sortInput").addEventListener("change", () => {
+        loadPages().catch((e) => setStatus(`Load failed: ${e.message}`));
+      });
+      window.addEventListener("popstate", () => {
+        const ref = pageRefFromLocation();
+        if (ref) {
+          loadPage(ref.sourceId, ref.slug, { history: "none" }).catch((e) => setStatus(`Load failed: ${e.message}`));
+          return;
+        }
+        state.selectedSlug = "";
+        $("slugInput").value = "";
+        $("titleInput").value = "";
+        $("bodyInput").value = "";
+        setViewMode("preview");
+        setStatus("No page selected");
+        loadPages().catch((e) => setStatus(`Load failed: ${e.message}`));
+      });
+      setViewMode("preview");
+      loadHealth();
+      loadSources()
+        .then(async () => {
+          const ref = pageRefFromLocation();
+          if (ref) {
+            await loadPage(ref.sourceId, ref.slug, { history: "replace" });
+          } else {
+            await loadPages();
+          }
+        })
+        .catch((e) => setStatus(`Load failed: ${e.message}`));
+    </script>
+  </body>
+</html>

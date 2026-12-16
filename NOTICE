@@ -1,0 +1,19 @@
+Alloyium source distribution
+
+See LICENSE and LICENSE-DOCS for the software and documentation terms.
+Earlier Alloyium core code retains its AGPL-3.0-or-later grant.
+The integrated workspace, Pi bridge and original optional media workflow
+code are AGPL-3.0-only. Preserve licenses for individual components.
+
+* The Pi subagent is adapted from the MIT-licensed example by Mario
+  Zechner. See pi-agent-a2a/optional/subagent/LICENSE and NOTICE.
+* The optional media tools use pptxgenjs 4.0.1 and typebox 1.1.38.
+  Both are installed separately under MIT terms. The Pi SDK is an
+  external dependency. Package lockfiles pin the dependency versions.
+* The Codex protocol files include their Apache 2.0 license under
+  codex-protocol/LICENSE. Brain, Vault and the enterprise workspace
+  retain their individual license files.
+
+No external model weights, provider accounts or third-party services
+are distributed in this source archive. Operators must accept the
+applicable terms for any separately downloaded models or images.

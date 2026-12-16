@@ -1,0 +1,183 @@
+name: alloyium-sdlc
+
+x-node: &node
+  image: ${COMPOSE_PROJECT_NAME}-workspace:local
+  pull_policy: never
+  init: true
+x-pg: &pg
+  image: postgres:17.8-bookworm@sha256:45e40832755b7133da62e701ee496d65afc5e4527c8ff5446c2f3bdd11bc58e3
+  depends_on:
+    setup: {condition: service_completed_successfully}
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+    interval: 3s
+    timeout: 3s
+    retries: 40
+x-idp: &idp
+  image: ghcr.io/goauthentik/server:2026.11.0@sha256:2621c13c611ef730d1c8bbc807bd4d7e2e786738347352f1c9cc05dcbd005398
+  environment:
+    AUTHENTIK_POSTGRESQL__HOST: idp-db
+    AUTHENTIK_POSTGRESQL__USER: postgres
+    AUTHENTIK_POSTGRESQL__NAME: authentik
+    AUTHENTIK_POSTGRESQL__PASSWORD: file:///config/db
+    AUTHENTIK_SECRET_KEY: file:///config/key
+    AUTHENTIK_WEB__BASE_URL: http://authentik.localhost:9000/
+    AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+    AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+    AUTHENTIK_LOG_LEVEL: warning
+  volumes: [idp-config:/config:ro]
+  depends_on:
+    idp-db: {condition: service_healthy}
+  healthcheck:
+    test: [CMD, ak, healthcheck]
+    interval: 8s
+    timeout: 10s
+    retries: 45
+x-forge: &forge
+  image: codeberg.org/forgejo/forgejo:15.0.13-rootless@sha256:cbc61d715e12a8306ec1d97f9a518ac030a620abceef8f1f41c035f7444cfa15
+
+services:
+  setup:
+    <<: *node
+    build: ..
+    pull_policy: build
+    user: "0:0"
+    network_mode: none
+    command: [node, /scripts/setup.mjs]
+    volumes:
+      - ./setup.mjs:/scripts/setup.mjs:ro
+      - db-key:/keys/db
+      - idp-key:/keys/idp
+      - idp-config:/config
+      - enrollment:/enroll
+      - forge-init:/forge
+      - forge-data:/data
+      - migration:/state/admin
+      - workspace:/state/app
+
+  db:
+    <<: *pg
+    environment:
+      POSTGRES_DB: workspace
+      POSTGRES_PASSWORD_FILE: /keys/password
+    volumes: [db-key:/keys:ro, db-data:/var/lib/postgresql/data]
+  idp-db:
+    <<: *pg
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_PASSWORD_FILE: /keys/password
+    volumes: [idp-key:/keys:ro, idp-data:/var/lib/postgresql/data]
+
+  authentik:
+    <<: *idp
+    command: server
+    ports: ["127.0.0.1:9000:9000"]
+    networks:
+      default:
+        aliases: [authentik.localhost]
+  worker:
+    <<: *idp
+    entrypoint: ["dumb-init", "--", "/ak-root/.venv/bin/python", "-c"]
+    command:
+      - |
+        import os
+        os.environ["AUTHENTIK_BOOTSTRAP_PASSWORD_HASH"] = open("/config/admin.hash").read()
+        os.execlp("ak", "ak", "worker")
+  identity:
+    <<: *idp
+    command:
+      - shell
+      - -c
+      - |
+        import runpy, traceback
+        try:
+            runpy.run_path("/seed.py")
+        except Exception as e:
+            lines = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename == "/seed.py"]
+            print("OIDC provisioning failed", type(e).__name__, "at", lines)
+            raise SystemExit(1)
+    healthcheck: {disable: true}
+    volumes:
+      - idp-config:/config:ro
+      - enrollment:/enroll
+      - ./identity.py:/seed.py:ro
+    depends_on:
+      authentik: {condition: service_healthy}
+      worker: {condition: service_healthy}
+
+  forge-init:
+    <<: *forge
+    command: ["bash", "/bootstrap.sh"]
+    volumes:
+      - forge-data:/var/lib/gitea
+      - forge-init:/bootstrap:ro
+      - workspace:/state/app
+      - ./forge.sh:/bootstrap.sh:ro
+    depends_on:
+      identity: {condition: service_completed_successfully}
+  forgejo:
+    <<: *forge
+    volumes: [forge-data:/var/lib/gitea]
+    ports: ["127.0.0.1:3000:3000"]
+    networks:
+      default:
+        aliases: [forgejo.localhost]
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, "http://127.0.0.1:3000/api/healthz"]
+      interval: 4s
+      timeout: 4s
+      retries: 50
+    depends_on:
+      forge-init: {condition: service_completed_successfully}
+  project:
+    <<: *node
+    command: [node, /scripts/project.mjs]
+    volumes:
+      - forge-init:/bootstrap
+      - ./project.mjs:/scripts/project.mjs:ro
+    depends_on:
+      forgejo: {condition: service_healthy}
+
+  migrate:
+    <<: *node
+    command: [node, src/migrate.ts]
+    volumes: [migration:/state/admin:ro]
+    depends_on:
+      db: {condition: service_healthy}
+  alloyium:
+    <<: *node
+    environment:
+      BIND: "0.0.0.0"
+    ports: ["127.0.0.1:8088:8080"]
+    volumes: [workspace:/state/app:ro]
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    depends_on:
+      project: {condition: service_completed_successfully}
+      migrate: {condition: service_completed_successfully}
+  first-login:
+    <<: *node
+    profiles: [operator]
+    network_mode: none
+    logging: {driver: none}
+    volumes:
+      - enrollment:/enroll
+      - ./login.mjs:/scripts/login.mjs:ro
+    command: [node, /scripts/login.mjs]
+
+volumes:
+  db-key:
+  db-data:
+  idp-key:
+  idp-data:
+  idp-config:
+  enrollment:
+  forge-init:
+  forge-data:
+  migration:
+  workspace:

@@ -1,0 +1,10 @@
+{
+  "retry_enabled": false,
+  "max_retries": 5,
+  "max_retry_elapsed_ms": 900000,
+  "retry_delays_ms": [30000, 60000, 120000, 240000, 300000],
+  "audit_sweep_ms": 30000,
+  "audit_batch_size": 20,
+  "ops_topic": "ops",
+  "http_deadline_ms": 30000
+}

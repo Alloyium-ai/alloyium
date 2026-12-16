@@ -35,6 +35,8 @@ export type CodexRealtimeSession = {
   sandbox: string
   approval_policy: string
   stream_topic?: string
+  /** Hash of the native policy installed in this thread; contains no instruction text. */
+  instruction_revision?: string
   status: CodexRealtimeSessionStatus
   active_turn_id?: string
   seq: number
@@ -69,21 +71,28 @@ export type CodexRealtimeSessionCreate = {
   now?: string
 }
 
+/** Called with the removed session instance, synchronously, each time a session leaves the registry. */
+export type CodexRealtimeSessionDeleteListener = (session: CodexRealtimeSession) => void
+
 export class CodexRealtimeSessionRegistry {
   private readonly sessions = new Map<string, CodexRealtimeSession>()
   private readonly byThreadId = new Map<string, string>()
   private readonly byTurnId = new Map<string, string>()
+  private readonly deleteListeners = new Set<CodexRealtimeSessionDeleteListener>()
 
   create(args: CodexRealtimeSessionCreate): CodexRealtimeSession {
     const sessionId = normalizeSessionId(args.sessionId ?? args.threadKey ?? `session-${crypto.randomUUID()}`)
     const existing = this.sessions.get(sessionId)
+    const boundSessionId = this.byThreadId.get(args.threadId)
+    if (boundSessionId && boundSessionId !== sessionId) throw new Error('thread_already_bound')
     const now = args.now ?? new Date().toISOString()
     if (existing) {
+      // Trust boundary (12566 r6): only the owning requester reuses a session; the owner never changes.
+      if (!realtimeSessionOwnedBy(existing, args.owner)) throw new Error('session_owner_mismatch')
       if (existing.thread_id !== args.threadId || existing.cwd !== args.cwd || existing.sandbox !== args.sandbox || existing.approval_policy !== args.approvalPolicy) {
         throw new Error('session_context_mismatch')
       }
       existing.thread_key = args.threadKey ?? existing.thread_key
-      existing.owner = args.owner ?? existing.owner
       existing.stream_topic = args.streamTopic ?? existing.stream_topic
       existing.updated_at = now
       return existing
@@ -126,6 +135,47 @@ export class CodexRealtimeSessionRegistry {
     return [...this.sessions.values()].map((session) => ({ ...session }))
   }
 
+  /** True while `session` is the record that its session ID names; false once it is deleted or replaced. */
+  isCurrent(session: CodexRealtimeSession): boolean {
+    return this.sessions.get(session.session_id) === session
+  }
+
+  /**
+   * Trust boundary (12566 r8): every deletion path goes through this method, and each listener sees
+   * the removed instance before the session ID can name a new session. Subscribers close here.
+   */
+  onDelete(listener: CodexRealtimeSessionDeleteListener): () => void {
+    this.deleteListeners.add(listener)
+    return () => this.deleteListeners.delete(listener)
+  }
+
+  delete(sessionId: string): boolean {
+    const session = this.sessions.get(sessionId)
+    if (!session) return false
+    this.sessions.delete(sessionId)
+    this.byThreadId.delete(session.thread_id)
+    if (session.active_turn_id) this.byTurnId.delete(session.active_turn_id)
+    for (const listener of [...this.deleteListeners]) listener(session)
+    return true
+  }
+
+  /**
+   * Move an idle session to a new thread in place. The session instance, its ID, and its owner stay,
+   * so the ID never becomes free for another requester (12566 r8 policy revision rotation).
+   */
+  rebindThread(sessionId: string, threadId: string, instructionRevision?: string): CodexRealtimeSession {
+    const session = this.require(sessionId)
+    if (session.active_turn_id) throw new Error('active_turn_exists')
+    const boundSessionId = this.byThreadId.get(threadId)
+    if (boundSessionId && boundSessionId !== sessionId) throw new Error('thread_already_bound')
+    this.byThreadId.delete(session.thread_id)
+    session.thread_id = threadId
+    this.byThreadId.set(threadId, sessionId)
+    if (instructionRevision !== undefined) session.instruction_revision = instructionRevision
+    session.updated_at = new Date().toISOString()
+    return session
+  }
+
   setActiveTurn(sessionId: string, turnId: string, status: CodexRealtimeSessionStatus = 'running'): CodexRealtimeSession {
     const session = this.require(sessionId)
     if (session.active_turn_id && session.active_turn_id !== turnId) this.byTurnId.delete(session.active_turn_id)
@@ -164,6 +214,11 @@ export class CodexRealtimeSessionRegistry {
     if (!session) throw new Error('session_not_found')
     return session
   }
+}
+
+/** True when `owner` is the requester that created `session` (both absent counts as the same owner). */
+export function realtimeSessionOwnedBy(session: Pick<CodexRealtimeSession, 'owner'>, owner: string | undefined): boolean {
+  return (session.owner ?? '') === (owner ?? '')
 }
 
 export function normalizeSessionId(value: string): string {

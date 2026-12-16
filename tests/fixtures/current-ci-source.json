@@ -1,0 +1,20 @@
+[
+  {
+    "path": ".forgejo/workflows/pr.yaml",
+    "body": "on: pull_request\njobs:\n  unit:\n    runs-on: linux\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n      - run: sh scripts/check.sh\n",
+    "blob_sha": "1e8b70cfe1cbf270dddd89625f208d709d7abd38",
+    "sha256": "421d745f48c18dfa6ffebddf1edc2be31440f0231b309795985e662ded32d2d2"
+  },
+  {
+    "path": "scripts/check.sh",
+    "body": "set -eu\nbun test\n",
+    "blob_sha": "bad170fd833646c0792b2d0c71bcc57b9c9cdd8e",
+    "sha256": "35511ac75c58649974aa5803a9b0206d2ef7bfee6e69f23461d56bc2a2b4c88c"
+  },
+  {
+    "path": ".forgejo/workflows/explicit.yaml",
+    "body": "on: pull_request\njobs:\n  unit:\n    runs-on: linux\n    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n      - run: test \"$(git rev-parse HEAD)\" = \"${{ github.event.pull_request.head.sha }}\"\n      - run: sh scripts/check.sh\n",
+    "blob_sha": "f08964b7e2cabded3520c08002a56c91c9104b94",
+    "sha256": "727c50f86c3c09db2b2cda29fac029983fdfa4ed2cb3792eea4ef9ce5c9da191"
+  }
+]

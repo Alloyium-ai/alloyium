@@ -1,0 +1,7 @@
+{
+  "schema": "agentgate.control.deployment.v1",
+  "image_artifact": "agentgate-control-image",
+  "host_bind": "127.0.0.1",
+  "host_port": 8930,
+  "volume_name": "agentgate-dev-data"
+}

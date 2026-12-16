@@ -1,0 +1,6 @@
+{
+  "fold_at_files": 16,
+  "warn_bytes": 4194304,
+  "max_bytes": 16777216,
+  "min_archive_interval_ms": 10000
+}

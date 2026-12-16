@@ -1,0 +1,580 @@
+{
+  "purpose": "Inputs and expected decisions for a policy adapter. Symbols such as alpha and platform are fixture-local aliases. Map them to tenant-specific IDs before exercising the API.",
+  "defaults": [
+    "Targets are in alpha. Both orgs have distinct IDs despite equivalent labels.",
+    "A member supplies basic read eligibility. All declared grants and job roles extend to descendants.",
+    "Each audience name represents a verified release with matching immutable bytes and fresh inputs. Script requests use the approved inert sandbox handler.",
+    "alex_private is Alex's draft. alex_review is Alex's candidate submitted to Engineering. Tests are independent. Apply case conditions only to that row."
+  ],
+  "unit_parents": {
+    "root": null,
+    "engineering": "root",
+    "platform": "engineering",
+    "operations": "root",
+    "finance": "root",
+    "support": "root"
+  },
+  "principals": {
+    "alex": {
+      "org": "alpha",
+      "units": [
+        "platform"
+      ],
+      "groups": [
+        "oncall"
+      ],
+      "jobs": {
+        "engineering": [
+          "responder"
+        ]
+      },
+      "grants": {
+        "engineering": [
+          "contributor"
+        ]
+      }
+    },
+    "casey": {
+      "org": "alpha",
+      "units": [
+        "platform"
+      ],
+      "groups": [
+        "oncall"
+      ],
+      "jobs": {
+        "platform": [
+          "responder"
+        ]
+      },
+      "grants": {}
+    },
+    "devon": {
+      "org": "alpha",
+      "units": [
+        "platform"
+      ],
+      "groups": [
+        "oncall"
+      ],
+      "jobs": {
+        "platform": [
+          "responder"
+        ]
+      },
+      "grants": {
+        "engineering": [
+          "script_runner"
+        ]
+      }
+    },
+    "lee": {
+      "org": "alpha",
+      "units": [
+        "engineering"
+      ],
+      "groups": [
+        "oncall"
+      ],
+      "jobs": {},
+      "grants": {
+        "engineering": [
+          "verifier"
+        ]
+      }
+    },
+    "kai": {
+      "org": "alpha",
+      "units": [
+        "platform"
+      ],
+      "groups": [],
+      "jobs": {
+        "platform": [
+          "responder"
+        ]
+      },
+      "grants": {}
+    },
+    "morgan": {
+      "org": "alpha",
+      "units": [
+        "finance",
+        "platform"
+      ],
+      "groups": [
+        "oncall"
+      ],
+      "jobs": {
+        "finance": [
+          "responder"
+        ]
+      },
+      "grants": {
+        "finance": [
+          "script_runner"
+        ]
+      }
+    },
+    "jordan": {
+      "org": "alpha",
+      "units": [
+        "finance"
+      ],
+      "groups": [
+        "oncall"
+      ],
+      "jobs": {
+        "finance": [
+          "responder"
+        ]
+      },
+      "grants": {
+        "root": [
+          "org_admin"
+        ]
+      }
+    },
+    "ash": {
+      "org": "beta",
+      "units": [
+        "platform"
+      ],
+      "groups": [
+        "oncall"
+      ],
+      "jobs": {
+        "platform": [
+          "responder"
+        ]
+      },
+      "grants": {
+        "root": [
+          "org_admin",
+          "script_runner"
+        ]
+      }
+    },
+    "rory": {
+      "org": "alpha",
+      "units": [
+        "operations"
+      ],
+      "groups": [],
+      "jobs": {},
+      "grants": {
+        "root": [
+          "insights_viewer"
+        ]
+      }
+    },
+    "remy": {
+      "org": "alpha",
+      "units": [
+        "support"
+      ],
+      "groups": [],
+      "jobs": {},
+      "grants": {
+        "support": [
+          "insights_viewer"
+        ]
+      }
+    },
+    "sam": {
+      "org": "alpha",
+      "units": [
+        "engineering"
+      ],
+      "groups": [
+        "oncall"
+      ],
+      "jobs": {
+        "engineering": [
+          "responder"
+        ]
+      },
+      "grants": {
+        "engineering": [
+          "verifier"
+        ]
+      }
+    }
+  },
+  "audiences": {
+    "engineering": {
+      "anchor_unit_id": "engineering",
+      "include_descendants": true,
+      "group_ids": [],
+      "job_role_ids": []
+    },
+    "exact": {
+      "anchor_unit_id": "engineering",
+      "include_descendants": false,
+      "group_ids": [],
+      "job_role_ids": []
+    },
+    "all": {
+      "anchor_unit_id": "root",
+      "include_descendants": true,
+      "group_ids": [],
+      "job_role_ids": []
+    },
+    "restricted": {
+      "anchor_unit_id": "engineering",
+      "include_descendants": true,
+      "group_ids": [
+        "oncall"
+      ],
+      "job_role_ids": [
+        "responder"
+      ]
+    },
+    "cross_unit": {
+      "anchor_unit_id": "root",
+      "include_descendants": true,
+      "group_ids": [
+        "oncall"
+      ],
+      "job_role_ids": [
+        "responder"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "V01",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "engineering",
+      "conditions": {},
+      "expected": "allow",
+      "rationale": "child of the department"
+    },
+    {
+      "id": "V02",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "exact",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "only direct Engineering affiliation qualifies"
+    },
+    {
+      "id": "V03",
+      "action": "knowledge.read",
+      "subject": "lee",
+      "target": "exact",
+      "conditions": {},
+      "expected": "allow",
+      "rationale": "direct affiliation"
+    },
+    {
+      "id": "V04",
+      "action": "knowledge.read",
+      "subject": "jordan",
+      "target": "engineering",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "sibling admin has no bypass"
+    },
+    {
+      "id": "V05",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "restricted",
+      "conditions": {},
+      "expected": "allow",
+      "rationale": "both mandatory filters satisfied"
+    },
+    {
+      "id": "V06",
+      "action": "knowledge.read",
+      "subject": "lee",
+      "target": "restricted",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "only the group matches"
+    },
+    {
+      "id": "V07",
+      "action": "knowledge.read",
+      "subject": "kai",
+      "target": "restricted",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "only the job role matches"
+    },
+    {
+      "id": "V08",
+      "action": "knowledge.read",
+      "subject": "morgan",
+      "target": "restricted",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "job role belongs to another branch"
+    },
+    {
+      "id": "V09",
+      "action": "knowledge.read",
+      "subject": "morgan",
+      "target": "cross_unit",
+      "conditions": {},
+      "expected": "allow",
+      "rationale": "root release includes Finance and its qualifying role"
+    },
+    {
+      "id": "V10",
+      "action": "knowledge.read",
+      "subject": "ash",
+      "target": "all",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "same labels in a different organization"
+    },
+    {
+      "id": "V11",
+      "action": "knowledge.read",
+      "subject": "rory",
+      "target": "all",
+      "conditions": {},
+      "expected": "allow",
+      "rationale": "any active member of this organization"
+    },
+    {
+      "id": "V12",
+      "action": "knowledge.read",
+      "subject": "rory",
+      "target": "restricted",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "analytics does not confer read access"
+    },
+    {
+      "id": "V13",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "restricted",
+      "conditions": {
+        "suspended": true
+      },
+      "expected": "deny",
+      "rationale": "negative condition overrides eligibility"
+    },
+    {
+      "id": "V14",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "restricted",
+      "conditions": {
+        "explicit_deny": true
+      },
+      "expected": "deny",
+      "rationale": "negative condition overrides eligibility"
+    },
+    {
+      "id": "V15",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "restricted",
+      "conditions": {
+        "withdrawn": true
+      },
+      "expected": "deny",
+      "rationale": "negative condition overrides eligibility"
+    },
+    {
+      "id": "V16",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "restricted",
+      "conditions": {
+        "stale_epoch": true
+      },
+      "expected": "deny",
+      "rationale": "negative condition overrides eligibility"
+    },
+    {
+      "id": "V17",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "restricted",
+      "conditions": {
+        "missing_dependency": true
+      },
+      "expected": "deny",
+      "rationale": "negative condition overrides eligibility"
+    },
+    {
+      "id": "V18",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "restricted",
+      "conditions": {
+        "agent_scope_excludes_item": true
+      },
+      "expected": "deny",
+      "rationale": "negative condition overrides eligibility"
+    },
+    {
+      "id": "V19",
+      "action": "knowledge.read",
+      "subject": "casey",
+      "target": "restricted",
+      "conditions": {
+        "agent": "helper",
+        "agent_owner": "casey"
+      },
+      "expected": "allow",
+      "rationale": "delegated eligible user and agent"
+    },
+    {
+      "id": "V20",
+      "action": "knowledge.read",
+      "subject": "devon",
+      "target": "alex_private",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "another human's private draft"
+    },
+    {
+      "id": "V21",
+      "action": "knowledge.read",
+      "subject": "alex",
+      "target": "alex_private",
+      "conditions": {
+        "agent": "second",
+        "agent_owner": "alex"
+      },
+      "expected": "allow",
+      "rationale": "authorized agent of the original owner"
+    },
+    {
+      "id": "V22",
+      "action": "knowledge.read",
+      "subject": "jordan",
+      "target": "alex_private",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "administrator has no private read"
+    },
+    {
+      "id": "V23",
+      "action": "script.run",
+      "subject": "casey",
+      "target": "restricted",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "no execution capability"
+    },
+    {
+      "id": "V24",
+      "action": "script.run",
+      "subject": "devon",
+      "target": "restricted",
+      "conditions": {},
+      "expected": "allow",
+      "rationale": "approved fixture with execution role"
+    },
+    {
+      "id": "V25",
+      "action": "script.run",
+      "subject": "devon",
+      "target": "restricted",
+      "conditions": {
+        "digest_changed": true
+      },
+      "expected": "deny",
+      "rationale": "changed bytes invalidate the grant"
+    },
+    {
+      "id": "V26",
+      "action": "script.run",
+      "subject": "morgan",
+      "target": "restricted",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "Finance execution grant cannot cross into Engineering"
+    },
+    {
+      "id": "V27",
+      "action": "script.run",
+      "subject": "ash",
+      "target": "all",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "tenant boundary takes precedence"
+    },
+    {
+      "id": "V28",
+      "action": "review.decide",
+      "subject": "lee",
+      "target": "alex_review",
+      "conditions": {
+        "assigned": true
+      },
+      "expected": "allow",
+      "rationale": "assigned independent verifier"
+    },
+    {
+      "id": "V29",
+      "action": "review.decide",
+      "subject": "sam",
+      "target": "alex_review",
+      "conditions": {
+        "assigned": false
+      },
+      "expected": "deny",
+      "rationale": "role alone is insufficient"
+    },
+    {
+      "id": "V30",
+      "action": "review.decide",
+      "subject": "alex",
+      "target": "alex_review",
+      "conditions": {
+        "assigned": true,
+        "extra_verifier_grant": true,
+        "agent": "second"
+      },
+      "expected": "deny",
+      "rationale": "same human remains disqualified"
+    },
+    {
+      "id": "V31",
+      "action": "analytics.growth",
+      "subject": "rory",
+      "target": "root",
+      "conditions": {},
+      "expected": "allow",
+      "rationale": "explicit organization-wide aggregate permission"
+    },
+    {
+      "id": "V32",
+      "action": "analytics.growth",
+      "subject": "remy",
+      "target": "support",
+      "conditions": {},
+      "expected": "allow",
+      "rationale": "unit analyst on own unit"
+    },
+    {
+      "id": "V33",
+      "action": "analytics.growth",
+      "subject": "remy",
+      "target": "root",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "unit analyst cannot read corporate total"
+    },
+    {
+      "id": "V34",
+      "action": "analytics.growth",
+      "subject": "jordan",
+      "target": "root",
+      "conditions": {},
+      "expected": "deny",
+      "rationale": "administration is separate from insights"
+    }
+  ]
+}

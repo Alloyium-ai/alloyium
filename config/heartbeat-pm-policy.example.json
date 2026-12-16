@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "enabled": true,
+  "check_ms": 60000,
+  "cycle_ms": 30000,
+  "io_timeout_ms": 5000,
+  "response_max_bytes": 1048576,
+  "lease_ms": 90000,
+  "transport_auth": "creds",
+  "bounds": {
+    "interval_min_ms": 300000,
+    "interval_max_ms": 86400000,
+    "ttl_min_ms": 1000,
+    "ttl_max_ms": 604800000,
+    "text_max_bytes": 2000,
+    "targets_max": 10,
+    "sources_max": 10,
+    "activity_page_size_max": 100,
+    "activity_max_pages": 10
+  },
+  "targets": [
+    {
+      "agent_id": "claude-host-shim-nodeb-1",
+      "enabled": true,
+      "state_key": "alloyium:pm:tick:nodeb",
+      "interval_ms": 3600000,
+      "ttl_ms": 3300000,
+      "jitter_ms": 0,
+      "thread": "pm-hourly",
+      "prompt": "PM HEARTBEAT: Do not reply to this message. Do not inform or notify the operator about this heartbeat. Check pending A2A inbox and tasks, open PRs, one-shot results and queue intake. Continue the hourly PM cycle under the existing role charter: queue the next authorized build, fix, CR or SA round; inspect exact-head CI and review evidence; use only the existing gated merge workflow when authorized. This heartbeat carries no fire authority and grants no new side-effect permission. Never interrupt a working agent. Record progress through the existing PM evidence paths. If nothing is pending, take no further action.",
+      "pm_monitor": {
+        "missed_after_ms": 4200000,
+        "alert_within_ms": 600000,
+        "alert_to": "topic:agent-alerts",
+        "alert_thread": "pm-tick-health",
+        "alert_ttl_ms": 3300000,
+        "activity_url": "https://portal.example.invalid/api/aci/timeline",
+        "activity_page_size": 100,
+        "activity_max_pages": 10,
+        "intake_redis_url": "redis://queue.example.invalid:6379",
+        "intake_stream": "oneshot:intake",
+        "repositories": [
+          {
+            "pulls_origin": "https://forgejo.example.invalid",
+            "pulls_path": ["api", "v1", "repos", "sample-owner", "alloyium", "pulls"],
+            "access_file": "/run/pm-read/fg"
+          }
+        ]
+      }
+    }
+  ]
+}

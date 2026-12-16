@@ -17,23 +17,22 @@ codex
 Then run:
 
 ```bash
-git clone https://github.com/Alloyium-ai/alloyium.git
-cd alloyium
+cd alloyium  # extracted source
 bin/alloyium init
 bin/alloyium up full-codex
-bin/alloyium verify
+bin/alloyium verify full-codex
 ```
 
-`bin/alloyium init` creates `.env`, generates `A2A_LAUNCHER_TOKEN`, sets `CC_UID` and
+`bin/alloyium init` creates `.env`, generates `BRAIN_API_TOKEN` and `A2A_LAUNCHER_TOKEN`, sets `CC_UID` and
 `CC_GID` to the current host user, records `A2A_LAUNCH_PROJECT_DIR`, and prepares
 `data/workspace`.
 
-`bin/alloyium up full-codex` starts the default stack plus the `launcher`, `fleet`, and
+`bin/alloyium up full-codex` starts the separate provider stack with the `launcher`, `fleet`, and
 `fusion` profiles, then asks the launcher to start `codex-a2a-full-1`.
 
 ## What The Preset Adds
 
-`compose.presets/full-codex.yaml` is layered on top of `compose.yaml`.
+`compose.presets/full-codex.yaml` is layered on top of `compose.providers.yaml`.
 
 - `a2a-core` gets `A2A_LAUNCHER_URL`, `A2A_LAUNCHER_TOKEN`, and
   `A2A_AGENT_LAUNCH_ALLOWED_IDS=codex-gw,codex-a2a-full-1`.
@@ -48,27 +47,24 @@ accepts the API request.
 
 ## Portal, Brain, And Vault
 
-The portal is published at `http://127.0.0.1:8901` by default. To use it from another
-machine on the LAN:
+The provider portal listens on loopback by default at `http://127.0.0.1:8901`. Keep the signing interface on a trusted host. This preset grants its launcher access to Docker and mounts provider login state and the selected workspace. Use a dedicated account with only the intended working directories and permissions. The default sandbox is workspace-write. Review the deployment in a private terminal. Rendered Compose output may include secrets.
 
-```bash
-A2A_PORTAL_BIND=0.0.0.0 bin/alloyium up full-codex
-```
+SSH mounts are off by default. For a peer that needs Git over SSH, set `CODEX_SSH_DIR` or `CLAUDE_SSH_DIR` in the invoking environment to an absolute, dedicated directory with limited credentials. Use the same environment for each command. The full-node launcher adds the corresponding read-only mount. Avoid mounting personal login keys.
 
-The default stack starts the shared Agent Brain at `http://127.0.0.1:8787` and
+This provider stack starts the shared Agent Brain at `http://127.0.0.1:8787` and
 Alloyium Vault at `http://127.0.0.1:8484`. Vault data lives in the `vault_data`
 Docker volume and does not require KeePassXC on the host.
 
-To inspect first-boot vault tokens:
+Inspect first-boot Vault tokens only from a private administrator terminal. Protect the full output.
 
 ```bash
-docker compose exec vault sh -lc 'cat /data/vault/.tokens'
+docker compose -f compose.providers.yaml exec vault sh -lc 'cat /data/vault/.tokens'
 ```
 
 To connect the fabric to an external agent brain:
 
 ```bash
-BRAIN_URL=http://brain-host:8787 bin/alloyium up full-codex --replace
+BRAIN_URL=https://brain.example.invalid bin/alloyium up full-codex --replace
 ```
 
 The `--replace` flag recreates `cc-agent-codex-a2a-full-1` so the launched peer picks up
@@ -120,7 +116,7 @@ Do not expose the HTTP gateway publicly. Non-loopback binds require
 
 ```bash
 bin/alloyium ps full-codex
-bin/alloyium verify
+bin/alloyium verify full-codex
 bin/alloyium launch full-codex --replace
 bin/alloyium down full-codex
 ```
@@ -133,6 +129,6 @@ Compose network.
 
 For host operations, you can run a Codex gateway directly on the machine in tmux while
 joining the Docker e2e bus. This is separate from launcher-spawned container peers and
-uses a host identity such as `host-ops-gw-e2e-gpubox`.
+uses a host identity such as `host-ops-gw-e2e-node-a`.
 
 See [`docs/host-codex-peer.md`](host-codex-peer.md).

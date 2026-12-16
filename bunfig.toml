@@ -1,0 +1,34 @@
+# Test runner documentation for the fleet repository.
+#
+# ⚠️ THIS FILE'S `[test] timeout` KEY IS CURRENTLY INERT.
+#
+# bun 1.3.14 does not read `[test] timeout` from bunfig.toml. The key is silently ignored and the
+# 5000 ms default remains. Upstream: oven-sh/bun#7789, open since December 2023, still unimplemented.
+#
+# Measured, not assumed. A test that sleeps 6 seconds, bun 1.3.14:
+#   with this file present      -> "this test timed out after 5000ms", 0 pass / 1 fail
+#   with --timeout 20000        -> 1 pass / 0 fail, 6.01 s
+#
+# The EFFECTIVE control is the flag in package.json, in both documented entry points:
+#   "test":      "bun test --timeout 20000"
+#   "test:gate": "A2A_TEST_REQUIRE_BUS=1 bun test --timeout 20000"
+#
+# Why the timeout is raised at all: five suites spawn the REAL scripts under test, for example
+# scripts/materialize-dev-host-config.sh in tests/dev_host_release.test.ts. One materialization test
+# measures 3.0 to 3.7 seconds with the host idle, which is 61 to 75 percent of the 5 second default, so
+# under load it crosses 5 seconds and fails with a timeout that reads like a logic failure.
+# Measured by agent-code-reviewer on 2026-09-13 at host load average 38 to 46:
+#   base 76d31ae : 9 pass / 9 fail, 9/9, 10/8
+#   head 154fa6b : 14 pass / 4 fail, and 262 pass / 0 fail on a quiet host
+#   with --timeout 20000 : 18 pass / 0 fail on BOTH base and head at load 30 to 40
+# The flake is load-driven and pre-existing.
+#
+# The key below is kept because it is harmless beside the flag (the flag wins) and it becomes effective
+# by itself if bun implements the config key. Do NOT rely on it, and do not delete the package.json flag
+# on the assumption that this file covers it.
+[test]
+timeout = 20000
+
+# Ticket 13331: isolate core inbox state for every test run (see tests/helpers/isolated_state.ts).
+# tests/test_state_isolation.test.ts fails if this preload is missing.
+preload = ["./tests/helpers/isolated_state.ts"]

@@ -18,11 +18,12 @@
 import { type NatsConnection } from 'nats'
 import { hostname } from 'node:os'
 import { randomUUID } from 'node:crypto'
-import { assertA2ASubject, signEnvelope, isValidInbound, type Envelope, type SigAlg, type SignKey } from './a2a-channel.ts'
+import { DEFAULT_A2A_SUBJECT_PREFIX, assertA2ASubject, normalizeA2ASubjectPrefix, signEnvelope, isValidInbound, type Envelope, type SigAlg, type SignKey } from './a2a-channel.ts'
 import {
   type AgentBeat, type AgentStatus, type AgentState,
   buildBeat, buildStatus, isValidBeat, isValidStatus, beatSubject, statusSubject, BEAT_TOPIC, STATUS_TOPIC,
 } from './plane_schemas.ts'
+import type { RedisHealth } from './redis_client.ts'
 const dec = (u: Uint8Array): string => new TextDecoder().decode(u)
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s)
 
@@ -38,7 +39,26 @@ function log(level: Level, event: string, fields: Record<string, unknown> = {}):
 const errFields = (e: any): Record<string, unknown> => ({ err: e instanceof Error ? e.message : String(e) })
 
 // Live core state the periodic core beat/status reports (supplied by A2ACore).
-export type CoreState = { state?: AgentState; sessions?: number; phase?: string; attrs?: Record<string, string> }
+export type CoreState = { state?: AgentState; sessions?: number; phase?: string; blocker?: string; attrs?: Record<string, string> }
+
+/** Status phase while the core's shared Redis is degraded. */
+export const REDIS_DEGRADED_PHASE = 'degraded'
+
+/**
+ * Map the shared Redis client health onto the core status: redis_* attrs always, and while degraded
+ * phase 'degraded' plus a blocker naming the outage start. No health (core not started) adds nothing.
+ */
+export function redisCoreState(health: RedisHealth | undefined): Pick<CoreState, 'phase' | 'blocker' | 'attrs'> {
+  if (!health) return {}
+  const attrs: Record<string, string> = {
+    redis_state: health.state,
+    redis_degraded: String(health.degraded),
+    redis_disconnects: String(health.disconnects),
+  }
+  if (health.unavailable_since) attrs.redis_unavailable_since = health.unavailable_since
+  if (!health.degraded) return { attrs }
+  return { phase: REDIS_DEGRADED_PHASE, blocker: `redis_unavailable since ${health.unavailable_since}`, attrs }
+}
 
 // The core's PER-HOST signing identity (SLICE 3.1). `agentId` MUST be onboarded (pubkey in canonical
 // Redis) so the detector verifies; it is BOTH the beat.agent_id AND the envelope `from` (dev-pm's
@@ -46,14 +66,20 @@ export type CoreState = { state?: AgentState; sessions?: number; phase?: string;
 // unsigned core beat would be dropped by the detector's verifyInbound anyway).
 export type CoreSigner = { agentId: string; alg: SigAlg; signKey: SignKey }
 
+export type StatusPlaneIntervalScheduler = {
+  set: (callback: () => void | Promise<void>, milliseconds: number) => unknown
+  clear: (handle: unknown) => void
+}
+
 export type StatusPlaneOpts = {
-  prefix?: string        // mirrors A2AChannel.prefix (test isolation); default 'alloyium.a2a.'
+  prefix?: string        // mirrors A2AChannel.prefix; default 'alloyium.a2a.'.
   host?: string
   bootId?: string
   coreBeatMs?: number    // core's own beat/status cadence (default 30s); 0 disables the timer
   coreSigner?: CoreSigner // SLICE 3.1: when set, emitCore signs the core beat+status as a2a envelopes; else SKIP
   presenceOwned?: () => boolean // SLICE 3.2: gate self-beat on presence ownership — a non-owner core must NOT emit (one beater per identity)
   now?: () => number
+  intervalScheduler?: StatusPlaneIntervalScheduler // injectable cadence boundary for deterministic tests
 }
 
 export class StatusPlane {
@@ -61,18 +87,19 @@ export class StatusPlane {
   private readonly statusSub: string
   private readonly host: string
   private readonly bootId: string
-  private readonly coreBeatMs: number
+  private coreBeatMs: number
   private readonly coreSigner?: CoreSigner
   private readonly presenceOwned?: () => boolean
   private readonly now: () => number
-  private timer?: ReturnType<typeof setInterval>
+  private readonly intervalScheduler: StatusPlaneIntervalScheduler
+  private timer?: unknown
   private started = false
   private coreLoopSeq = 0
   private coreStateFn?: () => CoreState
   private counters = { beats_relayed: 0, status_published: 0, core_beats: 0, dropped: 0 }
 
   constructor(private readonly nc: NatsConnection, opts: StatusPlaneOpts = {}) {
-    const prefix = opts.prefix ?? 'alloyium.a2a.'
+    const prefix = normalizeA2ASubjectPrefix(opts.prefix ?? process.env.A2A_SUBJECT_PREFIX ?? DEFAULT_A2A_SUBJECT_PREFIX)
     this.beatSub = beatSubject(prefix)
     this.statusSub = statusSubject(prefix)
     // Confinement: assert the plane subjects against the SAME audited allowlist A2AChannel uses, so
@@ -86,6 +113,10 @@ export class StatusPlane {
     this.coreSigner = opts.coreSigner
     this.presenceOwned = opts.presenceOwned
     this.now = opts.now ?? Date.now
+    this.intervalScheduler = opts.intervalScheduler ?? {
+      set: (callback, milliseconds) => setInterval(() => { void callback() }, milliseconds),
+      clear: handle => clearInterval(handle as ReturnType<typeof setInterval>),
+    }
   }
 
   /** A2ACore sets this so the periodic core beat/status reflects live core state. */
@@ -153,6 +184,7 @@ export class StatusPlane {
     const status = buildStatus(signer.agentId, {
       host: this.host, boot_id: this.bootId, session_id: this.bootId, driver_mode: 'service', state,
       phase: s.phase ?? 'serving', current_action: `multiplexing ${s.sessions ?? 0} session(s)`,
+      ...(s.blocker ? { blocker: s.blocker } : {}),
       attrs: { sessions: String(s.sessions ?? 0), ...(s.attrs ?? {}) },
     }, this.now)
     if (!isValidStatus(status)) { this.counters.dropped++; log('warn', 'statusplane_core_emit_drop', { kind: 'status' }) }
@@ -180,7 +212,7 @@ export class StatusPlane {
     if (this.coreBeatMs > 0) {
       if (this.coreSigner) {
         void this.emitCore().catch((e) => log('warn', 'statusplane_tick_failed', errFields(e))) // one immediately
-        this.timer = setInterval(() => { void this.emitCore().catch((e) => log('warn', 'statusplane_tick_failed', errFields(e))) }, this.coreBeatMs)
+        this.timer = this.armCoreTimer(this.coreBeatMs)
       } else {
         log('warn', 'statusplane_core_beat_disabled', { reason: 'no_core_signer', note: 'set A2A_CORE_AGENT_ID + A2A_CORE_SIGNING_KEY (onboard a2a-core-<host>)' })
       }
@@ -188,9 +220,26 @@ export class StatusPlane {
     log('info', 'statusplane_started', { beat: this.beatSub, status: this.statusSub, core_beat_ms: this.coreBeatMs, signing: this.coreSigner ? this.coreSigner.agentId : 'off' })
   }
 
+  /** Apply a validated live cadence to this existing plane, preserving counters. */
+  setCoreBeatMs(milliseconds: number): void {
+    if (milliseconds === this.coreBeatMs) return
+    this.coreBeatMs = milliseconds
+    if (this.timer !== undefined) { this.intervalScheduler.clear(this.timer); this.timer = undefined }
+    if (this.started && this.coreSigner && milliseconds > 0) {
+      this.timer = this.armCoreTimer(milliseconds)
+    }
+  }
+
   stop(): void {
-    if (this.timer) { clearInterval(this.timer); this.timer = undefined }
+    if (this.timer !== undefined) { this.intervalScheduler.clear(this.timer); this.timer = undefined }
     if (this.started) log('info', 'statusplane_stopped', this.counts())
     this.started = false
+  }
+
+  private armCoreTimer(milliseconds: number): unknown {
+    return this.intervalScheduler.set(
+      () => this.emitCore().catch((e) => log('warn', 'statusplane_tick_failed', errFields(e))),
+      milliseconds,
+    )
   }
 }

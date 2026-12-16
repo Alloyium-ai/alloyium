@@ -1,0 +1,5 @@
+{
+  "schema": "alloyium.research-reviewers.v1",
+  "pi": {"peerId": "quant-research-agent", "runtime": "pi"},
+  "codex": {"peerId": "quant-research-codex", "runtime": "codex-app-server"}
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "a2a.agent.profile.v1",
+  "profile_id": "architect",
+  "role": "architect",
+  "display_name": "Architect",
+  "soul": {
+    "path": "SOUL.md",
+    "required": true,
+    "max_bytes": 24576,
+    "inject": "bootstrap"
+  },
+  "prompt": {
+    "bootstrap_once": true,
+    "max_bootstrap_bytes": 32768,
+    "max_turn_header_bytes": 2048
+  },
+  "memory": {
+    "namespace": "roles/architect",
+    "save_skills": true,
+    "startup_recall": []
+  }
+}

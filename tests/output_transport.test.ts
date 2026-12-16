@@ -63,6 +63,85 @@ describe('blobTtlS', () => {
 })
 
 describe('putBlob / getBlob', () => {
+  test('a timed-out SET that later succeeds deletes only its owned key', async () => {
+    const redis = fakeRedis()
+    const commands: string[] = []
+    let finishSet!: () => void
+    let deleted!: () => void
+    const deletion = new Promise<void>((resolve) => { deleted = resolve })
+    const pending = new Promise<string>((resolve) => { finishSet = () => resolve('OK') })
+    const store: BlobRedis = {
+      get: redis.get,
+      async send(cmd, args) {
+        commands.push(cmd)
+        if (cmd === 'SET') {
+          const result = await pending
+          redis.store.set(args[0]!, args[1]!)
+          return result
+        }
+        const result = await redis.send(cmd, args)
+        if (cmd === 'DEL') deleted()
+        return result
+      },
+    }
+    await expect(putBlob(store, { text: 'private prompt', timeoutMs: 5 })).rejects.toThrow(/timed out/)
+    expect(commands).toEqual(['SET'])
+    finishSet()
+    await deletion
+    expect(commands).toEqual(['SET', 'DEL'])
+    expect(redis.store.size).toBe(0)
+  })
+
+  test('repeated timeouts reconcile each late write once', async () => {
+    const redis = fakeRedis()
+    const writes: Array<() => void> = []
+    const deleted: string[] = []
+    const store: BlobRedis = {
+      get: redis.get,
+      async send(cmd, args) {
+        if (cmd === 'SET') {
+          await new Promise<void>((resolve) => { writes.push(resolve) })
+          redis.store.set(args[0]!, args[1]!)
+          return 'OK'
+        }
+        if (cmd === 'DEL') deleted.push(args[0]!)
+        return redis.send(cmd, args)
+      },
+    }
+    for (let i = 0; i < 3; i++) {
+      await expect(putBlob(store, { text: `private ${i}`, timeoutMs: 5 })).rejects.toThrow(/timed out/)
+    }
+    expect(writes).toHaveLength(3)
+    for (const finish of writes) finish()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(deleted).toHaveLength(3)
+    expect(new Set(deleted).size).toBe(3)
+    expect(redis.store.size).toBe(0)
+  })
+
+  test('failed late cleanup leaves only the expiring SET as fallback', async () => {
+    let finishSet!: () => void
+    const pending = new Promise<string>((resolve) => { finishSet = () => resolve('OK') })
+    let deleted!: () => void
+    const deletion = new Promise<void>((resolve) => { deleted = resolve })
+    const store = new Map<string, string>()
+    const commands: Array<{ cmd: string; args: string[] }> = []
+    const redis: BlobRedis = {
+      async get(key) { return store.get(key) ?? null },
+      async send(cmd, args) {
+        commands.push({ cmd, args })
+        if (cmd === 'SET') { await pending; store.set(args[0]!, args[1]!); return 'OK' }
+        if (cmd === 'DEL') { deleted(); throw new Error('cleanup unavailable') }
+      },
+    }
+    await expect(putBlob(redis, { text: 'private prompt', ttlS: 90_000, timeoutMs: 5 })).rejects.toThrow(/timed out/)
+    finishSet()
+    await deletion
+    expect(commands.map((c) => c.cmd)).toEqual(['SET', 'DEL'])
+    expect(commands[0]!.args.slice(2)).toEqual(['NX', 'EX', '90000'])
+    expect(store.size).toBe(1)
+  })
+
   test('round-trips a >200KB mixed payload; sha256 + len verify', async () => {
     const redis = fakeRedis()
     const big = 'A'.repeat(150_000) + '😀'.repeat(20_000) + '\n"q"\\\n'.repeat(4000)

@@ -1,13 +1,17 @@
 import { afterEach, expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
-import { lstat, mkdir, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { startUdsAcceptor, type UdsAcceptorHandle } from '../uds_acceptor.ts'
 import {
   FRAME_TYPE_CTRL,
   FRAME_TYPE_MCP,
+  encodeFrame,
   FrameDecoder,
   FrameWriter,
 } from '../uds_frame.ts'
+
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -22,8 +26,9 @@ afterEach(async () => {
 })
 
 type Calls = {
-  add: Array<{ agentId: string; wiring: any }>
+  add: Array<{ agentId: string; wiring: any; opts: any }>
   remove: Array<{ agentId: string; epoch: number }>
+  resume: Array<{ agentId: string; epoch: number }>
   mcp: Uint8Array[]
 }
 
@@ -101,25 +106,29 @@ class FakeRedis {
 }
 
 function makeCalls(): Calls {
-  return { add: [], remove: [], mcp: [] }
+  return { add: [], remove: [], resume: [], mcp: [] }
 }
 
 function fakeCore(calls: Calls) {
   return {
-    addUdsSession: async (agentId: string, wiring: any) => {
+    addUdsSession: async (agentId: string, wiring: any, opts: any = {}) => {
       wiring.transport.feedMcp = (payload: Uint8Array) => calls.mcp.push(payload.slice())
-      calls.add.push({ agentId, wiring })
+      calls.add.push({ agentId, wiring, opts })
       return { ok: true, agentId, epoch: wiring.epoch }
     },
     removeSession: async (agentId: string, epoch: number) => {
       calls.remove.push({ agentId, epoch })
       return true
     },
+    resumeUdsSessionInboxInject: (agentId: string, epoch: number) => {
+      calls.resume.push({ agentId, epoch })
+      return true
+    },
   } as any
 }
 
 function tempPaths(name: string): { root: string; socketDir: string; socketPath: string } {
-  const root = `/tmp/uds-acceptor-test-${process.pid}-${Date.now()}-${name}-${Math.random().toString(16).slice(2)}`
+  const root = `${tmpdir()}/uds-acceptor-test-${process.pid}-${Date.now()}-${name}-${Math.random().toString(16).slice(2)}`
   roots.push(root)
   return { root, socketDir: `${root}/sock`, socketPath: `${root}/sock/core.sock` }
 }
@@ -315,9 +324,12 @@ test('binds the socket, completes hello, buffers MCP until add, and removes on c
     expect(await waitFor(() => calls.add.length === 1)).toBe(true)
     expect(calls.add[0].agentId).toBe(material.agentId)
     expect(calls.add[0].wiring.epoch).toBe(1)
+    expect(calls.add[0].opts.inboxInjectPaused).toBe(true)
 
     expect(await waitFor(() => calls.mcp.length === 1)).toBe(true)
     expect(dec.decode(calls.mcp[0])).toContain('"initialize"')
+    expect(await waitFor(() => calls.resume.length === 1)).toBe(true)
+    expect(calls.resume[0]).toEqual({ agentId: material.agentId, epoch: 1 })
 
     client.close()
     expect(await waitFor(() => calls.remove.length === 1)).toBe(true)
@@ -362,6 +374,42 @@ test('caps total live UDS connections', async () => {
   } finally {
     second?.close()
     first.close()
+  }
+})
+
+test('bounded control drain timeout tears down a non-draining pre-session pong', async () => {
+  const { socketPath } = tempPaths('control-drain-timeout')
+  const calls = makeCalls()
+  const handle = await startUdsAcceptor({
+    core: fakeCore(calls),
+    redis: new FakeRedis() as any,
+    socketPath,
+    controlDrainTimeoutMs: 10,
+  })
+  handles.push(handle)
+
+  let closed = false
+  const socket = await Bun.connect({
+    unix: socketPath,
+    socket: {
+      data() {},
+      close() { closed = true },
+      error() { closed = true },
+    },
+  } as any)
+
+  const originalDrain = FrameWriter.prototype.drain
+  try {
+    FrameWriter.prototype.drain = function (): Promise<void> {
+      return new Promise<void>(() => {})
+    }
+    socket.write(encodeFrame(FRAME_TYPE_CTRL, enc.encode(JSON.stringify({ t: 'ping', ts: 1 }))))
+
+    expect(await waitFor(() => closed, 1000, 10)).toBe(true)
+    expect(calls.add).toHaveLength(0)
+  } finally {
+    FrameWriter.prototype.drain = originalDrain
+    closeAnySocket(socket)
   }
 })
 
@@ -769,3 +817,40 @@ test('§A.7: a pre-auth ping-then-quiet connection is reaped by the hello-timeou
     client.close()
   }
 }, 8000)
+
+
+test('R17 socket revision accepts a new worker without interrupting the existing connection', async () => {
+  const material = await vectorMaterial()
+  const calls = makeCalls()
+  const core = fakeCore(calls)
+  const root = await mkdtemp(join(tmpdir(), 'r17-rebind-'))
+  roots.push(root)
+  const socketPath = join(root, 'sock', 'core.sock')
+  const redis = redisForAgent(material.agentId, material.pubkeyB64)
+  const handle = await startUdsAcceptor({ core: core as any, redis: redis as any, socketPath })
+  handles.push(handle)
+  const old = await connectClient(socketPath)
+  let fresh: Awaited<ReturnType<typeof connectClient>> | undefined
+  try {
+    await old.sendCtrl({ t: 'ping', ts: 'before' })
+    expect(await old.nextCtrl()).toMatchObject({ t: 'pong', ts: 'before' })
+    const revised = socketPath.replace(/[^/]+$/, 'revised.sock')
+    await handle.rebind(revised)
+    fresh = await connectClient(revised)
+    await fresh.sendCtrl({ t: 'hello', v: 1, agentId: material.agentId, host: 'test-host', pid: process.pid, subsKey: `test:subs:${material.agentId}` })
+    const challenge = await fresh.nextCtrl()
+    const sig = new Uint8Array(await crypto.subtle.sign('Ed25519', material.seedKey, fromB64(challenge.nonce)))
+    await fresh.sendCtrl({ t: 'auth', alg: 'ed25519', sig: b64(sig) })
+    expect((await fresh.nextCtrl()).t).toBe('ok')
+    expect(await waitFor(() => calls.add.length === 1)).toBe(true)
+    await old.sendCtrl({ t: 'ping', ts: 'after' })
+    expect(await old.nextCtrl()).toMatchObject({ t: 'pong', ts: 'after' })
+    await expect(handle.rebind(`${revised}/../outside.sock`)).rejects.toThrow('public_local_core_socket_mount_changed')
+    await mkdir(join(root, 'external'))
+    await symlink(join(root, 'external'), join(root, 'sock', 'alias'))
+    await expect(handle.rebind(join(root, 'sock', 'alias', 'escape.sock'))).rejects.toThrow('public_local_core_socket_mount_changed')
+    await handle.rebind(socketPath)
+    await old.sendCtrl({ t: 'ping', ts: 'rollback' })
+    expect(await old.nextCtrl()).toMatchObject({ t: 'pong', ts: 'rollback' })
+  } finally { old.close(); fresh?.close() }
+})

@@ -15,3 +15,7 @@ pub mod mcp_pump;
 pub mod resilience;
 pub mod signer;
 pub mod transport;
+pub mod dynamic_queue;
+pub mod tunnel_config;
+pub mod tunnel_requests;
+pub mod tunnel_app;

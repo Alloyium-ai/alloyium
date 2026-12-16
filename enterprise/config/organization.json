@@ -1,0 +1,1256 @@
+[
+  {
+    "id": "root",
+    "name": "Northstar",
+    "parent": null,
+    "kind": "organization"
+  },
+  {
+    "id": "executive",
+    "name": "Executive Office & Strategy",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "executive-strategy",
+    "name": "Strategy",
+    "parent": "executive",
+    "kind": "branch"
+  },
+  {
+    "id": "executive-strategy-corporate-planning",
+    "name": "Corporate Planning",
+    "parent": "executive-strategy",
+    "kind": "team"
+  },
+  {
+    "id": "executive-strategy-market-intelligence",
+    "name": "Market Intelligence",
+    "parent": "executive-strategy",
+    "kind": "team"
+  },
+  {
+    "id": "executive-portfolio-management",
+    "name": "Portfolio Management",
+    "parent": "executive",
+    "kind": "branch"
+  },
+  {
+    "id": "executive-portfolio-management-program-office",
+    "name": "Program Office",
+    "parent": "executive-portfolio-management",
+    "kind": "team"
+  },
+  {
+    "id": "executive-portfolio-management-benefits-tracking",
+    "name": "Benefits Tracking",
+    "parent": "executive-portfolio-management",
+    "kind": "team"
+  },
+  {
+    "id": "executive-corporate-development",
+    "name": "Corporate Development",
+    "parent": "executive",
+    "kind": "branch"
+  },
+  {
+    "id": "executive-corporate-development-partnerships",
+    "name": "Partnerships",
+    "parent": "executive-corporate-development",
+    "kind": "team"
+  },
+  {
+    "id": "executive-corporate-development-integration-planning",
+    "name": "Integration Planning",
+    "parent": "executive-corporate-development",
+    "kind": "team"
+  },
+  {
+    "id": "executive-executive-operations",
+    "name": "Executive Operations",
+    "parent": "executive",
+    "kind": "branch"
+  },
+  {
+    "id": "executive-executive-operations-leadership-cadence",
+    "name": "Leadership Cadence",
+    "parent": "executive-executive-operations",
+    "kind": "team"
+  },
+  {
+    "id": "executive-executive-operations-board-operations",
+    "name": "Board Operations",
+    "parent": "executive-executive-operations",
+    "kind": "team"
+  },
+  {
+    "id": "finance",
+    "name": "Finance",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "finance-controllership",
+    "name": "Controllership",
+    "parent": "finance",
+    "kind": "branch"
+  },
+  {
+    "id": "finance-controllership-general-ledger",
+    "name": "General Ledger",
+    "parent": "finance-controllership",
+    "kind": "team"
+  },
+  {
+    "id": "finance-controllership-tax-reporting",
+    "name": "Tax & Reporting",
+    "parent": "finance-controllership",
+    "kind": "team"
+  },
+  {
+    "id": "finance-financial-planning-analysis",
+    "name": "Financial Planning & Analysis",
+    "parent": "finance",
+    "kind": "branch"
+  },
+  {
+    "id": "finance-financial-planning-analysis-budgeting",
+    "name": "Budgeting",
+    "parent": "finance-financial-planning-analysis",
+    "kind": "team"
+  },
+  {
+    "id": "finance-financial-planning-analysis-forecasting",
+    "name": "Forecasting",
+    "parent": "finance-financial-planning-analysis",
+    "kind": "team"
+  },
+  {
+    "id": "finance-treasury",
+    "name": "Treasury",
+    "parent": "finance",
+    "kind": "branch"
+  },
+  {
+    "id": "finance-treasury-cash-management",
+    "name": "Cash Management",
+    "parent": "finance-treasury",
+    "kind": "team"
+  },
+  {
+    "id": "finance-treasury-bank-reconciliation",
+    "name": "Bank Reconciliation",
+    "parent": "finance-treasury",
+    "kind": "team"
+  },
+  {
+    "id": "finance-finance-operations",
+    "name": "Finance Operations",
+    "parent": "finance",
+    "kind": "branch"
+  },
+  {
+    "id": "finance-finance-operations-accounts-payable",
+    "name": "Accounts Payable",
+    "parent": "finance-finance-operations",
+    "kind": "team"
+  },
+  {
+    "id": "finance-finance-operations-accounts-receivable",
+    "name": "Accounts Receivable",
+    "parent": "finance-finance-operations",
+    "kind": "team"
+  },
+  {
+    "id": "people",
+    "name": "People & HR",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "people-people-operations",
+    "name": "People Operations",
+    "parent": "people",
+    "kind": "branch"
+  },
+  {
+    "id": "people-people-operations-onboarding",
+    "name": "Onboarding",
+    "parent": "people-people-operations",
+    "kind": "team"
+  },
+  {
+    "id": "people-people-operations-employee-relations",
+    "name": "Employee Relations",
+    "parent": "people-people-operations",
+    "kind": "team"
+  },
+  {
+    "id": "people-talent-acquisition",
+    "name": "Talent Acquisition",
+    "parent": "people",
+    "kind": "branch"
+  },
+  {
+    "id": "people-talent-acquisition-sourcing",
+    "name": "Sourcing",
+    "parent": "people-talent-acquisition",
+    "kind": "team"
+  },
+  {
+    "id": "people-talent-acquisition-recruiting-operations",
+    "name": "Recruiting Operations",
+    "parent": "people-talent-acquisition",
+    "kind": "team"
+  },
+  {
+    "id": "people-total-rewards",
+    "name": "Total Rewards",
+    "parent": "people",
+    "kind": "branch"
+  },
+  {
+    "id": "people-total-rewards-compensation-payroll",
+    "name": "Compensation & Payroll",
+    "parent": "people-total-rewards",
+    "kind": "team"
+  },
+  {
+    "id": "people-total-rewards-benefits",
+    "name": "Benefits",
+    "parent": "people-total-rewards",
+    "kind": "team"
+  },
+  {
+    "id": "people-talent-development",
+    "name": "Talent Development",
+    "parent": "people",
+    "kind": "branch"
+  },
+  {
+    "id": "people-talent-development-learning",
+    "name": "Learning",
+    "parent": "people-talent-development",
+    "kind": "team"
+  },
+  {
+    "id": "people-talent-development-career-programs",
+    "name": "Career Programs",
+    "parent": "people-talent-development",
+    "kind": "team"
+  },
+  {
+    "id": "engineering",
+    "name": "Engineering",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "engineering-platform",
+    "name": "Platform",
+    "parent": "engineering",
+    "kind": "branch"
+  },
+  {
+    "id": "engineering-platform-release-team",
+    "name": "Release team",
+    "parent": "engineering-platform",
+    "kind": "team"
+  },
+  {
+    "id": "engineering-platform-developer-experience",
+    "name": "Developer Experience",
+    "parent": "engineering-platform",
+    "kind": "team"
+  },
+  {
+    "id": "engineering-application-engineering",
+    "name": "Application Engineering",
+    "parent": "engineering",
+    "kind": "branch"
+  },
+  {
+    "id": "engineering-application-engineering-web",
+    "name": "Web",
+    "parent": "engineering-application-engineering",
+    "kind": "team"
+  },
+  {
+    "id": "engineering-application-engineering-mobile",
+    "name": "Mobile",
+    "parent": "engineering-application-engineering",
+    "kind": "team"
+  },
+  {
+    "id": "engineering-backend-systems",
+    "name": "Backend Systems",
+    "parent": "engineering",
+    "kind": "branch"
+  },
+  {
+    "id": "engineering-backend-systems-apis",
+    "name": "APIs",
+    "parent": "engineering-backend-systems",
+    "kind": "team"
+  },
+  {
+    "id": "engineering-backend-systems-distributed-services",
+    "name": "Distributed Services",
+    "parent": "engineering-backend-systems",
+    "kind": "team"
+  },
+  {
+    "id": "engineering-reliability",
+    "name": "Reliability",
+    "parent": "engineering",
+    "kind": "branch"
+  },
+  {
+    "id": "engineering-reliability-production-engineering",
+    "name": "Production Engineering",
+    "parent": "engineering-reliability",
+    "kind": "team"
+  },
+  {
+    "id": "engineering-reliability-observability",
+    "name": "Observability",
+    "parent": "engineering-reliability",
+    "kind": "team"
+  },
+  {
+    "id": "it",
+    "name": "Information Technology",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "it-identity-access",
+    "name": "Identity & Access",
+    "parent": "it",
+    "kind": "branch"
+  },
+  {
+    "id": "it-identity-access-provisioning",
+    "name": "Provisioning",
+    "parent": "it-identity-access",
+    "kind": "team"
+  },
+  {
+    "id": "it-identity-access-access-reviews",
+    "name": "Access Reviews",
+    "parent": "it-identity-access",
+    "kind": "team"
+  },
+  {
+    "id": "it-end-user-services",
+    "name": "End User Services",
+    "parent": "it",
+    "kind": "branch"
+  },
+  {
+    "id": "it-end-user-services-device-management",
+    "name": "Device Management",
+    "parent": "it-end-user-services",
+    "kind": "team"
+  },
+  {
+    "id": "it-end-user-services-service-desk",
+    "name": "Service Desk",
+    "parent": "it-end-user-services",
+    "kind": "team"
+  },
+  {
+    "id": "it-business-applications",
+    "name": "Business Applications",
+    "parent": "it",
+    "kind": "branch"
+  },
+  {
+    "id": "it-business-applications-erp",
+    "name": "ERP",
+    "parent": "it-business-applications",
+    "kind": "team"
+  },
+  {
+    "id": "it-business-applications-collaboration-systems",
+    "name": "Collaboration Systems",
+    "parent": "it-business-applications",
+    "kind": "team"
+  },
+  {
+    "id": "it-infrastructure",
+    "name": "Infrastructure",
+    "parent": "it",
+    "kind": "branch"
+  },
+  {
+    "id": "it-infrastructure-network-operations",
+    "name": "Network Operations",
+    "parent": "it-infrastructure",
+    "kind": "team"
+  },
+  {
+    "id": "it-infrastructure-workplace-systems",
+    "name": "Workplace Systems",
+    "parent": "it-infrastructure",
+    "kind": "team"
+  },
+  {
+    "id": "security",
+    "name": "Information Security",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "security-governance",
+    "name": "Governance",
+    "parent": "security",
+    "kind": "branch"
+  },
+  {
+    "id": "security-governance-control-assurance",
+    "name": "Control Assurance",
+    "parent": "security-governance",
+    "kind": "team"
+  },
+  {
+    "id": "security-governance-policy",
+    "name": "Policy",
+    "parent": "security-governance",
+    "kind": "team"
+  },
+  {
+    "id": "security-security-operations",
+    "name": "Security Operations",
+    "parent": "security",
+    "kind": "branch"
+  },
+  {
+    "id": "security-security-operations-incident-coordination",
+    "name": "Incident Coordination",
+    "parent": "security-security-operations",
+    "kind": "team"
+  },
+  {
+    "id": "security-security-operations-monitoring",
+    "name": "Monitoring",
+    "parent": "security-security-operations",
+    "kind": "team"
+  },
+  {
+    "id": "security-product-security",
+    "name": "Product Security",
+    "parent": "security",
+    "kind": "branch"
+  },
+  {
+    "id": "security-product-security-design-review",
+    "name": "Design Review",
+    "parent": "security-product-security",
+    "kind": "team"
+  },
+  {
+    "id": "security-product-security-secure-delivery",
+    "name": "Secure Delivery",
+    "parent": "security-product-security",
+    "kind": "team"
+  },
+  {
+    "id": "security-resilience",
+    "name": "Resilience",
+    "parent": "security",
+    "kind": "branch"
+  },
+  {
+    "id": "security-resilience-continuity-planning",
+    "name": "Continuity Planning",
+    "parent": "security-resilience",
+    "kind": "team"
+  },
+  {
+    "id": "security-resilience-recovery-exercises",
+    "name": "Recovery Exercises",
+    "parent": "security-resilience",
+    "kind": "team"
+  },
+  {
+    "id": "product",
+    "name": "Product & Design",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "product-product-management",
+    "name": "Product Management",
+    "parent": "product",
+    "kind": "branch"
+  },
+  {
+    "id": "product-product-management-discovery",
+    "name": "Discovery",
+    "parent": "product-product-management",
+    "kind": "team"
+  },
+  {
+    "id": "product-product-management-roadmaps",
+    "name": "Roadmaps",
+    "parent": "product-product-management",
+    "kind": "team"
+  },
+  {
+    "id": "product-design",
+    "name": "Design",
+    "parent": "product",
+    "kind": "branch"
+  },
+  {
+    "id": "product-design-interaction-design",
+    "name": "Interaction Design",
+    "parent": "product-design",
+    "kind": "team"
+  },
+  {
+    "id": "product-design-design-systems",
+    "name": "Design Systems",
+    "parent": "product-design",
+    "kind": "team"
+  },
+  {
+    "id": "product-user-research",
+    "name": "User Research",
+    "parent": "product",
+    "kind": "branch"
+  },
+  {
+    "id": "product-user-research-interviews",
+    "name": "Interviews",
+    "parent": "product-user-research",
+    "kind": "team"
+  },
+  {
+    "id": "product-user-research-usability-testing",
+    "name": "Usability Testing",
+    "parent": "product-user-research",
+    "kind": "team"
+  },
+  {
+    "id": "product-product-operations",
+    "name": "Product Operations",
+    "parent": "product",
+    "kind": "branch"
+  },
+  {
+    "id": "product-product-operations-launch-planning",
+    "name": "Launch Planning",
+    "parent": "product-product-operations",
+    "kind": "team"
+  },
+  {
+    "id": "product-product-operations-feedback-intake",
+    "name": "Feedback Intake",
+    "parent": "product-product-operations",
+    "kind": "team"
+  },
+  {
+    "id": "data",
+    "name": "Data & AI",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "data-data-platform",
+    "name": "Data Platform",
+    "parent": "data",
+    "kind": "branch"
+  },
+  {
+    "id": "data-data-platform-ingestion",
+    "name": "Ingestion",
+    "parent": "data-data-platform",
+    "kind": "team"
+  },
+  {
+    "id": "data-data-platform-transformation",
+    "name": "Transformation",
+    "parent": "data-data-platform",
+    "kind": "team"
+  },
+  {
+    "id": "data-analytics",
+    "name": "Analytics",
+    "parent": "data",
+    "kind": "branch"
+  },
+  {
+    "id": "data-analytics-business-intelligence",
+    "name": "Business Intelligence",
+    "parent": "data-analytics",
+    "kind": "team"
+  },
+  {
+    "id": "data-analytics-experimentation",
+    "name": "Experimentation",
+    "parent": "data-analytics",
+    "kind": "team"
+  },
+  {
+    "id": "data-applied-ai",
+    "name": "Applied AI",
+    "parent": "data",
+    "kind": "branch"
+  },
+  {
+    "id": "data-applied-ai-model-evaluation",
+    "name": "Model Evaluation",
+    "parent": "data-applied-ai",
+    "kind": "team"
+  },
+  {
+    "id": "data-applied-ai-agent-enablement",
+    "name": "Agent Enablement",
+    "parent": "data-applied-ai",
+    "kind": "team"
+  },
+  {
+    "id": "data-data-governance",
+    "name": "Data Governance",
+    "parent": "data",
+    "kind": "branch"
+  },
+  {
+    "id": "data-data-governance-catalog",
+    "name": "Catalog",
+    "parent": "data-data-governance",
+    "kind": "team"
+  },
+  {
+    "id": "data-data-governance-data-quality",
+    "name": "Data Quality",
+    "parent": "data-data-governance",
+    "kind": "team"
+  },
+  {
+    "id": "operations",
+    "name": "Operations",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "operations-service-delivery",
+    "name": "Service Delivery",
+    "parent": "operations",
+    "kind": "branch"
+  },
+  {
+    "id": "operations-service-delivery-scheduling",
+    "name": "Scheduling",
+    "parent": "operations-service-delivery",
+    "kind": "team"
+  },
+  {
+    "id": "operations-service-delivery-dispatch",
+    "name": "Dispatch",
+    "parent": "operations-service-delivery",
+    "kind": "team"
+  },
+  {
+    "id": "operations-process-excellence",
+    "name": "Process Excellence",
+    "parent": "operations",
+    "kind": "branch"
+  },
+  {
+    "id": "operations-process-excellence-workflow-design",
+    "name": "Workflow Design",
+    "parent": "operations-process-excellence",
+    "kind": "team"
+  },
+  {
+    "id": "operations-process-excellence-quality",
+    "name": "Quality",
+    "parent": "operations-process-excellence",
+    "kind": "team"
+  },
+  {
+    "id": "operations-field-operations",
+    "name": "Field Operations",
+    "parent": "operations",
+    "kind": "branch"
+  },
+  {
+    "id": "operations-field-operations-regional-services",
+    "name": "Regional Services",
+    "parent": "operations-field-operations",
+    "kind": "team"
+  },
+  {
+    "id": "operations-field-operations-field-enablement",
+    "name": "Field Enablement",
+    "parent": "operations-field-operations",
+    "kind": "team"
+  },
+  {
+    "id": "operations-planning",
+    "name": "Planning",
+    "parent": "operations",
+    "kind": "branch"
+  },
+  {
+    "id": "operations-planning-capacity",
+    "name": "Capacity",
+    "parent": "operations-planning",
+    "kind": "team"
+  },
+  {
+    "id": "operations-planning-demand-forecasts",
+    "name": "Demand Forecasts",
+    "parent": "operations-planning",
+    "kind": "team"
+  },
+  {
+    "id": "sales",
+    "name": "Sales & Revenue",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "sales-sales-development",
+    "name": "Sales Development",
+    "parent": "sales",
+    "kind": "branch"
+  },
+  {
+    "id": "sales-sales-development-inbound",
+    "name": "Inbound",
+    "parent": "sales-sales-development",
+    "kind": "team"
+  },
+  {
+    "id": "sales-sales-development-outbound",
+    "name": "Outbound",
+    "parent": "sales-sales-development",
+    "kind": "team"
+  },
+  {
+    "id": "sales-account-sales",
+    "name": "Account Sales",
+    "parent": "sales",
+    "kind": "branch"
+  },
+  {
+    "id": "sales-account-sales-mid-market",
+    "name": "Mid-market",
+    "parent": "sales-account-sales",
+    "kind": "team"
+  },
+  {
+    "id": "sales-account-sales-enterprise",
+    "name": "Enterprise",
+    "parent": "sales-account-sales",
+    "kind": "team"
+  },
+  {
+    "id": "sales-revenue-operations",
+    "name": "Revenue Operations",
+    "parent": "sales",
+    "kind": "branch"
+  },
+  {
+    "id": "sales-revenue-operations-forecasting",
+    "name": "Forecasting",
+    "parent": "sales-revenue-operations",
+    "kind": "team"
+  },
+  {
+    "id": "sales-revenue-operations-deal-desk",
+    "name": "Deal Desk",
+    "parent": "sales-revenue-operations",
+    "kind": "team"
+  },
+  {
+    "id": "sales-partnerships",
+    "name": "Partnerships",
+    "parent": "sales",
+    "kind": "branch"
+  },
+  {
+    "id": "sales-partnerships-channel-sales",
+    "name": "Channel Sales",
+    "parent": "sales-partnerships",
+    "kind": "team"
+  },
+  {
+    "id": "sales-partnerships-partner-enablement",
+    "name": "Partner Enablement",
+    "parent": "sales-partnerships",
+    "kind": "team"
+  },
+  {
+    "id": "marketing",
+    "name": "Marketing",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "marketing-demand-generation",
+    "name": "Demand Generation",
+    "parent": "marketing",
+    "kind": "branch"
+  },
+  {
+    "id": "marketing-demand-generation-paid-media",
+    "name": "Paid Media",
+    "parent": "marketing-demand-generation",
+    "kind": "team"
+  },
+  {
+    "id": "marketing-demand-generation-lifecycle",
+    "name": "Lifecycle",
+    "parent": "marketing-demand-generation",
+    "kind": "team"
+  },
+  {
+    "id": "marketing-brand-content",
+    "name": "Brand & Content",
+    "parent": "marketing",
+    "kind": "branch"
+  },
+  {
+    "id": "marketing-brand-content-editorial",
+    "name": "Editorial",
+    "parent": "marketing-brand-content",
+    "kind": "team"
+  },
+  {
+    "id": "marketing-brand-content-creative",
+    "name": "Creative",
+    "parent": "marketing-brand-content",
+    "kind": "team"
+  },
+  {
+    "id": "marketing-product-marketing",
+    "name": "Product Marketing",
+    "parent": "marketing",
+    "kind": "branch"
+  },
+  {
+    "id": "marketing-product-marketing-positioning",
+    "name": "Positioning",
+    "parent": "marketing-product-marketing",
+    "kind": "team"
+  },
+  {
+    "id": "marketing-product-marketing-launches",
+    "name": "Launches",
+    "parent": "marketing-product-marketing",
+    "kind": "team"
+  },
+  {
+    "id": "marketing-marketing-operations",
+    "name": "Marketing Operations",
+    "parent": "marketing",
+    "kind": "branch"
+  },
+  {
+    "id": "marketing-marketing-operations-attribution",
+    "name": "Attribution",
+    "parent": "marketing-marketing-operations",
+    "kind": "team"
+  },
+  {
+    "id": "marketing-marketing-operations-automation",
+    "name": "Automation",
+    "parent": "marketing-marketing-operations",
+    "kind": "team"
+  },
+  {
+    "id": "customer",
+    "name": "Customer Success & Support",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "customer-support",
+    "name": "Support",
+    "parent": "customer",
+    "kind": "branch"
+  },
+  {
+    "id": "customer-support-frontline",
+    "name": "Frontline",
+    "parent": "customer-support",
+    "kind": "team"
+  },
+  {
+    "id": "customer-support-escalations",
+    "name": "Escalations",
+    "parent": "customer-support",
+    "kind": "team"
+  },
+  {
+    "id": "customer-customer-success",
+    "name": "Customer Success",
+    "parent": "customer",
+    "kind": "branch"
+  },
+  {
+    "id": "customer-customer-success-adoption",
+    "name": "Adoption",
+    "parent": "customer-customer-success",
+    "kind": "team"
+  },
+  {
+    "id": "customer-customer-success-renewals",
+    "name": "Renewals",
+    "parent": "customer-customer-success",
+    "kind": "team"
+  },
+  {
+    "id": "customer-professional-services",
+    "name": "Professional Services",
+    "parent": "customer",
+    "kind": "branch"
+  },
+  {
+    "id": "customer-professional-services-implementation",
+    "name": "Implementation",
+    "parent": "customer-professional-services",
+    "kind": "team"
+  },
+  {
+    "id": "customer-professional-services-training",
+    "name": "Training",
+    "parent": "customer-professional-services",
+    "kind": "team"
+  },
+  {
+    "id": "customer-customer-experience",
+    "name": "Customer Experience",
+    "parent": "customer",
+    "kind": "branch"
+  },
+  {
+    "id": "customer-customer-experience-feedback",
+    "name": "Feedback",
+    "parent": "customer-customer-experience",
+    "kind": "team"
+  },
+  {
+    "id": "customer-customer-experience-knowledge-management",
+    "name": "Knowledge Management",
+    "parent": "customer-customer-experience",
+    "kind": "team"
+  },
+  {
+    "id": "legal",
+    "name": "Legal & Compliance",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "legal-commercial-legal",
+    "name": "Commercial Legal",
+    "parent": "legal",
+    "kind": "branch"
+  },
+  {
+    "id": "legal-commercial-legal-contracts",
+    "name": "Contracts",
+    "parent": "legal-commercial-legal",
+    "kind": "team"
+  },
+  {
+    "id": "legal-commercial-legal-licensing",
+    "name": "Licensing",
+    "parent": "legal-commercial-legal",
+    "kind": "team"
+  },
+  {
+    "id": "legal-privacy",
+    "name": "Privacy",
+    "parent": "legal",
+    "kind": "branch"
+  },
+  {
+    "id": "legal-privacy-requests",
+    "name": "Requests",
+    "parent": "legal-privacy",
+    "kind": "team"
+  },
+  {
+    "id": "legal-privacy-data-governance",
+    "name": "Data Governance",
+    "parent": "legal-privacy",
+    "kind": "team"
+  },
+  {
+    "id": "legal-compliance",
+    "name": "Compliance",
+    "parent": "legal",
+    "kind": "branch"
+  },
+  {
+    "id": "legal-compliance-policy-management",
+    "name": "Policy Management",
+    "parent": "legal-compliance",
+    "kind": "team"
+  },
+  {
+    "id": "legal-compliance-training",
+    "name": "Training",
+    "parent": "legal-compliance",
+    "kind": "team"
+  },
+  {
+    "id": "legal-corporate-legal",
+    "name": "Corporate Legal",
+    "parent": "legal",
+    "kind": "branch"
+  },
+  {
+    "id": "legal-corporate-legal-entity-management",
+    "name": "Entity Management",
+    "parent": "legal-corporate-legal",
+    "kind": "team"
+  },
+  {
+    "id": "legal-corporate-legal-governance",
+    "name": "Governance",
+    "parent": "legal-corporate-legal",
+    "kind": "team"
+  },
+  {
+    "id": "procurement",
+    "name": "Procurement & Supply Chain",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "procurement-strategic-sourcing",
+    "name": "Strategic Sourcing",
+    "parent": "procurement",
+    "kind": "branch"
+  },
+  {
+    "id": "procurement-strategic-sourcing-category-management",
+    "name": "Category Management",
+    "parent": "procurement-strategic-sourcing",
+    "kind": "team"
+  },
+  {
+    "id": "procurement-strategic-sourcing-supplier-selection",
+    "name": "Supplier Selection",
+    "parent": "procurement-strategic-sourcing",
+    "kind": "team"
+  },
+  {
+    "id": "procurement-vendor-management",
+    "name": "Vendor Management",
+    "parent": "procurement",
+    "kind": "branch"
+  },
+  {
+    "id": "procurement-vendor-management-due-diligence",
+    "name": "Due Diligence",
+    "parent": "procurement-vendor-management",
+    "kind": "team"
+  },
+  {
+    "id": "procurement-vendor-management-performance",
+    "name": "Performance",
+    "parent": "procurement-vendor-management",
+    "kind": "team"
+  },
+  {
+    "id": "procurement-purchasing",
+    "name": "Purchasing",
+    "parent": "procurement",
+    "kind": "branch"
+  },
+  {
+    "id": "procurement-purchasing-requisitions",
+    "name": "Requisitions",
+    "parent": "procurement-purchasing",
+    "kind": "team"
+  },
+  {
+    "id": "procurement-purchasing-purchase-orders",
+    "name": "Purchase Orders",
+    "parent": "procurement-purchasing",
+    "kind": "team"
+  },
+  {
+    "id": "procurement-supply-chain",
+    "name": "Supply Chain",
+    "parent": "procurement",
+    "kind": "branch"
+  },
+  {
+    "id": "procurement-supply-chain-inventory",
+    "name": "Inventory",
+    "parent": "procurement-supply-chain",
+    "kind": "team"
+  },
+  {
+    "id": "procurement-supply-chain-logistics",
+    "name": "Logistics",
+    "parent": "procurement-supply-chain",
+    "kind": "team"
+  },
+  {
+    "id": "risk",
+    "name": "Risk & Internal Audit",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "risk-internal-audit",
+    "name": "Internal Audit",
+    "parent": "risk",
+    "kind": "branch"
+  },
+  {
+    "id": "risk-internal-audit-financial-audit",
+    "name": "Financial Audit",
+    "parent": "risk-internal-audit",
+    "kind": "team"
+  },
+  {
+    "id": "risk-internal-audit-technology-audit",
+    "name": "Technology Audit",
+    "parent": "risk-internal-audit",
+    "kind": "team"
+  },
+  {
+    "id": "risk-enterprise-risk",
+    "name": "Enterprise Risk",
+    "parent": "risk",
+    "kind": "branch"
+  },
+  {
+    "id": "risk-enterprise-risk-risk-register",
+    "name": "Risk Register",
+    "parent": "risk-enterprise-risk",
+    "kind": "team"
+  },
+  {
+    "id": "risk-enterprise-risk-scenario-planning",
+    "name": "Scenario Planning",
+    "parent": "risk-enterprise-risk",
+    "kind": "team"
+  },
+  {
+    "id": "risk-controls-testing",
+    "name": "Controls Testing",
+    "parent": "risk",
+    "kind": "branch"
+  },
+  {
+    "id": "risk-controls-testing-sampling",
+    "name": "Sampling",
+    "parent": "risk-controls-testing",
+    "kind": "team"
+  },
+  {
+    "id": "risk-controls-testing-evidence-review",
+    "name": "Evidence Review",
+    "parent": "risk-controls-testing",
+    "kind": "team"
+  },
+  {
+    "id": "risk-remediation",
+    "name": "Remediation",
+    "parent": "risk",
+    "kind": "branch"
+  },
+  {
+    "id": "risk-remediation-action-tracking",
+    "name": "Action Tracking",
+    "parent": "risk-remediation",
+    "kind": "team"
+  },
+  {
+    "id": "risk-remediation-independent-validation",
+    "name": "Independent Validation",
+    "parent": "risk-remediation",
+    "kind": "team"
+  },
+  {
+    "id": "workplace",
+    "name": "Facilities & Workplace",
+    "parent": "root",
+    "kind": "department"
+  },
+  {
+    "id": "workplace-facilities",
+    "name": "Facilities",
+    "parent": "workplace",
+    "kind": "branch"
+  },
+  {
+    "id": "workplace-facilities-preventive-maintenance",
+    "name": "Preventive Maintenance",
+    "parent": "workplace-facilities",
+    "kind": "team"
+  },
+  {
+    "id": "workplace-facilities-work-orders",
+    "name": "Work Orders",
+    "parent": "workplace-facilities",
+    "kind": "team"
+  },
+  {
+    "id": "workplace-real-estate",
+    "name": "Real Estate",
+    "parent": "workplace",
+    "kind": "branch"
+  },
+  {
+    "id": "workplace-real-estate-leases",
+    "name": "Leases",
+    "parent": "workplace-real-estate",
+    "kind": "team"
+  },
+  {
+    "id": "workplace-real-estate-space-planning",
+    "name": "Space Planning",
+    "parent": "workplace-real-estate",
+    "kind": "team"
+  },
+  {
+    "id": "workplace-workplace-services",
+    "name": "Workplace Services",
+    "parent": "workplace",
+    "kind": "branch"
+  },
+  {
+    "id": "workplace-workplace-services-office-services",
+    "name": "Office Services",
+    "parent": "workplace-workplace-services",
+    "kind": "team"
+  },
+  {
+    "id": "workplace-workplace-services-events",
+    "name": "Events",
+    "parent": "workplace-workplace-services",
+    "kind": "team"
+  },
+  {
+    "id": "workplace-sustainability",
+    "name": "Sustainability",
+    "parent": "workplace",
+    "kind": "branch"
+  },
+  {
+    "id": "workplace-sustainability-energy-management",
+    "name": "Energy Management",
+    "parent": "workplace-sustainability",
+    "kind": "team"
+  },
+  {
+    "id": "workplace-sustainability-waste-reduction",
+    "name": "Waste Reduction",
+    "parent": "workplace-sustainability",
+    "kind": "team"
+  }
+]

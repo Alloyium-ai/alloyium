@@ -1,0 +1,97 @@
+#!/bin/bash
+# vault-set: Create or update a secret in the Alloyium vault.
+#
+# Usage:
+#   vault-set <path> --password <value> [--username <user>] [--url <url>] [--notes <notes>] [--tag <tag>...]
+#
+# Examples:
+#   vault-set api-keys/newservice/token --password "abc123"
+#   vault-set api-keys/git-service/token --password "newtoken" --username "agent-user" --url "https://git.example.invalid"
+#
+# Environment:
+#   VAULT_URL   - Vault API URL (default: http://localhost:8484)
+#   VAULT_TOKEN - Bearer token for authentication (required)
+
+set -uo pipefail
+
+VAULT_URL="${VAULT_URL:-http://localhost:8484}"
+VAULT_TOKEN="${VAULT_TOKEN:?Error: VAULT_TOKEN environment variable is not set}"
+
+if [ $# -lt 3 ]; then
+    echo "Usage: vault-set <path> --password <value> [--username <user>] [--url <url>] [--notes <notes>] [--tag <tag>...]" >&2
+    exit 1
+fi
+
+PATH_ARG="$1"
+shift
+
+# Parse arguments into JSON
+PASSWORD=""
+USERNAME=""
+URL=""
+NOTES=""
+TAGS=()
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --password)
+            PASSWORD="$2"
+            shift 2
+            ;;
+        --username)
+            USERNAME="$2"
+            shift 2
+            ;;
+        --url)
+            URL="$2"
+            shift 2
+            ;;
+        --notes)
+            NOTES="$2"
+            shift 2
+            ;;
+        --tag)
+            TAGS+=("$2")
+            shift 2
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [ -z "$PASSWORD" ]; then
+    echo "Error: --password is required" >&2
+    exit 1
+fi
+
+# Build JSON payload safely using Python (handles all special chars)
+JSON_PAYLOAD=$(python3 -c "
+import json, sys
+data = {'password': sys.argv[1]}
+if sys.argv[2]: data['username'] = sys.argv[2]
+if sys.argv[3]: data['url'] = sys.argv[3]
+if sys.argv[4]: data['notes'] = sys.argv[4]
+tags = [t for t in sys.argv[5:] if t]
+if tags: data['tags'] = tags
+print(json.dumps(data))
+" "$PASSWORD" "$USERNAME" "$URL" "$NOTES" "${TAGS[@]+"${TAGS[@]}"}")
+
+# URL-encode the path
+ENCODED_PATH=$(printf '%s' "$PATH_ARG" | python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe="/"))')
+
+RESPONSE=$(curl -sf --max-time 10 -X PUT \
+    -H "Authorization: Bearer $VAULT_TOKEN" \
+    -H "Content-Type: application/json" \
+    "$VAULT_URL/v1/secrets/$ENCODED_PATH" \
+    -d "$JSON_PAYLOAD" 2>/dev/null)
+EXIT_CODE=$?
+
+if [ $EXIT_CODE -ne 0 ]; then
+    echo "Error: Failed to set secret '$PATH_ARG'" >&2
+    echo "Check that the vault API is running and your VAULT_TOKEN has write access." >&2
+    exit 1
+fi
+
+echo "Secret '$PATH_ARG' saved successfully."

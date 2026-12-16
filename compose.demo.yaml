@@ -1,0 +1,9 @@
+name: alloyium-demo
+services:
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    ports: ["127.0.0.1:16379:6379"]
+  nats:
+    image: nats:2.11.9-alpine@sha256:777787bbb4c7c4083ec2213b0b8b14151617610a3e0d85776bd995cd46599c73
+    command: ["--jetstream"]
+    ports: ["127.0.0.1:14222:4222"]

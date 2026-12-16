@@ -1,7 +1,13 @@
+import { readActivePublicSigningReference } from './public_peer_runtime.ts'
 import type { RedisClient } from 'bun'
 import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
+import { sha256 } from './tunnel_policy.ts'
+import { readTunnelEnrollment } from './tunnel_enrollment_record.ts'
+import { isAbsolute } from 'node:path'
 import { importEd25519Pub } from './a2a-channel.ts'
+import { normalizeFeatureList, normalizePeerAppMetadata, type PeerAppMetadata } from './peer_protocol.ts'
+import { canonicalAlloyiumHostId, type DeploymentContract } from './deployment_contract.ts'
 
 export interface HelloResult {
   ok: boolean
@@ -10,18 +16,24 @@ export interface HelloResult {
   epoch?: number
   toolOnly?: boolean
   deliveryCapable?: boolean
+  protocolVersion?: string
+  protoFeatures?: string[]
+  app?: PeerAppMetadata
+  inboxDbPath?: string
+  deploymentId?: string
+  busId?: string
+  hostId?: string
   errCode?: string
+  publicKeySha256?: string
 }
 
 const AGENT_ID_RE = /^[a-z0-9-]{1,64}$/
 const DEFAULT_HEARTBEAT_MS = 30_000
 const DEFAULT_HELLO_TIMEOUT_MS = 5_000
-const KEY_CACHE_TTL_MS = 60_000
-const MAX_CACHE_KEYS = 4096
 
-const PUBKEY_PREFIX = 'alloyium:a2a:pubkey:'
-const PRESENCE_PREFIX = 'alloyium:a2a:presence:'
-const EPOCH_PREFIX = 'alloyium:a2a:org:core-epoch:'
+const PUBKEY_PREFIX = process.env.A2A_PUBKEY_KEY_PREFIX ?? 'alloyium:a2a:pubkey:'
+const PRESENCE_PREFIX = process.env.A2A_PRESENCE_KEY_PREFIX ?? 'alloyium:a2a:presence:'
+const EPOCH_PREFIX = process.env.A2A_CORE_EPOCH_KEY_PREFIX ?? 'alloyium:a2a:org:core-epoch:'
 
 const PRESENCE_RECLAIM_SCRIPT =
   "local v=redis.call('GET',KEYS[1]); " +
@@ -32,9 +44,6 @@ const PRESENCE_RECLAIM_SCRIPT =
   "if last==nil then return 'DUP' end; " +
   "if tonumber(ARGV[1])-last > tonumber(ARGV[2]) then redis.call('DEL',KEYS[1]); return 'RECLAIMED' end; " +
   "return 'DUP'"
-
-type CachedKey = { key: CryptoKey; exp: number }
-const verifyKeyCache = new Map<string, CachedKey>()
 
 class HelloTimeout extends Error {}
 
@@ -53,7 +62,34 @@ function validCaps(v: unknown): v is string[] | undefined {
   return v === undefined || (Array.isArray(v) && v.length <= 16 && v.every((c) => typeof c === 'string' && c.length > 0 && c.length <= 64))
 }
 
-function validHello(v: unknown): v is { agentId: string; host: string; pid: number; subsKey: string; toolOnly?: boolean; caps?: string[] } {
+function validProto(v: unknown): v is { protocol_version?: string; features?: string[]; app?: unknown; a2a?: { min?: number; max?: number } } | undefined {
+  if (v === undefined) return true
+  if (!isObj(v)) return false
+  if (v.protocol_version !== undefined && (typeof v.protocol_version !== 'string' || v.protocol_version.length > 64)) return false
+  if (v.features !== undefined && normalizeFeatureList(v.features) == null) return false
+  if (v.app !== undefined && normalizePeerAppMetadata(v.app) == null) return false
+  if (v.a2a !== undefined) {
+    if (!isObj(v.a2a)) return false
+    const min = v.a2a.min
+    const max = v.a2a.max
+    if (min !== undefined && (!Number.isInteger(min) || min < 1 || min > 99)) return false
+    if (max !== undefined && (!Number.isInteger(max) || max < 1 || max > 99)) return false
+    if (typeof min === 'number' && typeof max === 'number' && max < min) return false
+  }
+  return true
+}
+
+function validInboxDbPath(v: unknown, toolOnly: unknown): v is string | undefined {
+  if (v === undefined) return true
+  return toolOnly === true &&
+    typeof v === 'string' &&
+    v.length > 0 &&
+    v.length <= 1024 &&
+    !/[\0\r\n]/.test(v) &&
+    isAbsolute(v)
+}
+
+function validHello(v: unknown): v is { agentId: string; host: string; pid: number; subsKey: string; deploymentId?: string; busId?: string; hostId?: string; toolOnly?: boolean; inboxDbPath?: string; caps?: string[]; proto?: { protocol_version?: string; features?: string[]; app?: unknown; a2a?: { min?: number; max?: number } } } {
   if (!isObj(v)) return false
   return v.t === 'hello' &&
     v.v === 1 &&
@@ -67,27 +103,24 @@ function validHello(v: unknown): v is { agentId: string; host: string; pid: numb
     v.pid <= 2 ** 31 &&
     typeof v.subsKey === 'string' &&
     v.subsKey.length <= 256 &&
+    (v.deploymentId === undefined || (typeof v.deploymentId === 'string' && v.deploymentId.length <= 32)) &&
+    (v.busId === undefined || (typeof v.busId === 'string' && v.busId.length <= 128)) &&
+    (v.hostId === undefined || (typeof v.hostId === 'string' && v.hostId.length <= 64)) &&
     (v.toolOnly === undefined || typeof v.toolOnly === 'boolean') &&
-    validCaps(v.caps)
+    validInboxDbPath(v.inboxDbPath, v.toolOnly) &&
+    validCaps(v.caps) &&
+    validProto(v.proto)
 }
 
 function validAuth(v: unknown): v is { alg: 'ed25519'; sig: string } {
   return isObj(v) && v.t === 'auth' && v.alg === 'ed25519' && typeof v.sig === 'string'
 }
 
-function evictOldest<V>(m: Map<string, V>): void {
-  if (m.size < MAX_CACHE_KEYS) return
-  const k = m.keys().next().value
-  if (k !== undefined) m.delete(k)
-}
-
-async function getVerifyKey(redis: RedisClient, agentId: string, now: number): Promise<CryptoKey | undefined> {
-  const cached = verifyKeyCache.get(agentId)
-  if (cached && cached.exp > now) return cached.key
-
+// Handshakes read the authoritative key so rotation and revocation apply immediately.
+async function getVerifyKey(redis: RedisClient, agentId: string, registryKey?: string): Promise<{ key: CryptoKey; sha256: string } | undefined> {
   let pubB64: string | null
   try {
-    pubB64 = await redis.get(PUBKEY_PREFIX + agentId)
+    pubB64 = await redis.get(registryKey ?? PUBKEY_PREFIX + agentId)
   } catch {
     return undefined
   }
@@ -97,9 +130,7 @@ async function getVerifyKey(redis: RedisClient, agentId: string, now: number): P
     const raw = fromB64(pubB64.trim())
     if (raw.length !== 32) return undefined
     const key = await importEd25519Pub(raw)
-    evictOldest(verifyKeyCache)
-    verifyKeyCache.set(agentId, { key, exp: now + KEY_CACHE_TTL_MS })
-    return key
+    return { key, sha256: sha256(raw) }
   } catch {
     return undefined
   }
@@ -128,6 +159,11 @@ async function nextEpoch(redis: RedisClient, agentId: string): Promise<number | 
   return n
 }
 
+/** Resolve a committed public identity reference without holding a private seed in the core. */
+export function publicSigningReferenceForPeer(redis: RedisClient, agentId: string) {
+  return readActivePublicSigningReference(redis, PUBKEY_PREFIX + agentId)
+}
+
 export async function runHello(opts: {
   recvCtrl: () => Promise<any>
   sendCtrl: (o: any) => void
@@ -139,6 +175,7 @@ export async function runHello(opts: {
   helloTimeoutMs?: number
   peerUid?: number
   expectedUid?: number
+  deploymentContract?: Pick<DeploymentContract, 'deploymentId' | 'busId' | 'hostId'>
 }): Promise<HelloResult> {
   const heartbeatMs = opts.heartbeatMs ?? DEFAULT_HEARTBEAT_MS
   const helloTimeoutMs = opts.helloTimeoutMs ?? DEFAULT_HELLO_TIMEOUT_MS
@@ -174,7 +211,29 @@ export async function runHello(opts: {
       clear()
       return fail('bad_hello')
     }
+    // A ping only proves that some core owns the socket. The authenticated hello carries the
+    // deployment/bus/physical-host tuple and is rejected before any Redis presence/epoch write
+    // when it does not match the core that accepted the UDS connection.
+    if (opts.deploymentContract) {
+      if (hello.deploymentId !== opts.deploymentContract.deploymentId) {
+        clear()
+        return fail('deployment_mismatch')
+      }
+      if (hello.busId !== opts.deploymentContract.busId) {
+        clear()
+        return fail('bus_mismatch')
+      }
+      if (!hello.hostId || canonicalAlloyiumHostId(hello.hostId) !== opts.deploymentContract.hostId) {
+        clear()
+        return fail('host_mismatch')
+      }
+    }
 
+    const enrollment = await readTunnelEnrollment(opts.redis, hello.agentId)
+    if (enrollment && (hello.toolOnly !== true || hello.deploymentId !== enrollment.deployment_id || hello.busId !== enrollment.bus_id
+      || hello.hostId !== enrollment.host_id || hello.agentId !== `${enrollment.namespace}-${enrollment.host_id}-${enrollment.ordinal}`)) {
+      clear(); return fail('tunnel_identity_mismatch')
+    }
     const nonceBytes = new Uint8Array(opts.randomBytes(32))
     if (nonceBytes.length !== 32) {
       clear()
@@ -182,7 +241,8 @@ export async function runHello(opts: {
     }
 
     let nonce: Uint8Array | undefined = nonceBytes
-    opts.sendCtrl({ t: 'challenge', nonce: b64(nonceBytes) })
+    const signingReference = enrollment ? undefined : await Promise.race([publicSigningReferenceForPeer(opts.redis, hello.agentId), timeout])
+    opts.sendCtrl({ t: 'challenge', nonce: b64(nonceBytes), ...(signingReference ? { signingReference } : {}) })
 
     const auth = await recvWithDeadline()
     clear()
@@ -195,13 +255,14 @@ export async function runHello(opts: {
     const verifyBytes = nonce
     nonce = undefined
 
-    const key = await getVerifyKey(opts.redis, hello.agentId, opts.now())
-    if (!key) return fail('pubkey_unavailable')
+    const key = await getVerifyKey(opts.redis, hello.agentId, enrollment?.public_registry_key)
+    if (!key || (enrollment && enrollment.public_key_sha256 !== key.sha256)) return fail('pubkey_unavailable')
 
     const sig = fromB64(auth.sig)
     const sigOk = sig.length === 64 &&
-      await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, verifyBytes)
+      await crypto.subtle.verify({ name: 'Ed25519' }, key.key, new Uint8Array(sig), new Uint8Array(verifyBytes))
     if (!sigOk) return fail('bad_sig')
+    const publicKeySha256 = key.sha256
 
     if (hello.toolOnly !== true) {
       let presence: 'RECLAIMED' | 'DUP'
@@ -231,6 +292,14 @@ export async function runHello(opts: {
       epoch,
       toolOnly: hello.toolOnly === true,
       deliveryCapable: hello.caps?.includes('delivered') === true,
+      protocolVersion: hello.proto?.protocol_version,
+      protoFeatures: normalizeFeatureList(hello.proto?.features ?? []) ?? [],
+      app: normalizePeerAppMetadata(hello.proto?.app) ?? undefined,
+      inboxDbPath: hello.inboxDbPath,
+      deploymentId: hello.deploymentId,
+      busId: hello.busId,
+      hostId: hello.hostId ? canonicalAlloyiumHostId(hello.hostId) : undefined,
+      publicKeySha256,
     }
   } catch (e) {
     clear()

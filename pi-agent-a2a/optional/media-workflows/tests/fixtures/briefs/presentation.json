@@ -1,0 +1,8 @@
+{
+  "brief": "Explain Lantern's evidence-first workflow to technical and business stakeholders and secure approval for a bounded pilot.",
+  "audience": "Technical and business stakeholders",
+  "slideCount": 6,
+  "aspectRatio": "16:9",
+  "forceModel": "auto",
+  "idempotencyKey": "example-1"
+}

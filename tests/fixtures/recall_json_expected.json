@@ -1,0 +1,54 @@
+{
+  "explicit source and environment, default mode and limit": {
+    "text": "{\"ok\":true,\"count\":3,\"scope\":{\"sources\":[\"dev-agent\"],\"environments\":[\"dev\"]},\"hits\":[{\"source\":\"dev-agent\",\"slug\":\"notes/full\",\"type\":\"note\",\"title\":\"Full row\",\"snippet\":\"full guidance\",\"score\":0.5669693616181446,\"created_at\":\"2026-07-15T03:12:35Z\",\"updated_at\":\"2026-07-15T03:12:35Z\",\"environment\":\"dev\",\"status\":\"active\",\"authority\":\"verified\",\"freshness\":\"undated\",\"valid_from\":null,\"valid_until\":null,\"fresh_until\":null,\"supersedes\":[],\"superseded_by\":[],\"is_superseded\":false,\"body_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"body_etag\":\"\\\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\"\",\"body_bytes\":2102},{\"source\":\"dev-agent\",\"slug\":\"notes/long\",\"type\":\"note\",\"title\":\"Long snippet\",\"snippet\":\"---\\ntitle: \\\"x\\\"\\n---\\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\",\"score\":0.71,\"created_at\":\"2026-07-15T03:12:35Z\",\"updated_at\":\"2026-07-15T03:12:35Z\",\"environment\":\"dev\",\"status\":\"active\",\"authority\":\"verified\",\"freshness\":\"undated\",\"valid_from\":null,\"valid_until\":null,\"fresh_until\":null,\"supersedes\":[],\"superseded_by\":[],\"is_superseded\":false,\"body_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"body_etag\":\"\\\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\"\",\"body_bytes\":2102},{\"source\":\"dev-agent\",\"slug\":\"notes/sparse\",\"title\":\"Sparse\",\"snippet\":\"\",\"score\":0.3,\"supersedes\":[],\"superseded_by\":[],\"is_superseded\":false}]}",
+    "isError": false,
+    "requests": [
+      "{\"method\":\"POST\",\"path\":\"/api/search\",\"body\":{\"q\":\"guidance\",\"limit\":5,\"mode\":\"semantic\",\"source_ids\":[\"dev-agent\"],\"environments\":[\"dev\"],\"statuses\":[\"active\"],\"include_superseded\":false,\"include_stale\":false}}"
+    ]
+  },
+  "sources list and every filter": {
+    "text": "{\"ok\":true,\"count\":1,\"scope\":{\"sources\":[\"dev-agent\",\"dev-shared\"],\"environments\":[\"dev\",\"shared\"]},\"hits\":[{\"source\":\"dev-agent\",\"slug\":\"notes/full\",\"type\":\"note\",\"title\":\"Full row\",\"snippet\":\"full guidance\",\"score\":0.5669693616181446,\"created_at\":\"2026-07-15T03:12:35Z\",\"updated_at\":\"2026-07-15T03:12:35Z\",\"environment\":\"dev\",\"status\":\"active\",\"authority\":\"verified\",\"freshness\":\"undated\",\"valid_from\":null,\"valid_until\":null,\"fresh_until\":null,\"supersedes\":[],\"superseded_by\":[],\"is_superseded\":false,\"body_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"body_etag\":\"\\\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\"\",\"body_bytes\":2102}]}",
+    "isError": false,
+    "requests": [
+      "{\"method\":\"POST\",\"path\":\"/api/search\",\"body\":{\"q\":\"guidance\",\"limit\":7,\"mode\":\"fts\",\"source_ids\":[\"dev-agent\",\"dev-shared\"],\"environments\":[\"dev\",\"shared\"],\"statuses\":[\"active\",\"draft\"],\"include_superseded\":true,\"include_stale\":true,\"authorities\":[\"verified\"],\"max_age_days\":30,\"as_of\":\"2026-11-01T00:00:00Z\"}}"
+    ]
+  },
+  "default recall with skills (one environment allowed)": {
+    "text": "{\"ok\":true,\"count\":1,\"scope\":{\"sources\":[\"dev-agent\"],\"environments\":[\"dev\"]},\"hits\":[{\"source\":\"dev-agent\",\"slug\":\"notes/full\",\"type\":\"note\",\"title\":\"Full row\",\"snippet\":\"full guidance\",\"score\":0.5669693616181446,\"created_at\":\"2026-07-15T03:12:35Z\",\"updated_at\":\"2026-07-15T03:12:35Z\",\"environment\":\"dev\",\"status\":\"active\",\"authority\":\"verified\",\"freshness\":\"undated\",\"valid_from\":null,\"valid_until\":null,\"fresh_until\":null,\"supersedes\":[],\"superseded_by\":[],\"is_superseded\":false,\"body_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"body_etag\":\"\\\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\"\",\"body_bytes\":2102}],\"skills\":[{\"ref\":\"fleet/forgejo-merge\",\"name\":\"forgejo-merge\",\"owner\":\"fleet\",\"authority\":\"verified\",\"updated_at\":\"2026-09-12T00:00:00Z\",\"score\":0.71,\"summary\":\"Merge a pull request with the Forgejo API.\",\"corrects\":null,\"also\":1},{\"ref\":\"legacy/never-trust-merge-stdout\",\"name\":\"never-trust-merge-stdout\",\"owner\":\"legacy\",\"authority\":\"unverified\",\"updated_at\":\"2026-09-12T00:00:00Z\",\"score\":0.66,\"summary\":\"Count the parents of the commit.\",\"corrects\":null},{\"ref\":\"agent-c/fix-merge\",\"name\":\"fix-merge\",\"owner\":\"agent-c\",\"authority\":\"unverified\",\"updated_at\":\"2026-09-12T00:00:00Z\",\"score\":0.66,\"summary\":null,\"summary_error\":\"not_found\",\"corrects\":\"legacy/never-trust-merge-stdout\"}]}",
+    "isError": false,
+    "requests": [
+      "{\"method\":\"GET\",\"path\":\"/md/dev-skills/skillpacks/agent-c/fix-merge\"}",
+      "{\"method\":\"GET\",\"path\":\"/md/dev-skills/skillpacks/fleet/forgejo-merge\"}",
+      "{\"method\":\"GET\",\"path\":\"/md/dev-skills/skillpacks/never-trust-merge-stdout\"}",
+      "{\"method\":\"POST\",\"path\":\"/api/search\",\"body\":{\"q\":\"merge a pull request\",\"limit\":5,\"mode\":\"semantic\",\"source_ids\":[\"dev-agent\"],\"environments\":[\"dev\"],\"statuses\":[\"active\"],\"include_superseded\":false,\"include_stale\":false}}",
+      "{\"method\":\"POST\",\"path\":\"/api/search\",\"body\":{\"statuses\":[\"active\"],\"include_superseded\":false,\"include_stale\":false,\"q\":\"merge a pull request\",\"mode\":\"semantic\",\"limit\":10,\"source_ids\":[\"dev-skills\"],\"environments\":[\"dev\"]}}"
+    ]
+  },
+  "default recall, skills search fails": {
+    "text": "{\"ok\":true,\"count\":1,\"scope\":{\"sources\":[\"dev-agent\"],\"environments\":[\"dev\"]},\"hits\":[{\"source\":\"dev-agent\",\"slug\":\"notes/full\",\"type\":\"note\",\"title\":\"Full row\",\"snippet\":\"full guidance\",\"score\":0.5669693616181446,\"created_at\":\"2026-07-15T03:12:35Z\",\"updated_at\":\"2026-07-15T03:12:35Z\",\"environment\":\"dev\",\"status\":\"active\",\"authority\":\"verified\",\"freshness\":\"undated\",\"valid_from\":null,\"valid_until\":null,\"fresh_until\":null,\"supersedes\":[],\"superseded_by\":[],\"is_superseded\":false,\"body_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"body_etag\":\"\\\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\\"\",\"body_bytes\":2102}],\"skills_error\":\"http_500: {\\\"detail\\\":\\\"down\\\"}\"}",
+    "isError": false,
+    "requests": [
+      "{\"method\":\"POST\",\"path\":\"/api/search\",\"body\":{\"q\":\"merge\",\"limit\":5,\"mode\":\"semantic\",\"source_ids\":[\"dev-agent\"],\"environments\":[\"dev\"],\"statuses\":[\"active\"],\"include_superseded\":false,\"include_stale\":false}}",
+      "{\"method\":\"POST\",\"path\":\"/api/search\",\"body\":{\"statuses\":[\"active\"],\"include_superseded\":false,\"include_stale\":false,\"q\":\"merge\",\"mode\":\"semantic\",\"limit\":10,\"source_ids\":[\"dev-skills\"],\"environments\":[\"dev\"]}}"
+    ]
+  },
+  "notes search returns no list": {
+    "text": "{\"ok\":true,\"count\":0,\"scope\":{\"sources\":[\"dev-agent\"],\"environments\":[\"dev\"]},\"hits\":[]}",
+    "isError": false,
+    "requests": [
+      "{\"method\":\"POST\",\"path\":\"/api/search\",\"body\":{\"q\":\"merge\",\"limit\":5,\"mode\":\"semantic\",\"source_ids\":[\"dev-agent\"],\"environments\":[\"dev\"],\"statuses\":[\"active\"],\"include_superseded\":false,\"include_stale\":false}}"
+    ]
+  },
+  "notes search fails": {
+    "text": "{\"ok\":false,\"error\":\"http_503: {\\\"detail\\\":\\\"down\\\"}\"}",
+    "isError": true,
+    "requests": [
+      "{\"method\":\"POST\",\"path\":\"/api/search\",\"body\":{\"q\":\"merge\",\"limit\":5,\"mode\":\"semantic\",\"source_ids\":[\"dev-agent\"],\"environments\":[\"dev\"],\"statuses\":[\"active\"],\"include_superseded\":false,\"include_stale\":false}}"
+    ]
+  },
+  "source not allowed": {
+    "text": "{\"ok\":false,\"error\":\"source_not_allowed: prod-agent\"}",
+    "isError": true,
+    "requests": []
+  }
+}

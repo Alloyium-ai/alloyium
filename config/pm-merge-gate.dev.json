@@ -1,0 +1,19 @@
+{
+  "base_prefixes": [
+    "release-"
+  ],
+  "merge_actor": "agent-orchestrator",
+  "reviewer_logins": {
+    "code": [
+      "agent-code-reviewer"
+    ],
+    "security": [
+      "agent-security-auditor"
+    ]
+  },
+  "required_contexts": [
+    "pr-test / unit (pull_request)"
+  ],
+  "review_page_size": 100,
+  "max_review_pages": 1000
+}

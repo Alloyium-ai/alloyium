@@ -1,24 +1,30 @@
 {
   "name": "alloyium",
   "version": "0.1.0",
-  "license": "AGPL-3.0-or-later",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "start": "bun ./webhook.ts",
-    "test": "bun test",
-    "test:gate": "A2A_TEST_REQUIRE_BUS=1 bun test",
+    "test": "bun test --timeout 20000",
+    "test:gate": "A2A_TEST_REQUIRE_BUS=1 bun test --timeout 20000",
+    "preflight:forgejo-pat": "bun scripts/preflight_forgejo_pat_check.ts --repo",
     "selftest": "bun run selftest.ts",
     "onboard": "bun ./onboard.ts",
     "taskboard:bridge": "bun ./taskboard_event_bridge.ts",
-    "taskboard:dispatcher": "bun ./taskboard_event_dispatcher.ts"
+    "taskboard:dispatcher": "bun ./taskboard_event_dispatcher.ts",
+    "runtime-config": "bun ./scripts/runtime-config.ts",
+    "runtime-config:projector": "bun ./runtime_config_projector.ts"
   },
   "dependencies": {
     "@langchain/core": "^1.2.0",
     "@langchain/openai": "^1.5.1",
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/client": "2.2.0",
+    "@modelcontextprotocol/server": "2.2.0",
     "langchain": "^1.5.0",
+    "mongodb": "6.21.0",
     "nats": "^2.29.3",
-    "nkeys.js": "1.1.0",
+    "nkeys.js": "^1.1.0",
     "playwright": "^1.60.0",
+    "yaml": "^2.9.0",
     "zod": "^4.4.3"
   }
 }

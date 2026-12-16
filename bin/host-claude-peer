@@ -21,11 +21,17 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$ROOT"
 
 AGENT="${AGENT:-host-claude-$(hostname -s 2>/dev/null || hostname)}"
-ENV_FILE="$ROOT/a2a-host/$AGENT.a2a.env"
+[[ "$AGENT" =~ ^[a-z0-9-]{1,64}$ ]] || { echo 'Invalid agent id' >&2; exit 2; }
+resolved_paths="$(bun runtime_paths.ts)"
+local_path() { bun -e 'console.log(JSON.parse(process.argv[1])[process.argv[2]])' "$resolved_paths" "$1"; }
+ENV_FILE="$(local_path identities)/$AGENT.a2a.env"
+if [[ ! -f "$ENV_FILE" && -f "$ROOT/a2a-host/$AGENT.a2a.env" ]]; then
+  ENV_FILE="$ROOT/a2a-host/$AGENT.a2a.env"
+fi
 SHIM="${A2A_SHIM_BIN:-$HOME/.local/bin/a2a-shim-alloyium-e2e}"
-CORE_SOCK="${A2A_CORE_SOCK:-/run/a2a-core/core.sock}"
-RUNDIR="$HOME/.local/state/alloyium/$AGENT"          # generated control files (kept off the workspace)
-WORKDIR="${CLAUDE_AGENT_CWD:-$ROOT/data/workspace}"   # session cwd = shared host workspace
+CORE_SOCK="$(local_path socket)"
+RUNDIR="$(local_path state)/$AGENT"          # generated control files (kept off the workspace)
+WORKDIR="${CLAUDE_AGENT_CWD:-$(local_path workspace)}"   # session cwd = shared host workspace
 MODEL="${CLAUDE_AGENT_MODEL:-opus}"
 EFFORT="${CLAUDE_AGENT_EFFORT:-high}"
 SESSION="${TMUX_SESSION:-host-claude}"

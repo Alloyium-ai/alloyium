@@ -1,0 +1,12 @@
+{
+  "schema": "alloyium.publish-guard.guard.v1",
+  "limits": {
+    "max_commits": 500,
+    "git_output_bytes": 67108864,
+    "git_timeout_ms": 120000
+  },
+  "ancestry": {
+    "remote_ref_prefix": "refs/remotes/origin/",
+    "protected_branch_patterns": ["release-*", "main"]
+  }
+}

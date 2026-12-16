@@ -1,0 +1,21 @@
+Alloyium Pi A2A bridge
+
+Selected repository: pi-agent-a2a
+Selected base: release-01.09.26a, 295c6732a9083cc7ad5c08d850e587acff7a87c1
+
+The release owner selected GNU AGPL version 3 only (AGPL-3.0-only) for
+this repository and bridge package. The full license text accompanies
+this package as LICENSE and is identical to the repository root LICENSE.
+The source distribution includes this package. npm publication is disabled.
+
+The optional subagent extension is separate from this package. The source
+distribution includes its MIT license and provenance in optional/subagent/.
+The existing provenance document remains unchanged in the source repository.
+
+Host dependencies are not bundled. Pi 1.8.0 and typebox 1.1.38 declare MIT
+licenses in their own package metadata. Their original notices remain with
+those host packages. The shim and core are separate release artifacts.
+
+The optional media extension uses pptxgenjs 4.0.1 and typebox 1.1.38.
+Both dependencies are MIT licensed and installed separately via Bun.
+Their license notices are distributed with their respective packages.

@@ -1,0 +1,28 @@
+{
+  "_comment": [
+    "Codex CLI resolver settings for the codex-gw image build (ticket 12624).",
+    "",
+    "CI resolves the newest stable release of npm_package from npm_registry once per build and passes it",
+    "to docker/gateway-codex/Dockerfile as the exact CODEX_CLI_VERSION. The image label",
+    "ai.alloyium.codex.cli_version, the image ENV and the image tag then name the installed CLI.",
+    "There is no version floor and no version gate (operator decision 2026-10-12).",
+    "",
+    "Reader: codex_cli_version.ts. It fails with a reason code when a field is missing or invalid.",
+    "",
+    "npm_parser names the ONE npm release that installs the CLI and parses CODEX_CLI_VERSION, and the",
+    "npm-package-arg and semver releases that it bundles (SA review 6469). scripts/install-npm-parser.sh",
+    "installs exactly this npm from npm_registry and stops the build unless npm --version and the bundled",
+    "npm-package-arg and semver equal these values. codex_cli_version.ts and tests/helpers/npm_spec_type.ts",
+    "copy their version rules from these releases and refer to these fields by name. This field is the only",
+    "place that holds the release numbers; a unit test fails if any other tracked file holds them. To move",
+    "to another npm release, change this field and re-check the copied rules against that release."
+  ],
+  "npm_package": "@openai/codex",
+  "npm_registry": "https://registry.npmjs.org",
+  "npm_registry_timeout_ms": 30000,
+  "npm_parser": {
+    "npm": "10.9.8",
+    "npm_package_arg": "12.0.2",
+    "semver": "7.7.4"
+  }
+}

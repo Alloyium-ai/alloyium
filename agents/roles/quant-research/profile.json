@@ -1,0 +1,25 @@
+{
+  "schema": "a2a.agent.profile.v1",
+  "profile_id": "quant-research",
+  "role": "quant-research",
+  "display_name": "Quant Research",
+  "soul": {
+    "path": "SOUL.md",
+    "required": true,
+    "max_bytes": 24576,
+    "inject": "bootstrap"
+  },
+  "prompt": {
+    "bootstrap_once": true,
+    "max_bootstrap_bytes": 32768,
+    "max_turn_header_bytes": 2048,
+    "path": "PROMPT.md",
+    "required": true,
+    "max_bytes": 24576
+  },
+  "memory": {
+    "namespace": "roles/quant-research",
+    "save_skills": true,
+    "startup_recall": []
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "alloyium.oneshot.endpoint-registry.v1",
+  "default_alias": "east",
+  "endpoints": [
+    { "alias": "east", "model": "east-llm" },
+    { "alias": "west", "model": "west-llm" },
+    { "alias": "nodea", "model": "nodea-llm" },
+    { "alias": "north", "model": "north-llm" }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "$comment": "Settings of the Forgejo event consumer. The one source of its rules: forgejo_event_consumer_config.ts validates with this file, and sample-owner/example-cluster CI validates each overlay settings.json with a byte copy. Node types: object (keys), text (pattern), whole (min, max), list (min, max, item pattern), enum (values). restart=true marks a field the process reads only at start: a change ends the process cleanly. A check compares two operands of field values and numbers: an array is the product of its terms, or an object with a \"sum\" key holds the products to add.",
+  "id": "alloyium.forgejo-event-consumer.settings.v2",
+  "root": {
+    "type": "object",
+    "keys": {
+      "nats": {
+        "type": "object",
+        "keys": {
+          "url": { "type": "text", "pattern": "^nats://[A-Za-z0-9.-]+:[0-9]{1,5}$", "restart": true },
+          "stream": { "type": "text", "pattern": "^[A-Za-z0-9_-]{1,64}$", "restart": true },
+          "subject_prefix": { "type": "text", "pattern": "^[A-Za-z0-9_-]{1,64}(\\.[A-Za-z0-9_-]{1,64}){0,7}$", "restart": true },
+          "durable": { "type": "text", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$", "restart": true },
+          "connect_timeout_ms": { "type": "whole", "min": 100, "max": 60000, "restart": true }
+        }
+      },
+      "redis": {
+        "type": "object",
+        "keys": {
+          "url": { "type": "text", "pattern": "^rediss?://[A-Za-z0-9.-]+:[0-9]{1,5}(/[0-9]{1,2})?$", "restart": true }
+        }
+      },
+      "intake": {
+        "type": "object",
+        "keys": {
+          "prefix": { "type": "text", "pattern": "^oneshot:([A-Za-z0-9_-]{1,32}:){0,4}$", "restart": true },
+          "requester": { "type": "text", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+          "endpoint": { "type": "text", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(,[A-Za-z0-9][A-Za-z0-9._-]{0,63}){0,15}$" },
+          "record_ttl_days": { "type": "whole", "min": 1, "max": 365 }
+        }
+      },
+      "scope": {
+        "type": "object",
+        "keys": {
+          "repos": { "type": "list", "min": 1, "max": 1000, "item": "^(\\*|[A-Za-z0-9*][A-Za-z0-9_.*-]{0,99}/[A-Za-z0-9*][A-Za-z0-9_.*-]{0,99})$" },
+          "exclude_repos": { "type": "list", "min": 0, "max": 1000, "item": "^(\\*|[A-Za-z0-9*][A-Za-z0-9_.*-]{0,99}/[A-Za-z0-9*][A-Za-z0-9_.*-]{0,99})$" },
+          "base_patterns": { "type": "list", "min": 1, "max": 100, "item": "^(?!.*\\.\\.)(?!.*//)(?!.*/\\.)(?!.*\\.lock(/|$))[A-Za-z0-9*][A-Za-z0-9._/*-]{0,199}(?<![/.])$" },
+          "code_reviewer_login": { "type": "text", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$" },
+          "security_auditor_login": { "type": "text", "optional": true, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$" }
+        }
+      },
+      "trust": {
+        "type": "object",
+        "keys": {
+          "publisher": { "type": "text", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+          "public_keys": { "type": "list", "min": 1, "max": 4, "item": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$" }
+        }
+      },
+      "forgejo": {
+        "type": "object",
+        "keys": {
+          "url": { "type": "text", "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$" },
+          "token_file": { "type": "text", "pattern": "^(/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}){1,8}$" },
+          "timeout_ms": { "type": "whole", "min": 100, "max": 60000 }
+        }
+      },
+      "consumer": {
+        "type": "object",
+        "keys": {
+          "ack_wait_seconds": { "type": "whole", "min": 5, "max": 3600 },
+          "max_deliver": { "type": "whole", "min": 1, "max": 1000 },
+          "max_ack_pending": { "type": "whole", "min": 1, "max": 10000 }
+        }
+      },
+      "fetch": {
+        "type": "object",
+        "keys": {
+          "batch": { "type": "whole", "min": 1, "max": 256 },
+          "expires_ms": { "type": "whole", "min": 1000, "max": 300000 }
+        }
+      },
+      "retry": {
+        "type": "object",
+        "keys": {
+          "base_seconds": { "type": "whole", "min": 1, "max": 3600 },
+          "max_seconds": { "type": "whole", "min": 1, "max": 86400 }
+        }
+      },
+      "health": {
+        "type": "object",
+        "keys": {
+          "port": { "type": "whole", "min": 1024, "max": 65535, "restart": true },
+          "stale_after_seconds": { "type": "whole", "min": 10, "max": 3600 }
+        }
+      },
+      "verdict": {
+        "type": "object",
+        "optional": true,
+        "$comment": "Isolated verdict delivery to the originating agent (ticket 14643). Absent or enabled=off: no verdict consumption, no intents written. The section is additive: an existing settings file stays valid without it.",
+        "keys": {
+          "enabled": { "type": "enum", "values": ["off", "on"], "restart": true },
+          "repos": { "type": "list", "min": 1, "max": 200, "item": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$" },
+          "environment": { "type": "text", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$", "restart": true },
+          "requester": { "type": "text", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "restart": true },
+          "durable": { "type": "text", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$", "restart": true },
+          "signing_key_file": { "type": "text", "pattern": "^(/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}){1,8}$", "restart": true },
+          "bus_nats_url": { "type": "text", "pattern": "^nats://[A-Za-z0-9.-]+:[0-9]{1,5}$", "restart": true },
+          "bus_redis_url": { "type": "text", "pattern": "^rediss?://[A-Za-z0-9.-]+:[0-9]{1,5}(/[0-9]{1,2})?$", "restart": true },
+          "record_ttl_days": { "type": "whole", "min": 1, "max": 365 }
+        }
+      },
+      "log_level": { "type": "enum", "values": ["debug", "info", "warn", "error"] }
+    }
+  },
+  "checks": [
+    { "left": ["retry.base_seconds"], "op": "<=", "right": ["retry.max_seconds"], "message": "retry.max_seconds must not be below retry.base_seconds" },
+    { "left": ["fetch.expires_ms"], "op": "<", "right": ["health.stale_after_seconds", 1000], "message": "health.stale_after_seconds must be longer than fetch.expires_ms" },
+    { "left": ["fetch.batch", "forgejo.timeout_ms", 2], "op": "<", "right": ["consumer.ack_wait_seconds", 1000], "message": "consumer.ack_wait_seconds must be longer than fetch.batch x 2 x forgejo.timeout_ms (two Forgejo reads per message)" },
+    { "left": { "sum": [["fetch.expires_ms"], ["fetch.batch", "forgejo.timeout_ms", 2]] }, "op": "<", "right": ["health.stale_after_seconds", 1000], "message": "health.stale_after_seconds must be longer than fetch.expires_ms + fetch.batch x 2 x forgejo.timeout_ms (one fetch round must not outlive the health stale window)" }
+  ]
+}

@@ -1,0 +1,108 @@
+[
+  {
+    "producer_head": "a292f71feab0f338801b853a3ba4fd4c50c63901",
+    "handler_sha256": "f2a3b91e974ee7fc0915a61e3d0c4b4c71e5435325bcc89fdebb4e023450a6f7",
+    "kind": "corrected",
+    "pages": [
+      {
+        "items": [
+          {
+            "id": 1,
+            "task_id": 13330,
+            "status": "satisfied"
+          },
+          {
+            "id": 3,
+            "task_id": 13330,
+            "status": "satisfied"
+          }
+        ],
+        "limit": 2,
+        "cursor": null,
+        "next_cursor": "3"
+      },
+      {
+        "items": [
+          {
+            "id": 8,
+            "task_id": 13330,
+            "status": "requires_changes"
+          },
+          {
+            "id": 13,
+            "task_id": 13330,
+            "status": "satisfied"
+          }
+        ],
+        "limit": 2,
+        "cursor": "3",
+        "next_cursor": "13"
+      },
+      {
+        "items": [
+          {
+            "id": 21,
+            "task_id": 13330,
+            "status": "satisfied"
+          }
+        ],
+        "limit": 2,
+        "cursor": "13",
+        "next_cursor": null
+      }
+    ]
+  },
+  {
+    "producer_head": "2cafec8e16ad2cde972ff6d707fa3352d888a75f",
+    "handler_sha256": "e5b4a86b87e22fcdfb7a76befe886e0a1caaeaa537f947e3d5c42ffb7818209e",
+    "kind": "lookahead",
+    "pages": [
+      {
+        "items": [
+          {
+            "id": 1,
+            "task_id": 13330,
+            "status": "satisfied"
+          },
+          {
+            "id": 3,
+            "task_id": 13330,
+            "status": "satisfied"
+          }
+        ],
+        "limit": 2,
+        "cursor": null,
+        "next_cursor": "8"
+      },
+      {
+        "items": [
+          {
+            "id": 8,
+            "task_id": 13330,
+            "status": "requires_changes"
+          },
+          {
+            "id": 13,
+            "task_id": 13330,
+            "status": "satisfied"
+          }
+        ],
+        "limit": 2,
+        "cursor": "3",
+        "next_cursor": "21"
+      },
+      {
+        "items": [
+          {
+            "id": 21,
+            "task_id": 13330,
+            "status": "satisfied"
+          }
+        ],
+        "limit": 2,
+        "cursor": "13",
+        "next_cursor": null
+      }
+    ]
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
+    "strict": true, "allowImportingTsExtensions": true, "skipLibCheck": true,
+    "types": ["node"], "resolveJsonModule": true, "noEmit": true
+  },
+  "include": ["extensions/**/*.ts","optional/subagent/*.ts","optional/adaptive-compaction.ts","packages/pi-a2a/extensions/**/*.ts"]
+}

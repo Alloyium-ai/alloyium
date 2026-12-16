@@ -1,0 +1,12 @@
+{
+  "_comment": [
+    "Canonical bootstrap defaults for unmanaged Codex and offline planning.",
+    "Managed standing gateways and launcher defaults read codex.default.model and codex.default.effort from the signed configuration plane.",
+    "Authorized explicit model/effort selections and exact per-agent rows override deployment defaults.",
+    "portal_langchain_model belongs to the separate portal LangChain agent and remains independent.",
+    "No model-name allowlist is applied; the Codex CLI or provider rejects an unknown model."
+  ],
+  "default_model": "gpt-6.1-sol",
+  "default_effort": "high",
+  "portal_langchain_model": "gpt-5.5"
+}

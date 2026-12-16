@@ -1,0 +1,24 @@
+{
+  "name": "alloyium-pi-host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "engines": {"node": ">=22.19.0"},
+  "scripts": {
+    "test": "npm run test:host && npm run test:portable && npm run test:config && npm run test:extensions",
+    "test:extensions": "node optional/tests/adaptive-compaction-unit.mjs && node optional/tests/adaptive-compaction-e2e.mjs && node --test optional/tests/subagent.test.mjs",
+    "test:host": "node tests/harness/all.mjs",
+    "test:portable": "node tests/portable-harness/all.mjs",
+    "test:config": "node --test tests/package/live-config.test.mjs tests/package/managed-compat.test.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "typebox": "1.1.38"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "typescript": "5.9.3"
+  }
+}

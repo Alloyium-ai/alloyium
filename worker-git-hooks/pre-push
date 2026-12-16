@@ -1,0 +1,6 @@
+#!/bin/sh
+# Launched-worker branch scope (ticket 13446). The launcher sets core.hooksPath to this directory.
+# git passes the remote name and URL as arguments and the refs on stdin. The guard runs from its own
+# directory so bun never loads a bunfig or .env file of the repository that is being pushed.
+cd "$(dirname "$0")/.." || exit 1
+exec bun ./worker_push_guard.ts "$@"

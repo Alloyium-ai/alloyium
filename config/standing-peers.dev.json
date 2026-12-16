@@ -1,0 +1,112 @@
+{
+  "schema": "a2a.standing-peers.v1",
+  "peers": [
+    {
+      "agent_id": "codex-policy-xhigh-canary",
+      "kind": "canary",
+      "effort": "xhigh",
+      "role": "developer",
+      "label": "standing xhigh policy canary"
+    },
+    {
+      "agent_id": "codex-policy-max-canary",
+      "kind": "canary",
+      "effort": "max",
+      "role": "developer",
+      "label": "standing max policy canary"
+    },
+    {
+      "agent_id": "codex-policy-ultra-canary",
+      "kind": "canary",
+      "effort": "ultra",
+      "role": "developer",
+      "label": "standing ultra policy canary"
+    },
+    {
+      "agent_id": "agent-orchestrator",
+      "kind": "orchestrator",
+      "effort": "xhigh",
+      "role": "orchestrator",
+      "label": "standing orchestrator",
+      "launch_authority": {
+        "actor": "release-policy",
+        "reason": "Standing orchestrator launch authority; existing release-policy grant."
+      }
+    },
+    {
+      "agent_id": "codex-companion-1",
+      "kind": "partner",
+      "effort": "xhigh",
+      "role": "developer",
+      "label": "standing Companion partner"
+    },
+    {
+      "agent_id": "codex-gw-quant-crypto",
+      "kind": "partner",
+      "effort": "xhigh",
+      "role": "developer",
+      "label": "standing quant-crypto worker"
+    },
+    {
+      "agent_id": "agent-1-pm",
+      "kind": "pm",
+      "effort": "xhigh",
+      "role": "project-manager",
+      "label": "standing agent-1-pm"
+    },
+    {
+      "agent_id": "agent-1-pm-6",
+      "kind": "pm",
+      "effort": "xhigh",
+      "role": "project-manager",
+      "label": "standing agent-1-pm-6",
+      "launch_authority": {
+        "actor": "Dan",
+        "reason": "Standing pm launch authority; existing release-policy grant."
+      }
+    },
+    {
+      "agent_id": "agent-1-pm-7",
+      "kind": "pm",
+      "effort": "xhigh",
+      "role": "project-manager",
+      "label": "standing agent-1-pm-7",
+      "launch_authority": {
+        "actor": "Dan",
+        "reason": "Standing pm launch authority; existing release-policy grant."
+      }
+    },
+    {
+      "agent_id": "agent-1-pm-8",
+      "kind": "pm",
+      "effort": "xhigh",
+      "role": "project-manager",
+      "label": "standing agent-1-pm-8",
+      "launch_authority": {
+        "actor": "Dan",
+        "reason": "Standing pm launch authority; existing release-policy grant."
+      }
+    },
+    {
+      "agent_id": "agent-1-pm-9",
+      "kind": "pm",
+      "effort": "xhigh",
+      "role": "project-manager",
+      "label": "standing agent-1-pm-9",
+      "launch_authority": {
+        "actor": "Dan",
+        "reason": "Standing pm launch authority; existing release-policy grant."
+      }
+    }
+  ],
+  "pm_contract_defaults": {
+    "kind": "pm",
+    "effort": "xhigh",
+    "role": "project-manager",
+    "label_prefix": "standing ",
+    "launch_authority": {
+      "actor": "Dan",
+      "reason": "PM access parity: a2a/decisions/pm-instances-full-access-20261101"
+    }
+  }
+}

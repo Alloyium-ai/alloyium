@@ -1,0 +1,85 @@
+[
+  {
+    "subject": "cto",
+    "role": "portfolio_reader",
+    "anchors": [
+      "root"
+    ],
+    "descendants": true,
+    "state": "approved_demo",
+    "agent_template": "bounded_brief"
+  },
+  {
+    "subject": "cfo",
+    "role": "portfolio_reader",
+    "anchors": [
+      "finance"
+    ],
+    "descendants": true,
+    "state": "approved_demo",
+    "agent_template": "bounded_brief"
+  },
+  {
+    "subject": "chro",
+    "role": "portfolio_reader",
+    "anchors": [
+      "people"
+    ],
+    "descendants": true,
+    "state": "approved_demo",
+    "agent_template": "bounded_brief"
+  },
+  {
+    "subject": "ceo",
+    "role": "portfolio_reader",
+    "anchors": [
+      "root"
+    ],
+    "descendants": true,
+    "state": "proposed",
+    "agent_template": "bounded_brief"
+  },
+  {
+    "subject": "coo",
+    "role": "portfolio_reader",
+    "anchors": [
+      "operations",
+      "procurement",
+      "workplace"
+    ],
+    "descendants": true,
+    "state": "proposed",
+    "agent_template": "bounded_brief"
+  },
+  {
+    "subject": "cio",
+    "role": "portfolio_reader",
+    "anchors": [
+      "it"
+    ],
+    "descendants": true,
+    "state": "proposed",
+    "agent_template": "bounded_brief"
+  },
+  {
+    "subject": "ciso",
+    "role": "portfolio_reader",
+    "anchors": [
+      "security"
+    ],
+    "descendants": true,
+    "state": "proposed",
+    "agent_template": "bounded_brief"
+  },
+  {
+    "subject": "cro",
+    "role": "portfolio_reader",
+    "anchors": [
+      "sales",
+      "customer"
+    ],
+    "descendants": true,
+    "state": "proposed",
+    "agent_template": "bounded_brief"
+  }
+]

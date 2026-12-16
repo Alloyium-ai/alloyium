@@ -1,0 +1,38 @@
+{
+  "cli_version": "0.160.0",
+  "command": "codex app-server generate-ts --experimental",
+  "roots": [
+    "v2/TurnStartParams.ts",
+    "v2/ModelAccessPrograms.ts"
+  ],
+  "files": [
+    "AbsolutePathBuf.ts",
+    "CollaborationMode.ts",
+    "FunctionCallOutputBody.ts",
+    "FunctionCallOutputContentItem.ts",
+    "ImageDetail.ts",
+    "LegacyAppPathString.ts",
+    "ModeKind.ts",
+    "MultiAgentMode.ts",
+    "Personality.ts",
+    "ReasoningEffort.ts",
+    "ReasoningSummary.ts",
+    "Settings.ts",
+    "serde_json/JsonValue.ts",
+    "v2/AdditionalContextEntry.ts",
+    "v2/AdditionalContextKind.ts",
+    "v2/ApprovalsReviewer.ts",
+    "v2/AskForApproval.ts",
+    "v2/ByteRange.ts",
+    "v2/CyberAccessProgram.ts",
+    "v2/ModelAccessPrograms.ts",
+    "v2/NetworkAccess.ts",
+    "v2/SandboxPolicy.ts",
+    "v2/TextElement.ts",
+    "v2/TurnEnvironmentParams.ts",
+    "v2/TurnStartParams.ts",
+    "v2/TurnToolOutput.ts",
+    "v2/UserInput.ts"
+  ],
+  "checksums": "../../SHA256SUMS"
+}

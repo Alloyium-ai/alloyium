@@ -1,0 +1,51 @@
+[project]
+name = "agent-brain-notepad"
+version = "0.1.0"
+description = "Local memory brain with source-scoped notes, knowledge graph links, an agent API, and a human web UI."
+readme = "README.md"
+requires-python = ">=3.13"
+license = { file = "LICENSE" }
+keywords = ["agent-memory", "alloyium", "fastapi", "knowledge-graph", "mcp", "rag"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Framework :: FastAPI",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.13",
+  "Typing :: Typed",
+]
+dependencies = [
+  "fastapi>=0.115,<1.0",
+  "uvicorn[standard]>=0.34,<1.0",
+  "pydantic>=2.10,<3.0",
+  "PyYAML>=6.0,<7.0",
+  "requests>=2.31,<3.0",
+]
+
+[project.optional-dependencies]
+agent-kai = [
+  "langchain-core>=1.2.22,<2.0",
+]
+test = [
+  "pytest>=8.0,<9.0",
+  "httpx>=0.27,<1.0",
+]
+
+[project.scripts]
+brain-notepad = "brain_notepad.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["brain_notepad*"]
+
+[tool.setuptools.package-data]
+brain_notepad = ["LICENSE", "py.typed", "static/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,8 @@
+/build/
+/build-tmp/
+/evidence/
+/web/node_modules/
+/web/dist/
+
+!/docs/evidence/control-20261012/logs/
+!/docs/evidence/control-20261012/logs/*.log

@@ -1,0 +1,22 @@
+[
+  {
+    "kind": "concepts",
+    "name": "independent-review.md",
+    "sha256": "8140a38615fbc058552c52860bd26fd4188f6cea8310007b8eb344c1ecacf1d1"
+  },
+  {
+    "kind": "docs",
+    "name": "self-learning.md",
+    "sha256": "0315fc0d23e1fe17b672846c720c65f7400abff6d3656cf4448ee1a09c81c052"
+  },
+  {
+    "kind": "scripts",
+    "name": "checksum.sh",
+    "sha256": "4423a1ef5966ed9c32b657481b691492c8fa0c5650277183dc718ff896a6950d"
+  },
+  {
+    "kind": "skills",
+    "name": "verify-a-change.md",
+    "sha256": "eb3eccf6c0cf773ebe9a690269d92c4e7421714759f23b196c7993f81e5c72e6"
+  }
+]

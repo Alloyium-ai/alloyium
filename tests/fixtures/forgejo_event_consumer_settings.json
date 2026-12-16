@@ -1,0 +1,56 @@
+{
+  "nats": {
+    "url": "nats://192.0.2.45:4222",
+    "stream": "FORGEJO_EVENTS",
+    "subject_prefix": "forgejo.v1",
+    "durable": "forgejo-event-consumer-dev",
+    "connect_timeout_ms": 5000
+  },
+  "redis": {
+    "url": "redis://192.0.2.45:16379"
+  },
+  "intake": {
+    "prefix": "oneshot:",
+    "requester": "forgejo-event-consumer-dev",
+    "endpoint": "east,west",
+    "record_ttl_days": 30
+  },
+  "scope": {
+    "repos": [
+      "example-team/oneshot-sandbox",
+      "example-team/example-research",
+      "example-team/example-signal",
+      "example-team/disk-retention"
+    ],
+    "exclude_repos": [],
+    "base_patterns": ["release-*"],
+    "code_reviewer_login": "agent-code-reviewer"
+  },
+  "trust": {
+    "publisher": "forgejo-event-bridge",
+    "public_keys": ["Zy8L5q+d/g/YLJbl9g2zIZjN723Q6AqK/Z3btOL6SwM="]
+  },
+  "forgejo": {
+    "url": "https://forge.example.invalid",
+    "token_file": "/etc/forgejo-event-consumer-token/forgejo-read-token",
+    "timeout_ms": 2000
+  },
+  "consumer": {
+    "ack_wait_seconds": 60,
+    "max_deliver": 50,
+    "max_ack_pending": 100
+  },
+  "fetch": {
+    "batch": 10,
+    "expires_ms": 30000
+  },
+  "retry": {
+    "base_seconds": 5,
+    "max_seconds": 300
+  },
+  "health": {
+    "port": 8080,
+    "stale_after_seconds": 120
+  },
+  "log_level": "info"
+}

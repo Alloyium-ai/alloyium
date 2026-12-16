@@ -26,10 +26,10 @@ Usage:
 Common fresh-clone flow:
   bin/alloyium init
   bin/alloyium up full-codex
-  bin/alloyium verify
+  bin/alloyium verify full-codex
 
 Useful overrides:
-  A2A_PORTAL_BIND=0.0.0.0 bin/alloyium up full-codex
+  A2A_PORTAL_BIND=127.0.0.1 bin/alloyium up full-codex
   BRAIN_URL=http://brain-host:8787 bin/alloyium up full-codex
   ALLOYIUM_FULL_CODEX_AGENT_ID=my-codex-node bin/alloyium launch full-codex --replace
 EOF
@@ -44,22 +44,21 @@ compose_core() {
   docker compose -f compose.yaml "$@"
 }
 
-running_launcher_token() {
-  docker inspect alloyium-a2a-launcher-1 --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
-    | awk -F= '$1=="A2A_LAUNCHER_TOKEN"{print $2; exit}' || true
-}
-
 compose_full() {
   local token
   token="${A2A_LAUNCHER_TOKEN:-$(get_env_value A2A_LAUNCHER_TOKEN)}"
-  if [ -z "$token" ]; then
-    token="$(running_launcher_token)"
+  local -a files=(-f compose.providers.yaml -f "$FULL_PRESET")
+  if [[ -n "${CODEX_SSH_DIR:-}" ]]; then
+    [[ "$CODEX_SSH_DIR" = /* && -d "$CODEX_SSH_DIR" && "$(realpath "$CODEX_SSH_DIR")" != "$(realpath -m "$HOME/.ssh")" ]] ||
+      die "Select a dedicated absolute CODEX_SSH_DIR, separate from your login keys"
+    files+=(-f compose.presets/ssh.yaml)
   fi
-  if [ -n "$token" ]; then
-    A2A_LAUNCHER_TOKEN="$token" docker compose -f compose.yaml -f "$FULL_PRESET" --profile launcher --profile fleet --profile fusion "$@"
-  else
-    docker compose -f compose.yaml -f "$FULL_PRESET" --profile launcher --profile fleet --profile fusion "$@"
+  if [[ -n "${CLAUDE_SSH_DIR:-}" ]]; then
+    [[ "$CLAUDE_SSH_DIR" = /* && -d "$CLAUDE_SSH_DIR" && "$(realpath "$CLAUDE_SSH_DIR")" != "$(realpath -m "$HOME/.ssh")" ]] ||
+      die "Select a dedicated absolute CLAUDE_SSH_DIR, separate from your login keys"
+    files+=(-f compose.presets/claude-ssh.yaml)
   fi
+  A2A_LAUNCHER_TOKEN="$token" docker compose "${files[@]}" --profile launcher --profile fleet --profile fusion "$@"
 }
 
 generate_token() {
@@ -136,6 +135,7 @@ prepare_host_dirs() {
 }
 
 cmd_init() {
+  umask 077
   need_docker_compose
   if [ ! -f .env ]; then
     cp .env.example .env
@@ -146,6 +146,10 @@ cmd_init() {
   set_env_value CC_GID "$(id -g)"
   set_env_value A2A_LAUNCH_PROJECT_DIR "$ROOT"
 
+  if [ -z "$(get_env_value BRAIN_API_TOKEN)" ] && [ -z "${BRAIN_API_TOKEN:-}" ]; then
+    set_env_value BRAIN_API_TOKEN "$(generate_token)"
+  fi
+  chmod 600 .env
   if [ -z "$(get_env_value A2A_LAUNCHER_TOKEN)" ]; then
     set_env_value A2A_LAUNCHER_TOKEN "$(generate_token)"
     printf 'generated A2A_LAUNCHER_TOKEN in .env\n'
@@ -265,10 +269,10 @@ cmd_up() {
   need_docker_compose
   case "$target" in
     core)
-      cmd_init
-      compose_core up -d --build
+      compose_core up -d --build --wait
       ;;
     full|full-codex)
+
       cmd_init
       compose_full up -d --build
       launch_full_codex "$replace"
@@ -330,7 +334,7 @@ main() {
     init) shift; [ "$#" -eq 0 ] || die "init takes no arguments"; cmd_init ;;
     up) shift; cmd_up "$@" ;;
     launch) shift; cmd_launch "$@" ;;
-    verify) shift; cmd_verify "${1:-full-codex}" ;;
+    verify) shift; if [[ "${1:-core}" == core ]]; then compose_core exec -T a2a-core bun portable/check.ts; else cmd_verify "$1"; fi ;;
     ps) shift; cmd_ps "${1:-core}" ;;
     config) shift; cmd_config "${1:-core}" ;;
     down) shift; cmd_down "${1:-core}" ;;
