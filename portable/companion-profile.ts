@@ -91,7 +91,9 @@ export function buildCompanionProfile(input: {
     limits: { poll_ms: 1000, stdin_queue: 8, uds_queue: 8, max_pending: 8, max_message_bytes: 262144,
       max_header_bytes: 4096, reconnect_attempts: 5 },
     proto: { protocol_version: '1.0.14', a2a: { min: 1, max: 1 }, features: [],
-      app: { name: 'alloyium-companion', version: source.slice(0, 12) } },
+      // Use the same public fingerprint format as the artifact. A raw short SHA can
+      // decode as binary during credential checks and prevent an otherwise valid boot.
+      app: { name: 'alloyium-companion', version: publicFingerprint(source.slice(0, 12)) } },
   }
   // Validate the transformed path without placing the raw commit in the signed configuration.
   tunnelShimSettingsSchema.parse(shim)
