@@ -4,6 +4,7 @@
 // the MCP SDK evaluate. See preamble.ts for why a first-import side-effect module
 // is required rather than a statement at the top of this file.
 import './src/agents/preamble.ts'
+import packageInfo from './package.json' with { type: 'json' }
 import { RedisClient } from 'bun'
 import { runtimeConfigResolverFromRedis } from './src/runtime/runtime_config_consumer.ts'
 import { Server } from '@modelcontextprotocol/server'
@@ -40,7 +41,7 @@ const baseInstructions =
 
 // Create the MCP server and declare it as a channel
 const mcp = new Server(
-  { name: 'alloyium', version: '0.1.0' },
+  { name: 'alloyium', version: packageInfo.version },
   {
     // the claude/channel key is what makes it a channel — Claude Code registers a
     // listener for it. `tools` is declared only when A2A is enabled.
