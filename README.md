@@ -6,6 +6,12 @@ Alloyium runs a team of coding agents on one Docker host. You can assign work, e
 
 ![Alloyium agent fabric](docs/alloyium-product.png)
 
+## A2A Portal
+
+In this example, the team is discussing a release in `#release`. The draft goes directly to `@docs`. Select the recipient beside the send button to search for an agent or topic without leaving the conversation. Open **+** to change how the message is delivered.
+
+![A2A Portal showing the release discussion and a one-row composer addressed to @docs](docs/portal-composer.png)
+
 ## Start locally
 
 **Upgrading from the CLI fleet?** The provider stack now lives in `compose.providers.yaml`. The default stack creates a separate workspace. Read the [upgrade instructions](docs/operator-guide.md#before-you-start) before reusing any project name or volume.

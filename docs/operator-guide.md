@@ -34,7 +34,10 @@ See [Companion setup](companion.md) for the separate tunnel key, peer permission
 
 Open [Fleet](http://127.0.0.1:8901) on the Docker host. The portal can sign and send messages. Anyone who can reach this local admin interface can use its general controls. Keep it on loopback on a trusted workstation. The [workspace](http://alloyium.localhost:8088) has its own Authentik sign-in.
 
-* Use **Ctrl+K** to find a peer. Expand hosts to see grouped agents. Open a topic to review its messages. Confirm the recipient and send mode before submitting.
+* Use **Ctrl+K** to find a peer. Expand hosts to see grouped agents. Open a topic to review its messages.
+* Select the recipient beside the send button to search for an `@agent` or `#topic`. On phones, tap the avatar. Changing the recipient keeps the current conversation open. Check the destination before sending.
+* Open **+** to choose **Request** for a reply or **Message** for a one-way update, set the delivery mode and encryption, or reset the chat. A dot on **+** marks a non-default type, mode or encryption setting.
+* Send with **Ctrl+Enter** or **⌘+Enter**. To send with **Enter** alone, enable **Enter to send** under **+**. **Shift+Enter** always adds a line.
 * **Inbox** requires an additional operator credential. Retrieve it on the Docker host in a private terminal, select Inbox and enter it in the sign-in prompt. The service credential stays inside the portal. The default installation authorizes the portal's own inbox only.
 * **Queue** reads a dedicated Redis volume. An empty list is expected until a compatible one-shot worker publishes jobs. To view another installation's queue, configure `PORTAL_ONESHOT_REDIS_URL` for an authorized, reachable queue and recreate the portal. The JetStream review consumer has separate state.
 * For optional assistant messages set `A2A_PORTAL_OPENAI_API_KEY` and optionally `A2A_PORTAL_LANGCHAIN_MODEL` in a mode 0600 local environment file. Only enable a provider authorized to receive the conversation and tool context. Keep credentials out of screenshots, rendered Compose configuration and source control. The default path works without model calls.

@@ -1742,46 +1742,78 @@ button.pr:focus-visible{outline:2px solid var(--acc);outline-offset:-2px;backgro
 .ibmsgtop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ibsender{font-weight:700}.ibpill{font-size:10px;border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--mut);text-transform:uppercase}.ibpill.unread{color:#9db7ff;border-color:#33466f}.ibpill.anchor{color:#ff8aa3;border-color:#553040}
 .attnmeta{color:var(--mut);font-size:11px;display:flex;gap:8px;flex-wrap:wrap}
 .ibbody{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd3df;margin-top:7px;max-height:220px;overflow:auto}.ibactions{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:9px}.ibactions button:disabled{opacity:.45;cursor:not-allowed}.ibthread{color:#9db7ff;cursor:pointer}.ibthread:hover{text-decoration:underline}
-.composer{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr) 44px;gap:4px 10px;align-items:center;flex:none;min-width:0;width:calc(100% - 32px);max-width:1040px;margin:8px auto 16px;padding:8px 10px;background:var(--bg2);border:1px solid #343d4f;border-radius:22px;box-shadow:0 6px 24px #0003;color-scheme:dark}
-.composer:focus-within{border-color:#617cae}
-.composer button,.side-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:0;border:0;border-radius:14px;background:transparent;color:#c4cede;font:600 13px system-ui;cursor:pointer}
-.composer button:hover,.side-action:hover,.composer .copts[aria-expanded=true]{background:#253146;color:#e2ebff}
-.composer button:disabled{opacity:.55;cursor:not-allowed}
-.composer :focus-visible:not(textarea),.side-action:focus-visible,.navlink:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
-.composer:has(textarea:focus-visible){border-color:#88acfa;box-shadow:0 0 0 2px #5b8cff26}
+.composer{--c-edge:color-mix(in srgb,var(--mut) 40%,var(--line));--c-hover:color-mix(in srgb,var(--tx) 9%,transparent);--c-press:color-mix(in srgb,var(--tx) 16%,transparent);position:relative;display:flex;flex-direction:column;flex:none;min-width:0;width:calc(100% - 32px);max-width:1040px;margin:8px auto 10px;color-scheme:dark}
+:root[data-theme="light"] .composer{color-scheme:light}
+.composer-pill{display:flex;align-items:flex-end;gap:4px;min-width:0;padding:5px;background:var(--bg2);border:1px solid var(--c-edge);border-radius:28px;box-shadow:0 6px 24px #0003}
+.composer-pill:has(textarea:focus-visible){border-color:var(--acc);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 18%,transparent)}
+.composer button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;border:0;background:transparent;color:var(--tx);font:600 13px system-ui;cursor:pointer}
+.composer button:disabled,.composer [aria-disabled=true]{opacity:.55;cursor:not-allowed}
+.composer textarea{flex:1 1 0;width:0;min-width:0;resize:none;height:44px;min-height:44px;max-height:26dvh;background:transparent;color:var(--tx);border:0;outline:0;padding:10px 8px;font:16px/24px system-ui;scroll-padding:8px}
+.composer textarea::placeholder{color:var(--mut);opacity:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.composer .cplus{position:relative;flex:none;width:44px;height:44px;border-radius:50%;background:var(--c-hover)}
+.composer .cplus:hover:enabled,.composer .cplus[aria-expanded=true]{background:var(--c-press)}
+.composer .cplus svg{width:20px;height:20px;stroke-width:2}
+.copts-flag{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--bg2)}
+.composer .cchip{flex:0 1 auto;max-width:min(300px,36cqw);height:44px;padding:0 8px 0 6px;border-radius:22px}
+.composer .cchip:hover:enabled,.composer .cchip[aria-expanded=true]{background:var(--c-hover)}
+.cchip-av{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--bg3);color:var(--mut);font:700 14px system-ui}
+.cchip-av[data-set="1"]{color:#0b0d12;font-size:10px}
+.copts-target{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.composer .cchev{width:14px;height:14px;color:var(--mut)}
+.composer .csend{flex:none;width:44px;height:44px;border-radius:50%;background:var(--acc);color:var(--on-acc,#08152d)}
+.composer .csend:hover:enabled{background:color-mix(in srgb,var(--acc) 82%,var(--tx))}
+.composer .csend svg{width:22px;height:22px;stroke-width:2.2}
+.composer[data-empty="1"] .csend:enabled{opacity:.55}
+.composer-pop{position:absolute;z-index:6;bottom:calc(100% + 8px);max-height:min(560px,var(--popover-h));overflow:auto;overscroll-behavior:contain;padding:6px;background:var(--bg2);border:1px solid var(--c-edge);border-radius:18px;box-shadow:0 12px 32px #0006}
+.composer-menu{left:0;width:min(300px,100%)}
+.composer-picker{right:0;width:min(360px,100%);display:flex;flex-direction:column}
+.cm-head,.rcpt-head{padding:8px 10px 2px;color:var(--mut);font:600 11px/14px system-ui;letter-spacing:.06em;text-transform:uppercase}
+.composer .cm-item{justify-content:flex-start;gap:10px;width:100%;min-height:36px;padding:0 10px;border-radius:10px;font:500 14px system-ui;text-align:left}
+.composer .cm-item:hover:not([aria-disabled=true]),.composer .cm-item:focus-visible{background:var(--c-hover)}
+.composer .cm-ic{visibility:hidden;color:var(--acc)}
+.cm-item[aria-checked=true]{font-weight:700}
+.cm-item[aria-checked=true] .cm-ic{visibility:visible}
+.composer .cm-ic.on{visibility:visible;color:inherit}
+.cm-sep{height:1px;margin:5px 8px;background:var(--line)}
+.cm-hint{padding:6px 10px 4px;color:var(--mut);font-size:12px;line-height:16px}
+.composer-picker input{flex:none;width:100%;height:44px;padding:0 12px;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:12px;font:16px system-ui}
+.composer-picker input::placeholder{color:var(--mut);opacity:1}
+.rcpt-list{margin-top:4px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.rcpt-opt{display:flex;align-items:center;gap:9px;min-height:36px;padding:0 10px;border-radius:10px;color:var(--tx);font-size:14px;cursor:pointer}
+.rcpt-opt:hover,.rcpt-opt.active{background:var(--c-hover)}
+.rcpt-opt[aria-selected=true]{font-weight:700}
+.rcpt-opt .d{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.rcpt-opt .d.off{background:var(--mut)}
+.rcpt-opt .d.topic{width:auto;height:auto;background:transparent;color:var(--mut);font-weight:700}
+.rcpt-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcpt-meta{max-width:45%;margin-left:auto;padding-left:8px;color:var(--mut);font-size:12px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcpt-opt:hover .rcpt-meta,.rcpt-opt.active .rcpt-meta{color:var(--tx)}
+.rcpt-empty{padding:10px;color:var(--mut);font-size:13px}
+.delivery{display:flex;align-items:center;justify-content:center;gap:2px 10px;flex-wrap:wrap;min-width:0;min-height:16px;margin-top:6px;padding:0 14px;color:var(--mut);font-size:12px;line-height:16px;overflow-wrap:anywhere}
+.csummary{font-weight:500}
+.sendstate{max-height:12dvh;overflow:auto}
+.sendstate.ok{color:var(--ok)}.sendstate.err{color:var(--bad)}.sendstate.warn{color:var(--tx)}.sendstate.idle{color:var(--mut)}
 .composer .sendstate:empty{display:none}
+.composer [hidden]{display:none}
+@container (max-width:520px){
+.composer .cchip{flex:none;width:44px;max-width:none;padding:0}
+.composer .cchip .copts-target,.composer .cchip .cchev{display:none}
+.cchip-av{width:32px;height:32px}
+.cchip-av[data-set="1"]{font-size:11px}
+.composer-pop{max-height:var(--popover-h)}
+.composer-menu,.composer-picker{left:0;right:0;width:auto}
+.composer .cm-item,.rcpt-opt{min-height:44px}
+.csummary,.sendstate.idle{display:none}
+.delivery{min-height:0;margin-top:4px}
+.delivery:not(:has(.sendstate:not(:empty):not(.idle))){display:none}
+}
+.side-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:0;border:0;border-radius:14px;background:transparent;color:#c4cede;font:600 13px system-ui;cursor:pointer}
+.side-action:hover{background:#253146;color:#e2ebff}
+.composer :focus-visible:not(textarea),.side-action:focus-visible,.navlink:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .agentsearch{position:relative}
 .agentsearch kbd{position:absolute;right:18px;top:10px;color:#9da9ba;border:1px solid #30394a;border-radius:5px;padding:0 5px;font:11px/18px system-ui;pointer-events:none}
 .agentsearch:focus-within kbd,.agentsearch input:not(:placeholder-shown)+kbd{display:none}
 .composer svg,.side svg,.navbtn svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.composer textarea{grid-column:1/-1;width:100%;min-width:0;resize:none;height:44px;min-height:44px;max-height:26dvh;background:transparent;color:#f0f4fc;border:0;outline:0;padding:10px;font:16px/24px system-ui;scroll-padding:8px}
-.composer textarea::placeholder{color:#98a5b9}
-.composer #sendBtn{width:44px;height:44px;background:#94b6ff;color:#0e203d;border-radius:50%}
-.composer #sendBtn:hover:enabled{background:#bad1ff}
-.composer #sendBtn svg{width:22px;height:22px;stroke-width:2.2}
-.composer .copts{max-width:32cqw;padding:0 10px;background:var(--bg3);border-radius:22px;justify-self:start}
-.copts-target{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.copts-flag{flex:none;color:#a5c4ff;font-size:9px}
-.delivery{display:flex;align-items:center;gap:4px 12px;min-width:0;flex-wrap:wrap;color:#a4b2c9;font-size:12px;line-height:16px;overflow-wrap:anywhere}
-#deliverySummary{color:#bccdf0;font-weight:500}
-.sendstate.err{color:var(--bad)}.sendstate.ok{color:var(--ok)}
-.sendstate{max-height:12dvh;overflow:auto}
-.compose-settings{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:10px;padding:8px 8px 12px;border-bottom:1px solid #30394a;max-height:40dvh;overflow:auto;overscroll-behavior:contain}
-body.composer-collapsed .compose-settings{display:none}
-.compose-settings label{display:grid;gap:4px;min-width:0;font-size:12px;color:#b7c2d5}
-.compose-settings :is(input[type=text],select){min-width:0;width:100%;height:44px;background:var(--bg);color:var(--tx);border:1px solid #394255;border-radius:10px;font:14px system-ui;padding:0 8px}
-.composer[data-sendtype-default="0"] #sendType{border-color:var(--acc);color:#eef2f8;font-weight:700}
-.compose-settings .preference{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:13px}
-.preference input{appearance:none;width:32px;height:20px;flex:none;background:#495366;border-radius:12px;padding:3px;cursor:pointer}
-.preference input:checked{background:#4976d3}
-.preference input:before{content:"";display:block;background:white;width:14px;height:14px;border-radius:50%}
-.preference input:checked:before{transform:translateX(12px)}
-#deliveryHint{grid-column:1/-1;font-size:13px;color:#b7c2d5}
-#resetContextBtn{grid-column:-2/-1;background:var(--bg3);padding:0 6px}
-@container (max-width:800px){
-.compose-settings{grid-template-columns:repeat(2,minmax(0,1fr))}
-.compose-settings :is(input[type=text],select){font-size:16px}
-}
 .side-action{width:44px;flex:none}
 #railToggle{margin-left:auto}
 #railSearch{display:none}
@@ -1802,15 +1834,6 @@ body.nav-rail #railSearch{display:flex;align-self:center}
 @container (max-width:980px){.dash-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.dash-panels{grid-template-columns:1fr}}
 @media(max-width:760px){
 html,body{height:100dvh}body{font-size:15px;height:100dvh}
-/* The folded phone composer is a single line. Status has its own space only
-   when there is feedback to show, never covering messages or the entry. */
-body.composer-collapsed .composer .delivery{display:none}
-body.composer-collapsed .composer{grid-template-columns:fit-content(36%) minmax(0,1fr) 44px}
-body.composer-collapsed #composerOpts{min-width:44px;max-width:36cqw;width:auto}
-.composer #sendBody{font-size:18px;line-height:26px;padding-block:9px}
-.main>.sendstate{flex:none;font:14px/18px system-ui;text-align:center;overflow-wrap:anywhere;padding:0 12px}
-.main>.sendstate:empty,.main>.sendstate.idle{display:none}
-.main>.sendstate.warn{color:var(--tx)}
 .side{position:fixed;inset:0 auto 0 0;width:min(86vw,320px);min-width:0;max-width:320px;z-index:20;transform:translateX(-100%);transition:transform .18s ease;box-shadow:18px 0 34px rgba(0,0,0,.3)}
 .resizer{display:none}
 body.nav-open .side{transform:translateX(0)}
@@ -1854,25 +1877,15 @@ body:not(.nav-open) .side{box-shadow:none}
 .top .viewtoggle{order:1;width:auto;margin-left:auto;min-height:44px}
 .top .meta{display:none}
 .side{padding-bottom:env(safe-area-inset-bottom)}
-.composer{margin:6px auto calc(6px + env(safe-area-inset-bottom));width:calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));padding:5px;gap:3px 4px;grid-template-columns:minmax(0,30%) minmax(0,1fr) 44px;border-radius:24px}
-.compose-settings{order:-2}.composer .copts{order:-1;padding:0 8px;gap:4px;width:100%}
-.composer textarea{grid-column:auto;font-size:18px;line-height:26px;padding:9px 4px;overflow-wrap:anywhere;color:var(--tx)}
-.composer button,.compose-settings label,.compose-settings .preference,#deliveryHint{font-size:14px}
-#composerOpts,#resetContextBtn,#deliverySummary,.compose-settings label,#deliveryHint{color:var(--tx)}
-.composer textarea::placeholder{color:var(--mut);opacity:1}
+.composer{margin:6px auto calc(6px + env(safe-area-inset-bottom));width:calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+.composer textarea{font-size:18px;line-height:26px;padding:9px 4px;overflow-wrap:anywhere}
+.composer .cm-item,.rcpt-opt{font-size:16px}.composer .cchip{font-size:14px}.cm-hint,.rcpt-empty,.delivery{font-size:14px;line-height:18px}
 .top .appearance button,.top .launch-tool,.launch-dialog .launch-tool{font-size:14px}
 .launch-dialog #childLaunchTask{font-size:18px}
-:root[data-theme="light"] .composer{color-scheme:light;border-color:var(--mut)}
-:root[data-theme="light"] .composer #sendBtn{background:var(--acc);color:white}
-:root[data-theme="light"] #composerOpts:is(:hover,[aria-expanded=true]){background:var(--line)}
-:root[data-theme="light"] .compose-settings :is(select,input[type=text]){border-color:var(--mut)}
 :root[data-theme="light"] :is(.viewtoggle,.navlink,.side-action){color:var(--tx)}
-:root[data-theme="light"] :is(.viewtoggle:has(:checked),.copts-flag){color:var(--acc)}
+:root[data-theme="light"] .viewtoggle:has(:checked){color:var(--acc)}
 :root[data-theme="light"] .navlink.active{background:var(--bg3)}
-.delivery{grid-column:1/-1;grid-row:3;justify-content:center;gap:2px 8px;font-size:14px;line-height:18px}
-body.composer-collapsed .delivery{grid-row:2}
-.compose-settings{padding:4px 5px 8px;gap:6px 8px}
-@media(max-height:500px){.side{overflow-y:auto}.agent-browser{min-height:175px}.channel-browser{flex:none}.compose-settings{max-height:32dvh}}
+@media(max-height:500px){.side{overflow-y:auto}.agent-browser{min-height:175px}.channel-browser{flex:none}}
 }
 @media(max-width:420px){.rt{padding:2px 6px}.msgs{padding-left:10px;padding-right:10px}.top .viewtoggle span{display:none}}
 /* ── oneshot queue view (read-only) ── */
@@ -1919,10 +1932,9 @@ a.qpr:hover{text-decoration:underline}
 .appearance-menu[hidden]{display:none}.appearance-menu button{border-color:transparent;text-align:left}.appearance-menu button[aria-pressed="true"]{background:var(--bg3);font-weight:700}
 .top{padding-block-start:calc(8px + env(safe-area-inset-top));padding-block-end:8px}
 .top h2,.dash-title,.dash-card .num,.panel h3,.body.rendered h1,.body.rendered h2,.body.rendered h3,.body.rendered h4{color:var(--strong)}
-.navlink:hover,.navlink.active,.hosttoggle:hover,.buckettoggle:hover,.subtoggle:hover,.ibactions button:hover,.ibtoolbar button:hover,.composer[data-sendtype-default="0"] #sendType{color:var(--strong)}
+.navlink:hover,.navlink.active,.hosttoggle:hover,.buckettoggle:hover,.subtoggle:hover,.ibactions button:hover,.ibtoolbar button:hover{color:var(--strong)}
 .m,.row,.qtbl td{border-top-color:var(--line)}.hosthead,.hosttoggle,.buckettoggle,.subtoggle,.buckethead,.hosthead .hostcount,.buckethead .bucketcount{color:var(--mut)}
 .body{color:var(--tx)}.body.code,.body.rendered pre,.body.rendered blockquote,.ibbody{color:var(--mut)}
-.composer button:not(.secondary):not(:disabled){color:var(--on-acc)}
 :root[data-theme="light"] .mh .who,:root[data-theme="light"] .ibsender{color:var(--strong)!important}
 :root[data-theme="light"] .body.rendered a,:root[data-theme="light"] a.qpr{color:var(--acc)}
 :root[data-theme="light"] .rt,:root[data-theme="light"] .qchip.ok,:root[data-theme="light"] .badge.reply,:root[data-theme="light"] .qstate.done{color:#145840;background:#e2f4eb;border-color:#b8decf}
@@ -1967,23 +1979,60 @@ a.qpr:hover{text-decoration:underline}
     <div class="appearance"><button id="themeButton" type="button" aria-label="Appearance (System)" aria-expanded="false" aria-controls="themeMenu">Appearance</button><div id="themeMenu" class="appearance-menu" role="group" aria-label="Appearance" hidden><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button><button type="button" data-theme-choice="system" aria-pressed="true">System</button></div></div>
   </div>
   <div class="msgs" id="msgs"><div class="empty">Loading fleet dashboard</div></div>
-  <div class="composer" role="group" aria-label="Compose message">
-    <div class="compose-settings" id="composeSettings" tabindex="-1" role="group" aria-label="Message settings">
-      <label>To<input type="text" id="sendTo" autocomplete="off" spellcheck="false" autocapitalize="none" aria-label="Recipient" placeholder="@agent or #topic"></label>
-      <label>Type<select id="sendType" aria-label="Message type"><option value="request">Request</option><option value="msg">Message</option></select></label>
-      <label>Mode<select id="sendMode" aria-label="Conversation mode"><option value="chat">Auto</option><option value="session">Session</option><option value="job">Job</option><option value="one-off">One-off</option></select></label>
-      <label>Encryption<select id="sendEncryption" aria-label="Direct encryption"><option value="off">Off</option><option value="opportunistic">If available</option><option value="required">Required</option></select></label>
-      <p id="deliveryHint"></p>
-      <label class="preference"><input type="checkbox" role="switch" id="enterSend">Enter to send</label>
-      <button id="resetContextBtn" type="button" title="Start a fresh chat context for this agent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Reset chat</button>
+  <div class="composer" role="group" aria-label="Compose message" data-empty="1">
+    <div class="composer-pill">
+      <button id="composerOpts" class="cplus" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="composerMenu" aria-label="Message settings" title="Message settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="copts-flag" id="coptsFlag" aria-hidden="true" hidden></span>
+      </button>
+      <textarea id="sendBody" rows="1" spellcheck="true" aria-label="Message body" placeholder="Message"></textarea>
+      <button id="recipientChip" class="cchip" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="recipientPicker" aria-label="Recipient none" title="Recipient">
+        <span class="cchip-av" id="coptsAvatar" aria-hidden="true">@</span>
+        <span class="copts-target" id="coptsTarget">Recipient</span>
+        <svg class="cchev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <button id="sendBtn" class="csend" type="button" aria-label="Send message" title="Send message (Ctrl or ⌘ + Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
     </div>
-    <textarea id="sendBody" rows="1" spellcheck="true" aria-label="Message body" placeholder="Message"></textarea>
-    <button id="composerOpts" class="copts" type="button" aria-expanded="false" aria-controls="composeSettings" aria-label="Message settings">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></svg>
-      <span class="copts-target" id="coptsTarget">Settings</span><span class="copts-flag" id="coptsFlag" aria-hidden="true" hidden>●</span>
-    </button>
-    <div class="delivery"><span id="deliverySummary"></span><span id="sendState" class="sendstate" role="status"></span></div>
-    <button id="sendBtn" type="button" aria-label="Send message" title="Send message (Ctrl or ⌘ + Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+    <div class="composer-pop composer-menu" id="composeSettings" hidden>
+      <div id="composerMenu" role="menu" aria-label="Message settings" aria-describedby="deliveryHint">
+        <div role="group" aria-labelledby="cmHeadType">
+          <div class="cm-head" id="cmHeadType">Type</div>
+          <button class="cm-item" type="button" role="menuitemradio" aria-checked="true" tabindex="-1" data-setting="sendType" data-value="request"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Request</button>
+          <button class="cm-item" type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-setting="sendType" data-value="msg"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Message</button>
+        </div>
+        <div class="cm-sep" role="separator"></div>
+        <div role="group" aria-labelledby="cmHeadMode">
+          <div class="cm-head" id="cmHeadMode">Mode</div>
+          <button class="cm-item" type="button" role="menuitemradio" aria-checked="true" tabindex="-1" data-setting="sendMode" data-value="chat"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Auto</button>
+          <button class="cm-item" type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-setting="sendMode" data-value="session"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Session</button>
+          <button class="cm-item" type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-setting="sendMode" data-value="job"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Job</button>
+          <button class="cm-item" type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-setting="sendMode" data-value="one-off"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>One-off</button>
+        </div>
+        <div class="cm-sep" role="separator"></div>
+        <div role="group" aria-labelledby="cmHeadEncryption">
+          <div class="cm-head" id="cmHeadEncryption">Encryption</div>
+          <button class="cm-item" type="button" role="menuitemradio" aria-checked="true" tabindex="-1" data-setting="sendEncryption" data-value="off"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Off</button>
+          <button class="cm-item" type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-setting="sendEncryption" data-value="opportunistic"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>If available</button>
+          <button class="cm-item" type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-setting="sendEncryption" data-value="required"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Required</button>
+        </div>
+        <div class="cm-sep" role="separator"></div>
+        <button class="cm-item" id="enterSendItem" type="button" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><svg class="cm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Enter to send</button>
+        <button class="cm-item" id="resetContextBtn" type="button" role="menuitem" tabindex="-1" title="Start a fresh chat context for this agent"><svg class="cm-ic on" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Reset chat</button>
+      </div>
+      <p class="cm-hint" id="deliveryHint"></p>
+    </div>
+    <div class="composer-pop composer-picker" id="recipientPicker" role="dialog" aria-label="Choose recipient" tabindex="-1" hidden>
+      <input type="text" id="recipientSearch" role="combobox" aria-expanded="true" aria-controls="recipientList" aria-autocomplete="list" aria-activedescendant="" aria-label="Find recipient" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="@agent or #topic">
+      <div class="rcpt-list" id="recipientList" role="listbox" aria-label="Recipients"></div>
+    </div>
+    <div class="composer-model" hidden>
+      <input type="text" id="sendTo" aria-label="Recipient">
+      <select id="sendType" aria-label="Message type"><option value="request">Request</option><option value="msg">Message</option></select>
+      <select id="sendMode" aria-label="Conversation mode"><option value="chat">Auto</option><option value="session">Session</option><option value="job">Job</option><option value="one-off">One-off</option></select>
+      <select id="sendEncryption" aria-label="Direct encryption"><option value="off">Off</option><option value="opportunistic">If available</option><option value="required">Required</option></select>
+      <input type="checkbox" id="enterSend">
+    </div>
+    <div class="delivery"><span id="deliverySummary" class="csummary"></span><span id="sendState" class="sendstate" role="status"></span></div>
   </div>
 </div>
 <dialog id="childLaunchDialog" class="launch-dialog" aria-labelledby="childLaunchTitle">
@@ -2013,6 +2062,7 @@ a.qpr:hover{text-decoration:underline}
   let portalStream=null,portalRecoveryTimer=0,portalRestartQueued=false,portalActivityAt=0
   let portalViewRead=0,portalViewGeneration=0,inboxRead=0,currentMsgsView=''
   let sendStatuses=new Map()
+  let sendStatusAck=false, recipientRows=[], recipientActive=-1
 const CHANNEL_VIEW_LIMIT=250
 const MAX_DOM_MESSAGES=300
 const colors=['#5b8cff','#f6c453','#48d597','#ff6b8a','#b48cff','#3fd0d4','#ffa657','#9ece6a']
@@ -2053,7 +2103,7 @@ function renderInboxMessage(m){const unread=!m.read, anchor=m.attention_item_id&
   '<button data-ib-action="archive" data-env="'+escAttr(m.env_id)+'" '+(anchor?'disabled title="Open anchors stay visible until ack or resolve"':'')+'>Archive</button>'+
   (anchor?'<button data-ib-action="ack" data-key="'+escAttr(key)+'">Ack attending</button><button data-ib-action="resolve" data-key="'+escAttr(key)+'">Resolve</button>':'')+
   '</div></div>'}
-function wireInboxToolbar(){const apply=()=>{inboxFilters.unread=$('#ibUnread').value;inboxFilters.archived=$('#ibArchived').value;inboxFilters.attention=$('#ibAttention').value;inboxFilters.q=$('#ibSearch').value.trim();inboxFilters.thread='';loadInboxMessages(true)};$('#ibApply').onclick=apply;$('#ibSearch').addEventListener('keydown',e=>{if(e.key==='Enter')apply()});$('#ibAgent').onchange=async e=>{inboxAgent=e.target.value;localStorage.setItem('a2a.portal.inboxAgent',inboxAgent);inboxCounts=null;inboxMessages=[];inboxFilters={...inboxFilters,thread:''};$('#title').textContent='Inbox '+inboxAgent;setRecipientForActive('inbox',[]);await loadAttentionPanel()}}
+function wireInboxToolbar(){const apply=()=>{inboxFilters.unread=$('#ibUnread').value;inboxFilters.archived=$('#ibArchived').value;inboxFilters.attention=$('#ibAttention').value;inboxFilters.q=$('#ibSearch').value.trim();inboxFilters.thread='';loadInboxMessages(true)};$('#ibApply').onclick=apply;$('#ibSearch').addEventListener('keydown',e=>{if(e.key==='Enter')apply()});$('#ibAgent').onchange=async e=>{inboxAgent=e.target.value;localStorage.setItem('a2a.portal.inboxAgent',inboxAgent);inboxCounts=null;inboxMessages=[];inboxFilters={...inboxFilters,thread:''};$('#title').textContent='Inbox '+inboxAgent;setRecipientForActive('inbox',[]);renderComposerBar();await loadAttentionPanel()}}
 	function renderedBodyFromRaw(raw){let o;try{o=JSON.parse(raw)}catch{return null}
 	  if(!o||typeof o!=='object'||Array.isArray(o))return null
 	  if(o.schema==='codex.job.completed.v1'&&typeof o.output==='string')return o.output
@@ -2193,9 +2243,7 @@ function setupRenderToggle(){const cb=$('#renderOutput');if(!cb)return;cb.checke
   const SEND_TYPE_DEFAULT='request'
   function normalizedSendTypeValue(v){return v==='msg'?'msg':SEND_TYPE_DEFAULT}
   function isSendTypeDefault(){return normalizedSendTypeValue(sendType)===SEND_TYPE_DEFAULT}
-  // Seam for the collapsed composer (T2): data-sendtype/data-sendtype-default on .composer report the
-  // current message type and whether it is the default, so a chip can mark a non-default type without
-  // the select being visible. Keep both attributes written on every sendType change.
+  // Keep the current type exposed on the composer even when the menu is closed.
   function markSendType(){const c=document.querySelector('.composer');if(c){c.dataset.sendtype=normalizedSendTypeValue(sendType);c.dataset.sendtypeDefault=isSendTypeDefault()?'1':'0'}
     const el=$('#sendType');if(el)el.title=isSendTypeDefault()?'Message type':'Message type: '+normalizedSendTypeValue(sendType)+' (non-default)'}
   function setupSendType(){const el=$('#sendType');if(!el)return;sendType=normalizedSendTypeValue(sendType);el.value=sendType;markSendType();el.onchange=()=>{sendType=normalizedSendTypeValue(el.value);localStorage.setItem('a2a.portal.sendType',sendType);markSendType()}}
@@ -2203,75 +2251,230 @@ function setupRenderToggle(){const cb=$('#renderOutput');if(!cb)return;cb.checke
   function setupSendMode(){const el=$('#sendMode');if(!el)return;sendMode=normalizedSendModeValue(sendMode);el.value=sendMode;el.onchange=()=>{sendMode=normalizedSendModeValue(el.value);localStorage.setItem('a2a.portal.sendMode',sendMode)}}
   function normalizedSendEncryptionValue(v){return v==='opportunistic'||v==='required'?v:'off'}
   function setupSendEncryption(){const el=$('#sendEncryption');if(!el)return;sendEncryption=normalizedSendEncryptionValue(sendEncryption);el.value=sendEncryption;el.onchange=()=>{sendEncryption=normalizedSendEncryptionValue(el.value);localStorage.setItem('a2a.portal.sendEncryption',sendEncryption)}}
-  // Keep the compact default across breakpoints. An explicit choice survives reload.
-  const COMPOSER_EXPANDED_KEY='a2a.portal.composerExpanded'
-  function storedComposerExpanded(){const v=localStorage.getItem(COMPOSER_EXPANDED_KEY);return v==='1'?true:v==='0'?false:null}
-  function isComposerCollapsed(){return document.body.classList.contains('composer-collapsed')}
-  function placeSendStatus(){
-    const state=$('#sendState'),composer=$('.composer')
-    if(!state||!composer)return
-    // Move the same live region so pending, error and retry messages survive
-    // opening settings or rotating the phone. Keep desktop placement intact.
-    if(isMobileNav()&&isComposerCollapsed())composer.before(state)
-    else $('.delivery').append(state)
+  // Composer: one pill, a settings menu and a recipient picker. The hidden .composer-model
+  // controls hold the state. The menu and the picker only read and write those controls.
+  function closeComposerPopovers(focusEl){
+    $('#composeSettings').hidden=true
+    $('#recipientPicker').hidden=true
+    $('#composerOpts').setAttribute('aria-expanded','false')
+    $('#recipientChip').setAttribute('aria-expanded','false')
+    if(focusEl)focusEl.focus()
   }
-  function setComposerExpanded(expanded,persist=true){
-    document.body.classList.toggle('composer-collapsed',!expanded)
-    if(persist)localStorage.setItem(COMPOSER_EXPANDED_KEY,expanded?'1':'0')
-    placeSendStatus()
-    growSendBody()
-    renderComposerBar()
-  }
-  function collapseComposerOnMobile(){if(isMobileNav()&&!isComposerCollapsed())setComposerExpanded(false)}
   function growSendBody(){
-    const t=$('#sendBody')
-    if(!t.value){t.style.height='';return}
-    t.style.height='0px'
-    t.style.height=Math.min(t.scrollHeight,Math.round(window.innerHeight*.26))+'px'
+    const t=$('#sendBody'),c=document.querySelector('.composer')
+    c.dataset.empty=t.value.trim()?'0':'1'
+    t.style.height=''
+    if(t.value){
+      t.style.height='0px'
+      t.style.height=Math.min(t.scrollHeight,Math.round(window.innerHeight*.26))+'px'
+    }
+  }
+  function renderComposerMenu(){
+    document.querySelectorAll('#composerMenu [data-setting]').forEach(item=>{
+      const holder=$('#'+item.dataset.setting)
+      item.setAttribute('aria-checked',String(holder.value===item.dataset.value))
+      item.setAttribute('aria-disabled',String(holder.disabled))
+    })
+    $('#enterSendItem').setAttribute('aria-checked',String($('#enterSend').checked))
   }
   function renderComposerBar(){
-    const btn=$('#composerOpts'),to=$('#sendTo')
-    if(!btn)return
+    const plus=$('#composerOpts'),to=$('#sendTo')
+    if(!plus)return
     const type=normalizedSendTypeValue(sendType),mode=normalizedSendModeValue(sendMode),enc=normalizedSendEncryptionValue(sendEncryption)
     const target=to.value.trim(),local=to.disabled
     const flagged=!local&&(type!=='request'||mode!=='chat'||enc!=='off')
-    const label='Message settings — recipient '+(target||'none')+(local?'':', type '+type+', mode '+mode+', encryption '+enc)+(flagged?' (non-default)':'')
-    $('#coptsTarget').textContent=target||'Settings'
+    const label='Message settings'+(local?'':' — type '+type+', mode '+mode+', encryption '+enc)+(flagged?' (non-default)':'')
     $('#coptsFlag').hidden=!flagged
-    btn.title=label
-    btn.setAttribute('aria-label',label)
-    btn.setAttribute('aria-expanded',String(!isComposerCollapsed()))
+    plus.title=label
+    plus.setAttribute('aria-label',label)
+    const chip=$('#recipientChip'),avatar=$('#coptsAvatar')
+    $('#coptsTarget').textContent=target||'Recipient'
+    avatar.textContent=initials(target)||'@'
+    avatar.dataset.set=target?'1':'0'
+    avatar.style.background=target?color(normalizedTarget(target)):''
+    chip.disabled=local
+    chip.title='Recipient: '+(target||'none')
+    chip.setAttribute('aria-label','Recipient '+(target||'none'))
+    $('#sendBody').placeholder=local?'Message LangChain agent':(target?'Message '+target:'Message')
     const modeName={chat:'Auto',session:'Session',job:'Job','one-off':'One-off'}[mode]
     const privacy={off:'',opportunistic:'Encrypt if available',required:'Encryption required'}[enc]
     $('#deliverySummary').textContent=local?'Local agent':[type==='request'?'Request':'Message',modeName,privacy].filter(Boolean).join(' · ')
     const purpose=type==='request'?'Requests a reply.':'Sends a message without requesting a reply.'
     const shortcut=$('#enterSend').checked?'Shift + Enter adds a line.':'Ctrl or ⌘ + Enter sends.'
     $('#deliveryHint').textContent=(local?'':purpose+' ')+shortcut
+    renderComposerMenu()
   }
-  function setupComposerCollapse(){
-    const btn=$('#composerOpts'),c=document.querySelector('.composer'),body=$('#sendBody'),enter=$('#enterSend')
+  function composerMenuItems(){
+    return [...document.querySelectorAll('#composerMenu [role^="menuitem"]')].filter(item=>!item.disabled&&item.getAttribute('aria-disabled')!=='true')
+  }
+  function fitComposerPopover(){
+    if($('#composeSettings').hidden&&$('#recipientPicker').hidden)return
+    // Both the header and delivery status can wrap while the picker is open.
+    const c=document.querySelector('.composer'),header=document.querySelector('.main .top')
+    const available=c.getBoundingClientRect().top-header.getBoundingClientRect().bottom-8
+    c.style.setProperty('--popover-h',Math.max(0,Math.floor(available))+'px')
+  }
+  function showComposerPopover(pop,trigger){
+    closeComposerPopovers()
+    pop.hidden=false
+    fitComposerPopover()
+    pop.scrollTop=0
+    trigger.setAttribute('aria-expanded','true')
+  }
+  function openComposerMenu(last=false){
+    showComposerPopover($('#composeSettings'),$('#composerOpts'))
+    const items=composerMenuItems(),item=items[last?items.length-1:0]
+    if(item)item.focus()
+  }
+  function applyComposerMenuItem(item){
+    if(item.dataset.setting){
+      const holder=$('#'+item.dataset.setting)
+      holder.value=item.dataset.value
+      holder.dispatchEvent(new Event('change',{bubbles:true}))
+    }else if(item.id==='enterSendItem'){
+      const box=$('#enterSend')
+      box.checked=!box.checked
+      box.dispatchEvent(new Event('change',{bubbles:true}))
+    }
+  }
+  function setupComposerMenu(){
+    const plus=$('#composerOpts'),menu=$('#composerMenu')
+    const keepsOpen=item=>!!item&&item.getAttribute('role')!=='menuitem'
+    plus.onclick=()=>$('#composeSettings').hidden?openComposerMenu():closeComposerPopovers(plus)
+    plus.addEventListener('keydown',e=>{
+      if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return
+      e.preventDefault()
+      openComposerMenu(e.key==='ArrowUp')
+    })
+    menu.addEventListener('click',e=>{
+      const item=e.target.closest('[role^="menuitem"]')
+      if(!item||item.getAttribute('aria-disabled')==='true')return
+      applyComposerMenuItem(item)
+      closeComposerPopovers(plus)
+    })
+    menu.addEventListener('keydown',e=>{
+      const items=composerMenuItems(),at=items.indexOf(document.activeElement)
+      let next=-1
+      // Tab closes the menu. The native Tab action then moves the focus from the + button.
+      if(e.key==='Tab'){closeComposerPopovers(plus);return}
+      if(e.key===' '&&keepsOpen(items[at])){e.preventDefault();applyComposerMenuItem(items[at]);return}
+      if(e.key==='ArrowDown')next=at<0?0:(at+1)%items.length
+      else if(e.key==='ArrowUp')next=at<0?items.length-1:(at-1+items.length)%items.length
+      else if(e.key==='Home')next=0
+      else if(e.key==='End')next=items.length-1
+      else return
+      e.preventDefault()
+      if(items[next])items[next].focus()
+    })
+    // Space applies a radio or checkbox item on keydown. Stop the native click on keyup.
+    menu.addEventListener('keyup',e=>{if(e.key===' '&&keepsOpen(e.target.closest('[role^="menuitem"]')))e.preventDefault()})
+  }
+  function recipientCandidates(query){
+    const typed=query.trim(),q=typed.toLowerCase(),scope=q[0]==='@'||q[0]==='#'?q[0]:''
+    const terms=(scope?q.slice(1):q).split(' ').filter(Boolean),rows=[]
+    if(scope!=='#')for(const p of sortedPresenceItems(presenceList)){
+      if(p.id===portalAgent||!terms.every(term=>agentSearchText(p).includes(term)))continue
+      rows.push({target:'@'+p.id,group:'Agents',online:isOnlinePresence(p),meta:String(p.logical_host||'')})
+    }
+    if(scope!=='@')for(const ch of chans){
+      if(ch.kind!=='topic'||!terms.every(term=>String(ch.name).toLowerCase().includes(term)))continue
+      rows.push({target:'#'+ch.name,group:'Topics',online:true,meta:''})
+    }
+    const known=rows.some(row=>row.target.toLowerCase()===q||row.target.slice(1).toLowerCase()===q)
+    if(terms.length&&!known)rows.push({target:typed,group:'',online:true,meta:'',free:true})
+    return rows
+  }
+  function renderRecipientList(){
+    const list=$('#recipientList'),search=$('#recipientSearch'),current=$('#sendTo').value.trim().toLowerCase()
+    recipientRows=recipientCandidates(search.value)
+    recipientActive=Math.min(Math.max(recipientActive,0),recipientRows.length-1)
+    let html='',group=''
+    recipientRows.forEach((row,i)=>{
+      if(row.group!==group){
+        if(group)html+='</div>'
+        group=row.group
+        if(group)html+='<div role="group" aria-label="'+group+'"><div class="rcpt-head" aria-hidden="true">'+group+'</div>'
+      }
+      const topic=row.group==='Topics'
+      const mark='<span class="d'+(topic?' topic':(row.online?'':' off'))+'">'+(topic?'#':'')+'</span>'
+      const label=row.free?'Use “'+esc(row.target)+'”':mark+'<span class="rcpt-name">'+esc(topic?row.target.slice(1):row.target)+'</span>'+(row.meta?'<span class="rcpt-meta">'+esc(row.meta)+'</span>':'')
+      html+='<div class="rcpt-opt'+(i===recipientActive?' active':'')+'" role="option" id="rcpt-'+i+'" data-index="'+i+'" aria-selected="'+(row.target.toLowerCase()===current)+'">'+label+'</div>'
+    })
+    if(group)html+='</div>'
+    list.innerHTML=html||'<div class="rcpt-empty">No agent or topic</div>'
+    search.setAttribute('aria-activedescendant',recipientRows.length?'rcpt-'+recipientActive:'')
+    const active=list.querySelector('.rcpt-opt.active')
+    if(active)active.scrollIntoView({block:'nearest'})
+  }
+  function openRecipientPicker(){
+    const search=$('#recipientSearch'),current=$('#sendTo').value.trim().toLowerCase()
+    showComposerPopover($('#recipientPicker'),$('#recipientChip'))
+    search.value=''
+    recipientActive=recipientCandidates('').findIndex(row=>row.target.toLowerCase()===current)
+    renderRecipientList()
+    if(isMobileNav())$('#recipientPicker').focus({preventScroll:true})
+    else search.focus()
+  }
+  function commitRecipient(target){
+    const to=$('#sendTo')
+    to.value=target
+    to.dispatchEvent(new Event('input',{bubbles:true}))
+    closeComposerPopovers(isMobileNav()?$('#recipientChip'):$('#sendBody'))
+  }
+  function setupRecipientPicker(){
+    const chip=$('#recipientChip'),search=$('#recipientSearch')
+    chip.onclick=()=>$('#recipientPicker').hidden?openRecipientPicker():closeComposerPopovers(chip)
+    chip.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();openRecipientPicker()}})
+    search.addEventListener('input',()=>{recipientActive=0;renderRecipientList()})
+    search.addEventListener('keydown',e=>{
+      if(e.isComposing||e.keyCode===229)return
+      if((e.key==='ArrowDown'||e.key==='ArrowUp')&&recipientRows.length){
+        e.preventDefault()
+        recipientActive=(recipientActive+(e.key==='ArrowDown'?1:-1)+recipientRows.length)%recipientRows.length
+        renderRecipientList()
+      }else if(e.key==='Enter'){
+        e.preventDefault()
+        if(recipientRows[recipientActive])commitRecipient(recipientRows[recipientActive].target)
+      }else if(e.key==='Tab')closeComposerPopovers(chip)
+    })
+    $('#recipientList').addEventListener('click',e=>{
+      const option=e.target.closest('.rcpt-opt')
+      if(option)commitRecipient(recipientRows[Number(option.dataset.index)].target)
+    })
+  }
+  function acknowledgeSendStatus(){
+    const shown=$('#sendState').classList
+    if(sendStatusAck||isLangChainChannel()||!sendStatuses.size||!(shown.contains('ok')||shown.contains('warn')))return
+    sendStatusAck=true
+    renderSendStatus()
+  }
+  function setupComposer(){
+    const c=document.querySelector('.composer'),body=$('#sendBody'),enter=$('#enterSend')
     enter.checked=localStorage.getItem('a2a.portal.enterSend')==='1'
     enter.onchange=()=>localStorage.setItem('a2a.portal.enterSend',enter.checked?'1':'0')
-    setComposerExpanded(storedComposerExpanded()===true,false)
-    window.matchMedia?.('(max-width:760px)').addEventListener('change',placeSendStatus)
-    btn.onclick=()=>{
-      const expanding=isComposerCollapsed()
-      setComposerExpanded(expanding)
-      if(expanding){
-        $('#composeSettings').scrollTop=0
-        if(!isMobileNav())($('#sendTo').disabled?enter:$('#sendTo')).focus()
-        else $('#composeSettings').focus({preventScroll:true})
-      }else btn.focus()
-    }
+    setupComposerMenu()
+    setupRecipientPicker()
     c.addEventListener('change',renderComposerBar)
     c.addEventListener('input',e=>{if(e.target.id==='sendTo')renderComposerBar()})
     c.addEventListener('keydown',e=>{
-      if(e.key==='Escape'&&!e.isComposing&&!isComposerCollapsed()&&!document.body.classList.contains('nav-open')){
-        e.preventDefault();e.stopPropagation();setComposerExpanded(false);btn.focus()
-      }
+      if(e.key!=='Escape'||e.isComposing||document.body.classList.contains('nav-open'))return
+      const menuOpen=!$('#composeSettings').hidden,pickerOpen=!$('#recipientPicker').hidden
+      if(!menuOpen&&!pickerOpen)return
+      e.preventDefault();e.stopPropagation()
+      closeComposerPopovers(menuOpen?$('#composerOpts'):$('#recipientChip'))
     })
-    body.addEventListener('input',growSendBody)
+    // A focus move out of a popover closes it. A move to a trigger is left to the click handler of the trigger.
+    c.addEventListener('focusout',e=>{
+      const pop=e.target.closest('.composer-pop'),to=e.relatedTarget
+      if(pop&&to&&!pop.contains(to)&&!to.closest('#composerOpts,#recipientChip'))closeComposerPopovers()
+    })
+    document.addEventListener('pointerdown',e=>{
+      if(!(e.target.closest&&e.target.closest('.composer-pop,#composerOpts,#recipientChip')))closeComposerPopovers()
+    })
+    body.addEventListener('input',()=>{growSendBody();acknowledgeSendStatus()})
     if(typeof ResizeObserver!=='undefined'){
+      const fit=new ResizeObserver(fitComposerPopover)
+      for(const el of [c,document.querySelector('.main'),document.querySelector('.main .top')])fit.observe(el)
       let lastWidth=0
       new ResizeObserver(([entry])=>{
         if(entry.contentRect.width!==lastWidth){lastWidth=entry.contentRect.width;growSendBody()}
@@ -2284,6 +2487,8 @@ function setupRenderToggle(){const cb=$('#renderOutput');if(!cb)return;cb.checke
         if(!e.repeat&&!$('#sendBtn').disabled)sendNow()
       }
     })
+    growSendBody()
+    renderComposerBar()
   }
   function loadChatContexts(){try{const v=JSON.parse(localStorage.getItem('a2a.portal.chatContexts')||'{}');return v&&typeof v==='object'?v:{}}catch{return {}}}
   function saveChatContexts(){localStorage.setItem('a2a.portal.chatContexts',JSON.stringify(chatContexts))}
@@ -2424,7 +2629,7 @@ async function loadFleet(){let r;try{r=await(await fetch('/api/fleet')).json()}c
   childLaunchParents=new Set(Array.isArray(r.launch_parents)?r.launch_parents:[]);childLaunchWorkspace=r.launch_workspace||'';syncChildLaunchButton();
   fleetData=r;presenceList=r.presence||[];fleetStats=r.stats||null;renderPresenceList();if(active===HOME)renderDashboard(r)}
 async function loadPresence(){return loadFleet()}
-function openHome(){enterPortalView(HOME);closeNavOnMobile();stopQueueAuto();renderSidebar();renderDashboard(fleetData);updateComposerState()}
+function openHome(){enterPortalView(HOME);closeNavOnMobile();stopQueueAuto();renderSidebar();renderDashboard(fleetData);setRecipientForActive(HOME);updateComposerState()}
 let queueState=null,queueTimer=null,queueBusy=false
 function stopQueueAuto(){if(queueTimer){clearInterval(queueTimer);queueTimer=null}}
 function startQueueAuto(){stopQueueAuto();queueTimer=setInterval(()=>{if(active==='queue')loadQueueView()},10_000)}
@@ -2524,15 +2729,26 @@ function shortName(s,n){s=String(s||'');return s.length>n?s.slice(0,n-3)+'...':s
   function flushSidebarRender(){sidebarFrame=0;renderSidebar()}
   function withViewLimit(path){return path+(path.includes('?')?'&':'?')+'limit='+CHANNEL_VIEW_LIMIT}
   function clearActiveMessageBatch(){if(flushActiveTimer)cancelAnimationFrame(flushActiveTimer);flushActiveTimer=0;pendingActiveMsgs=[]}
-  function enterPortalView(name){active=name;syncChildLaunchButton();portalViewGeneration++;clearActiveMessageBatch();currentMsgIds=new Set();currentMsgsView='';return portalViewGeneration}
-  async function open_(name){const view=enterPortalView(name);closeNavOnMobile();stopQueueAuto();collapseComposerOnMobile();renderSidebar();
+  function enterPortalView(name){closeComposerPopovers();active=name;syncChildLaunchButton();portalViewGeneration++;clearActiveMessageBatch();currentMsgIds=new Set();currentMsgsView='';return portalViewGeneration}
+  async function open_(name){const view=enterPortalView(name);closeNavOnMobile();stopQueueAuto();renderSidebar();
     $('#title').textContent=isLangChainChannel(name)?'LangChain Agent':((name[0]==='@'?'':'# ')+name);setRecipientForActive(name,[]);updateComposerState();render([]);
     const baseline=portalHistoryBaseline();
-    try{const r=await readPortalHistory(activePath());if(view!==portalViewGeneration)return;setRecipientForActive(name,r);updateComposerState();mergePortalHistory(r,baseline);void loadPresence().catch(()=>{})}catch{if(view===portalViewGeneration)setRealtime('warn','Waiting for history')}
+    try{
+      const r=await readPortalHistory(activePath())
+      if(view!==portalViewGeneration)return
+      // Only our own inbox needs history to infer a peer. Keep any explicit choice.
+      if(name==='@'+portalAgent&&!$('#sendTo').value){setRecipientForActive(name,r);updateComposerState()}
+      mergePortalHistory(r,baseline)
+      void loadPresence().catch(()=>{})
+    }catch{if(view===portalViewGeneration)setRealtime('warn','Waiting for history')}
   }
-  function setRecipientForActive(name=active,msgs=[]){if(!name)return;if(name==='queue')return;let target=name[0]==='@'?name:'#'+name;
-    const sendTo=$('#sendTo'),sendType=$('#sendType'),mode=$('#sendMode'),enc=$('#sendEncryption'),reset=$('#resetContextBtn'),body=$('#sendBody')
-    const local=isLangChainChannel(name);sendTo.disabled=local;sendType.disabled=local;mode.disabled=local;if(enc)enc.disabled=local;reset.disabled=local;if(body)body.placeholder=local?'Message LangChain agent':'Message'
+  function setRecipientForActive(name=active,msgs=[]){if(!name)return;let target=name[0]==='@'?name:'#'+name;
+    const sendTo=$('#sendTo'),sendType=$('#sendType'),mode=$('#sendMode'),enc=$('#sendEncryption'),reset=$('#resetContextBtn')
+    if(name===HOME||name==='queue'){
+      if(!sendTo.disabled)return
+      target=''
+    }
+    const local=isLangChainChannel(name);sendTo.disabled=local;sendType.disabled=local;mode.disabled=local;if(enc)enc.disabled=local;reset.disabled=local
     if(local){sendTo.value='langchain-agent';return}
     if(name==='inbox'){sendTo.value='@'+inboxAgent;return}
     if(name==='@'+portalAgent){const m=[...msgs].reverse().find(x=>(x.from&&x.from!==portalAgent)||(x.to&&x.to!==portalAgent));const peer=m?(m.from!==portalAgent?m.from:m.to):'';target=peer?'@'+peer:''}
@@ -2584,25 +2800,15 @@ function flushActiveMessages(){flushActiveTimer=0;const el=$('#msgs');if(!el)ret
 function channelForTarget(v){const t=normalizedTarget(v);if(!t||t===portalAgent)return '';return t.startsWith('topic:')?t.slice(6):'@'+t}
 function shortSendId(id){id=String(id||'');return id.length>18?id.slice(0,9)+'...'+id.slice(-6):id}
 function sendStatusText(x){if(!x)return '';if(x.status==='reply')return 'replied';if(x.status==='timeout')return 'no reply yet';if(x.status==='accepted')return 'published';if(x.status==='retrying')return 'retrying';if(x.status==='failed')return 'failed';if(x.status==='sent')return 'sent';return 'queued'}
-function rememberSendStatus(p,eventType){if(!p||!p.send_id)return;sendStatuses.set(p.send_id,{id:p.send_id,bus_id:p.bus_id||'',status:p.status||'queued',event_type:eventType||'',error:p.error||'',ts:Date.now()});while(sendStatuses.size>20){const k=sendStatuses.keys().next().value;sendStatuses.delete(k)}renderSendStatus()}
-let statusExpiry
+function rememberSendStatus(p,eventType){if(!p||!p.send_id)return;if(!sendStatuses.has(p.send_id))sendStatusAck=false;sendStatuses.set(p.send_id,{id:p.send_id,bus_id:p.bus_id||'',status:p.status||'queued',event_type:eventType||'',error:p.error||'',ts:Date.now()});while(sendStatuses.size>20){const k=sendStatuses.keys().next().value;sendStatuses.delete(k)}renderSendStatus()}
 function renderSendStatus(){
   const state=$('#sendState')
   if(!state)return
-  clearTimeout(statusExpiry)
   const rows=[...sendStatuses.values()].slice(-3)
   const failed=rows.some(x=>x.status==='failed')
   const warning=rows.some(x=>x.status==='retrying'||x.status==='timeout')
-  state.className='sendstate '+(failed?'err':warning?'warn':'ok')
+  state.className='sendstate '+(failed?'err':warning?'warn':'ok')+(!failed&&sendStatusAck?' idle':'')
   state.textContent=rows.map(x=>shortSendId(x.id)+' '+sendStatusText(x)).join(' | ')
-  // Retain the full history in settings. Only routine confirmations expire
-  // from the compact view, even if a periodic refresh repaints the status.
-  if(failed||warning)return
-  const remaining=Math.max(...rows.map(x=>x.ts))+5000-Date.now()
-  if(remaining<=0)state.classList.add('idle')
-  else statusExpiry=setTimeout(()=>{
-    if(state.classList.contains('ok'))state.classList.add('idle')
-  },remaining)
 }
   async function sendNow(){if(isLangChainChannel())return sendLangChainNow();if(!sendReady)return;const body=$('#sendBody').value;if(!body.trim())return;
     const target=chatContextTarget($('#sendTo').value),originView=active
@@ -2613,7 +2819,7 @@ function renderSendStatus(){
   let out;try{const r=await fetch('/api/send',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});out=await r.json()}catch(e){out={ok:false,error:String(e)}}
   if(out.ok){
     rememberSendStatus({send_id:out.send_id||out.id,status:out.status||'queued'},'portal.send.queued.v1')
-    if($('#sendTo').value===payload.to)collapseComposerOnMobile()
+    if($('#sendTo').value===payload.to)closeComposerPopovers()
     setTimeout(()=>{if(active===originView&&$('#sendTo').value===payload.to)open_(next)},300)
     setTimeout(loadChannels,700)
   }
@@ -2621,7 +2827,7 @@ function renderSendStatus(){
     btn.disabled=!sendReady}
   async function sendLangChainNow(){const body=$('#sendBody').value;if(!body.trim())return;const btn=$('#sendBtn'),state=$('#sendState');btn.disabled=true;state.className='sendstate';state.textContent='thinking';
     let out;try{const r=await fetch('/api/langchain/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({body})});out=await r.json()}catch(e){out={ok:false,error:String(e)}}
-    if(out.messages)render(out.messages);if(out.ok){$('#sendBody').value='';growSendBody();collapseComposerOnMobile();state.className='sendstate ok';state.textContent='answered';setTimeout(loadChannels,300)}
+    if(out.messages)render(out.messages);if(out.ok){$('#sendBody').value='';growSendBody();closeComposerPopovers();state.className='sendstate ok';state.textContent='answered';setTimeout(loadChannels,300)}
     else{state.className='sendstate err';state.textContent=out.error||out.reply||'langchain failed';if(out.status){langchainReady=!!out.status.ready;langchainError=out.status.error||langchainError}}
     btn.disabled=!langchainReady}
 $('#sendBtn').onclick=sendNow
@@ -2803,7 +3009,7 @@ function setupChildLaunch(){
     }
   };
 }
-  async function init(){setupAppearance();setupChildLaunch();setupNav();setupSidebarResize();setupPresenceClicks();setupAgentSearch();setupChannelClicks();setupInboxClicks();setupQueueClicks();setupHome();setupRenderToggle();setupSendType();setupSendMode();setupSendEncryption();setupComposerCollapse();setupPortalRecovery();connectPortalEvents();await loadInboxSession();if(inboxAuthorized)await loadInboxConfig();await loadSendStatus();await loadLangChainStatus();void loadAttentionPanel();await loadChannels();await loadPresence();setInterval(loadPresence,12000);setInterval(loadChannels,15000);setInterval(loadAttentionPanel,12000);setInterval(loadSendStatus,15000);setInterval(loadLangChainStatus,15000)}
+  async function init(){setupAppearance();setupChildLaunch();setupNav();setupSidebarResize();setupPresenceClicks();setupAgentSearch();setupChannelClicks();setupInboxClicks();setupQueueClicks();setupHome();setupRenderToggle();setupSendType();setupSendMode();setupSendEncryption();setupComposer();setupPortalRecovery();connectPortalEvents();await loadInboxSession();if(inboxAuthorized)await loadInboxConfig();await loadSendStatus();await loadLangChainStatus();void loadAttentionPanel();await loadChannels();await loadPresence();setInterval(loadPresence,12000);setInterval(loadChannels,15000);setInterval(loadAttentionPanel,12000);setInterval(loadSendStatus,15000);setInterval(loadLangChainStatus,15000)}
 init()
 </script></body></html>`
 

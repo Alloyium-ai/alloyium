@@ -1,4 +1,4 @@
-// Rendered-layout acceptance for the portal composer (taskboard 11602 / T1 and 11603 / T2).
+// Rendered-layout and interaction checks for the portal composer.
 //
 // Runs in the full PR gate with Playwright Chromium and mocked APIs. Local command:
 //   bun test tests/a2a_portal_composer.browser.test.ts
@@ -47,6 +47,7 @@ async function openMockPortal(page: Page, sends: Record<string, unknown>[]) {
     }
     Object.defineProperty(window, 'EventSource', { configurable: true, value: MockEventSource })
   })
+  await page.route('**/*', route => route.abort())
   await page.route('http://portal.test/**', async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -201,10 +202,15 @@ for (const viewport of [{width: 320, height: 568}, {width: 390, height: 844}, {w
       if (dir) await page.screenshot({path: dir + '/reading-' + viewport.width + '.png', animations: 'disabled'})
       await page.locator('#composerOpts').click()
       if (mobile) expect(await font('#deliveryHint')).toBe('14px')
-      for (const selector of ['#sendTo', '#sendType', '#sendMode', '#sendEncryption', '#resetContextBtn', '#sendBtn']) {
+      for (const selector of [
+        '#composerMenu [data-setting="sendType"][data-value="msg"]',
+        '#composerMenu [data-setting="sendMode"][data-value="job"]',
+        '#composerMenu [data-setting="sendEncryption"][data-value="required"]',
+        '#enterSendItem', '#resetContextBtn', '#sendBtn',
+      ]) {
         await checkAction(selector)
       }
-      await noOverflow('.compose-settings, .composer')
+      await noOverflow('#composeSettings, .composer')
       await page.locator('#composerOpts').click()
       expect(await body.inputValue()).toBe('Review the preview and send a short update.')
       expectComposerFits(await measureComposer(page))
@@ -237,7 +243,7 @@ for (const viewport of [{width: 320, height: 568}, {width: 390, height: 844}, {w
             expect(await page.locator('html').getAttribute('data-theme')).toBe(theme)
             expect(await font('#sendBody')).toBe('18px')
             const textColor = await page.locator('body').evaluate(el => getComputedStyle(el).color)
-            for (const selector of ['#sendBody', '#composerOpts', '#deliverySummary', '.rendered code']) {
+            for (const selector of ['#sendBody', '#composerOpts', '.rendered code']) {
               expect(await page.locator(selector).first().evaluate(el => getComputedStyle(el).color), selector).toBe(textColor)
             }
           }
@@ -300,6 +306,29 @@ test('switching while history is loading binds the new recipient and ignores lat
     await measureComposer(page)
     expect(await page.locator('#coptsTarget').textContent()).toBe('#ops')
     expect(await page.locator('#title').textContent()).toBe('# ops')
+  })
+}, BROWSER_TEST_TIMEOUT_MS)
+
+test('a recipient picked while loading history stays selected for the next send', async () => {
+  await withPage(async (page, sends) => {
+    let release!: () => void
+    const held = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/dm/agent-1*', async route => {
+      await held
+      await route.fulfill({json: {messages: [{id: 'late', from: 'agent-1', body: 'Hello', t: 1}]}})
+    })
+    const request = page.waitForRequest('**/api/dm/agent-1*')
+    await page.locator('[data-agent="agent-1"]').click()
+    await request
+    await pickRecipient(page, '#ops')
+    release()
+    await page.locator('[data-mid="late"]').waitFor()
+    expect(await page.locator('#sendTo').inputValue()).toBe('#ops')
+    expect(await page.locator('#title').textContent()).toBe('@agent-1')
+    await page.locator('#sendBody').fill('For the team')
+    await page.locator('#sendBody').press('Control+Enter')
+    await page.waitForFunction(() => document.querySelector('#sendState')?.textContent?.includes('queued'))
+    expect(sends[0].to).toBe('#ops')
   })
 }, BROWSER_TEST_TIMEOUT_MS)
 
@@ -381,12 +410,11 @@ test('sendType survives a reload and is marked when it is not the default', asyn
     expect(await composer.getAttribute('data-sendtype-default')).toBe('1')
     expect(await page.evaluate(() => localStorage.getItem('a2a.portal.sendType'))).toBeNull()
 
-    await page.locator('#composerOpts').click()
-    await page.locator('#sendType').selectOption('msg')
+    await setMenu(page, 'sendType', 'msg')
     expect(await page.evaluate(() => localStorage.getItem('a2a.portal.sendType'))).toBe('msg')
     expect(await composer.getAttribute('data-sendtype')).toBe('msg')
     expect(await composer.getAttribute('data-sendtype-default')).toBe('0')
-    expect(await page.locator('#sendType').getAttribute('title')).toContain('non-default')
+    expect(await page.locator('#coptsFlag').isVisible()).toBe(true)
 
     await page.reload()
     await page.waitForFunction(() => document.querySelector('#agentCount')?.textContent === '2')
@@ -394,7 +422,7 @@ test('sendType survives a reload and is marked when it is not the default', asyn
     expect(await page.locator('.composer').getAttribute('data-sendtype-default')).toBe('0')
 
     // The restored choice is what actually gets published.
-    await page.locator('#sendTo').fill('@agent-1')
+    await pickRecipient(page, 'agent-1')
     await page.locator('#sendBody').fill('after reload')
     await page.locator('#sendBtn').click()
     await page.waitForFunction(() => document.querySelector('#sendState')?.textContent?.includes('queued'))
@@ -418,87 +446,82 @@ test('a stored sendType the control does not offer falls back to the default', a
   })
 }, BROWSER_TEST_TIMEOUT_MS)
 
-// ── T2 (taskboard 11603): the mobile composer collapses to a single entry line ───────────────────
-//
-// Collapse is a body state (body.composer-collapsed), not a breakpoint: the viewport width only
-// decides the default on a first load. These tests measure the rendered grid rather than trusting
-// the stylesheet text, so a reverted collapse rule or a broken chip marker turns them red.
 
 const PHONE = { width: 390, height: 844 }
-const OPTION_CONTROLS = ['#sendTo', '#sendType', '#sendMode', '#sendEncryption', '#resetContextBtn']
-const ENTRY_CONTROLS = ['#sendBody', '#sendBtn']
-const COLLAPSED_MAX_HEIGHT = 60
-const composerExpandedKey = () => localStorage.getItem('a2a.portal.composerExpanded')
 const portalReady = () => document.querySelector('#agentCount')?.textContent === '2'
+const focusedId = (page: Page) => page.evaluate(() => document.activeElement?.id)
+const height = (page: Page, selector: string) => page.locator(selector).evaluate(el => el.getBoundingClientRect().height)
 
-type GridMetrics = {
-  collapsed: boolean; composerHeight: number; rows: number; cols: number; deadCells: number
-  msgsShare: number; shortTargets: string[]; visible: string[]
+async function setMenu(page: Page, setting: string, value: string) {
+  await page.locator('#composerOpts').click()
+  await page.locator(`#composerMenu [data-setting="${setting}"][data-value="${value}"]`).click({timeout: 3000})
+  expect(await page.locator('#composeSettings').isVisible()).toBe(false)
+  expect(await page.locator('#' + setting).inputValue()).toBe(value)
 }
 
-// Reads the resolved grid tracks and maps every rendered child onto the cells it covers, so dead
-// (auto-placed but empty) cells are counted from geometry, not inferred from the CSS.
-async function measureGrid(page: Page): Promise<GridMetrics> {
-  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
-  return page.evaluate(() => {
-    const composer = document.querySelector('.composer') as HTMLElement
-    const style = getComputedStyle(composer)
-    const tracks = (list: string) => list.split(' ').filter(Boolean).map(Number.parseFloat)
-    const rowTracks = tracks(style.gridTemplateRows), colTracks = tracks(style.gridTemplateColumns)
-    const edges = (sizes: number[], origin: number, gap: number) => {
-      let at = origin
-      return sizes.map(size => { const edge: [number, number] = [at, at + size]; at += size + gap; return edge })
-    }
-    const box = composer.getBoundingClientRect()
-    const rowEdges = edges(rowTracks, box.top + Number.parseFloat(style.paddingTop), Number.parseFloat(style.rowGap) || 0)
-    const colEdges = edges(colTracks, box.left + Number.parseFloat(style.paddingLeft), Number.parseFloat(style.columnGap) || 0)
-    const covered = new Set<string>(), visible: string[] = [], shortTargets: string[] = []
-    for (const child of Array.from(composer.children) as HTMLElement[]) {
-      if (getComputedStyle(child).display === 'none') continue
-      const rect = child.getBoundingClientRect()
-      visible.push(child.id)
-      if ((child.tagName === 'BUTTON' || child.tagName === 'TEXTAREA') && rect.height < 44) shortTargets.push(child.id + '=' + Math.round(rect.height))
-      rowEdges.forEach(([top, bottom], row) => {
-        if (rect.bottom <= top + 0.5 || rect.top >= bottom - 0.5) return
-        colEdges.forEach(([left, right], col) => { if (rect.right <= left + 0.5 || rect.left >= right - 0.5) return; covered.add(row + ':' + col) })
-      })
-    }
-    const msgs = document.querySelector('#msgs')!.getBoundingClientRect()
+async function pickRecipient(page: Page, text: string) {
+  await page.locator('#recipientChip').click()
+  const search = page.locator('#recipientSearch')
+  await search.fill(text)
+  await search.press('Enter')
+  expect(await page.locator('#recipientPicker').isVisible()).toBe(false)
+}
+
+// Use the rendered rectangles to catch wrapping, overlap and undersized touch targets.
+async function expectPill(page: Page) {
+  const controls = await page.locator('.composer-pill > :is(button,textarea)').evaluateAll(items => items.map(el => {
+    const { left, right, bottom, width, height } = el.getBoundingClientRect()
+    return { id: el.id, left, right, bottom, width, height }
+  }))
+  expect(controls.map(item => item.id)).toEqual(['composerOpts', 'sendBody', 'recipientChip', 'sendBtn'])
+  for (const [i, item] of controls.entries()) {
+    expect(item.width, item.id).toBeGreaterThanOrEqual(44)
+    expect(item.height, item.id).toBeGreaterThanOrEqual(44)
+    expect(item.bottom, item.id).toBe(controls[0].bottom)
+    if (i) expect(item.left, item.id).toBeGreaterThanOrEqual(controls[i - 1].right)
+  }
+}
+
+async function expectPopoverFits(page: Page, selector: string) {
+  const bounds = await page.locator(selector).evaluate(el => {
+    const pop = el.getBoundingClientRect()
     return {
-      collapsed: document.body.classList.contains('composer-collapsed'),
-      composerHeight: Math.round(box.height * 100) / 100,
-      rows: rowTracks.length, cols: colTracks.length,
-      deadCells: rowTracks.length * colTracks.length - covered.size,
-      msgsShare: Math.round((msgs.height / window.innerHeight) * 1000) / 1000,
-      shortTargets, visible,
+      top: pop.top, left: pop.left, right: pop.right, bottom: pop.bottom, overflow: el.scrollWidth - el.clientWidth,
+      header: document.querySelector('.main .top')!.getBoundingClientRect().bottom,
+      pill: document.querySelector('.composer-pill')!.getBoundingClientRect().top,
+      scrollable: el.scrollHeight > el.clientHeight,
     }
   })
+  expect(bounds.overflow, selector).toBeLessThanOrEqual(0)
+  expect(bounds.top, selector).toBeGreaterThanOrEqual(bounds.header)
+  expect(bounds.left, selector).toBeGreaterThanOrEqual(0)
+  expect(bounds.right, selector).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(bounds.pill - bounds.bottom, selector).toBeCloseTo(8, 0)
+  return bounds
 }
 
-test('T2 AC-1/AC-5 a first load at 390x844 collapses the composer to one entry line with no dead cells', async () => {
-  await withPage(async (page) => {
-    const phone = await measureGrid(page)
-    console.log('T2 AC-1 collapsed ' + JSON.stringify(phone))
-    expect(phone.collapsed, 'body.composer-collapsed on a first mobile load').toBe(true)
-    expect(phone.composerHeight, 'collapsed composer height').toBeLessThanOrEqual(COLLAPSED_MAX_HEIGHT)
-    expect(phone.rows, 'collapsed grid rows').toBe(1)
-    expect(phone.deadCells, 'dead grid cells while collapsed').toBe(0)
-    expect(phone.msgsShare, '#msgs share of the viewport').toBeGreaterThanOrEqual(0.6)
-    expect(phone.shortTargets, 'touch targets under 44px').toEqual([])
-    expect(await page.evaluate(composerExpandedKey), 'a width default is not persisted').toBeNull()
-    for (const sel of OPTION_CONTROLS) expect(await page.locator(sel).isVisible(), sel + ' hidden while collapsed').toBe(false)
-    for (const sel of [...ENTRY_CONTROLS, '#composerOpts']) expect(await page.locator(sel).isVisible(), sel + ' visible while collapsed').toBe(true)
-
-    // The single line also has to fit the narrowest phones without overflowing or growing taller.
-    for (const width of [320, 360, 375, 414]) {
-      await page.setViewportSize({ width, height: PHONE.height })
-      const fit = await measureComposer(page), grid = await measureGrid(page)
-      expectComposerFits(fit)
-      expect(grid.collapsed, width + 'px still collapsed').toBe(true)
-      expect(grid.rows, width + 'px single entry line').toBe(1)
-      expect(grid.composerHeight, width + 'px collapsed height').toBeLessThanOrEqual(COLLAPSED_MAX_HEIGHT)
-      expect(grid.deadCells, width + 'px dead cells').toBe(0)
+test('the idle phone composer is one row', async () => {
+  await withPage(async page => {
+    expect(await height(page, '#msgs')).toBeGreaterThanOrEqual(PHONE.height * 0.6)
+    expect(await page.evaluate(() => localStorage.getItem('a2a.portal.composerExpanded'))).toBeNull()
+    for (const selector of ['#sendTo', '#sendType', '#sendMode', '#sendEncryption', '#enterSend']) {
+      expect(await page.locator(selector).isVisible(), selector).toBe(false)
     }
+    for (const width of [390, 320, 360, 375, 414, 430]) {
+      await page.setViewportSize({ width, height: PHONE.height })
+      expectComposerFits(await measureComposer(page))
+      await expectPill(page)
+      expect(await height(page, '.composer')).toBeLessThanOrEqual(60)
+      expect(await page.locator('.delivery').evaluate(el => getComputedStyle(el).display)).toBe('none')
+      expect(await page.locator('#coptsTarget').isVisible()).toBe(false)
+      expect((await page.locator('#recipientChip').boundingBox())!.width).toBe(44)
+      expect(await page.locator('#sendBody').evaluate(el => getComputedStyle(el).lineHeight)).toBe('26px')
+    }
+    await page.evaluate(() => localStorage.setItem('a2a.portal.composerExpanded', '1'))
+    await page.reload()
+    await page.waitForFunction(portalReady)
+    expect(await page.locator('#composeSettings').isVisible()).toBe(false)
+    expect(await height(page, '.composer')).toBeLessThanOrEqual(60)
   }, undefined, PHONE)
 }, BROWSER_TEST_TIMEOUT_MS)
 
@@ -513,8 +536,8 @@ test('phone composer stays one row through focus, typing, a keyboard-sized resiz
       const dir = process.env.A2A_PORTAL_SCREENSHOT_DIR
       if (dir) await page.screenshot({ path: dir + '/chromium-emulated-' + state + '.png', animations: 'disabled' })
     }
-    const checkRow = async (state: string) => {
-      const grid = await measureGrid(page)
+    const checkRow = async (state: string, hasStatus = false) => {
+      await expectPill(page)
       const metrics = await page.evaluate(() => {
         const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
         const field = bounds('#sendBody'), button = bounds('#sendBtn'), chip = bounds('#composerOpts')
@@ -526,11 +549,9 @@ test('phone composer stays one row through focus, typing, a keyboard-sized resiz
           height: field.height,
         }
       })
-      console.log('Phone composer', state, grid.rows, grid.composerHeight, metrics.font)
-      expect(grid.rows, state).toBe(1)
-      expect(grid.composerHeight, state).toBeLessThanOrEqual(COLLAPSED_MAX_HEIGHT)
+      expect(await height(page, '.composer'), state).toBeLessThanOrEqual(hasStatus ? 80 : 60)
       expect(metrics).toEqual({ align: 0, visible: true, font: '18px', height: 44 })
-      expect(await page.locator('.delivery').isVisible()).toBe(false)
+      expect(await page.locator('.delivery').isVisible()).toBe(hasStatus)
       expectComposerFits(await measureComposer(page))
       await capture(state)
     }
@@ -542,7 +563,7 @@ test('phone composer stays one row through focus, typing, a keyboard-sized resiz
     await page.locator('#navBtn').tap()
     await page.locator('[data-agent="agent-1"]').tap()
     await page.waitForFunction(() => document.querySelector('#coptsTarget')?.textContent === '@agent-1')
-    expect(await page.locator('#composerOpts').getAttribute('aria-label')).toContain('@agent-1')
+    expect(await page.locator('#recipientChip').getAttribute('aria-label')).toBe('Recipient @agent-1')
     await page.locator('[data-mid="ready"]').waitFor({timeout: 4000})
     await checkRow('chat')
     await body.tap()
@@ -553,7 +574,7 @@ test('phone composer stays one row through focus, typing, a keyboard-sized resiz
     await checkRow('typing')
     await body.fill('Status update?\nAny blockers?')
     expect(await body.evaluate(el => el.clientHeight)).toBeGreaterThan(44)
-    expect((await measureGrid(page)).rows).toBe(1)
+    await expectPill(page)
     await capture('multiline')
     await page.clock.install()
     await send.tap()
@@ -561,197 +582,209 @@ test('phone composer stays one row through focus, typing, a keyboard-sized resiz
     expect(sends.map(x => [x.to, x.body])).toEqual([['@agent-1', 'Status update?\nAny blockers?']])
     expect(await body.inputValue()).toBe('')
     expect(await page.locator('#sendState').isVisible()).toBe(true)
-    await checkRow('sent')
+    await checkRow('sent', true)
     await page.setViewportSize(viewport)
     await page.clock.fastForward(5500)
-    expect(await page.locator('#sendState').isVisible()).toBe(false)
-    await checkRow('restored')
-    await page.locator('#composerOpts').tap()
-    expect(await page.locator('#sendState').isVisible()).toBe(true)
+    await checkRow('restored', true)
+    await body.fill('Next')
+    await checkRow('acknowledged')
   }, undefined, viewport, phone)
 }, BROWSER_TEST_TIMEOUT_MS)
 
-test('retry and timeout warnings remain readable after the confirmation timeout', async () => {
+test('retry and timeout warnings persist until acknowledged and failures always surface', async () => {
   await withPage(async page => {
     await page.clock.install()
-    for (const [status, label] of [['retrying', 'retrying'], ['timeout', 'no reply yet'], ['failed', 'failed']]) {
-      await page.evaluate(value => {
-        const portal = window as unknown as {
-          rememberSendStatus: (p: {send_id: string; status: string}, eventType: string) => void
-        }
-        portal.rememberSendStatus({send_id: 'sample', status: value}, 'portal.send.' + value)
-      }, status)
+    const status = page.locator('#sendState')
+    const update = (send_id: string, status: string) => page.evaluate(value => {
+      const portal = window as unknown as {
+        rememberSendStatus: (p: { send_id: string; status: string }, eventType: string) => void
+      }
+      portal.rememberSendStatus(value, 'portal.send.' + value.status)
+    }, { send_id, status })
+    for (const [event, label] of [['retrying', 'retrying'], ['timeout', 'no reply yet']]) {
+      await update('first', event)
       await page.clock.fastForward(6000)
-      const feedback = page.locator('#sendState')
-      expect(await feedback.isVisible()).toBe(true)
-      expect(await feedback.textContent()).toContain(label)
-      expect((await measureGrid(page)).rows).toBe(1)
+      expect(await status.isVisible()).toBe(true)
+      expect(await status.textContent()).toContain(label)
+      expect(await status.getAttribute('class')).toContain('warn')
     }
+    await page.locator('#sendBody').fill('Next draft')
+    expect(await status.isVisible()).toBe(false)
+    await update('first', 'accepted')
+    expect(await status.textContent()).toContain('published')
+    expect(await status.isVisible()).toBe(false)
+    await update('second', 'queued')
+    expect(await status.isVisible()).toBe(true)
+    await page.locator('#sendBody').fill('Another draft')
+    expect(await status.isVisible()).toBe(false)
+    await update('first', 'failed')
+    expect(await status.isVisible()).toBe(true)
+    expect(await status.textContent()).toContain('failed')
+    await page.clock.fastForward(6000)
+    expect(await page.locator('#sendState.err').isVisible()).toBe(true)
   }, undefined, PHONE)
 }, BROWSER_TEST_TIMEOUT_MS)
 
 test('phone delivery failures stay visible and preserve the draft and recipient', async () => {
   await withPage(async page => {
     await page.route('**/api/send', route => route.fulfill({json: {ok: false, error: 'Delivery failed. Try again.'}}))
-    const chip = page.locator('#composerOpts'), field = page.locator('#sendBody')
-    await chip.click()
-    await page.locator('#sendTo').fill('@reviewer')
-    await page.locator('#sendEncryption').selectOption('required')
-    await chip.click()
+    const plus = page.locator('#composerOpts'), field = page.locator('#sendBody')
+    await pickRecipient(page, '@reviewer')
+    await setMenu(page, 'sendEncryption', 'required')
     expect(await page.locator('#coptsFlag').isVisible()).toBe(true)
-    expect(await chip.getAttribute('aria-label')).toContain('encryption required')
+    expect(await plus.getAttribute('aria-label')).toContain('encryption required')
     await field.fill('Review this?')
     await page.locator('#sendBtn').click()
     await page.locator('#sendState.err').waitFor({ timeout: 3000 })
     expect(await page.locator('#sendState').textContent()).toContain('Delivery failed')
     expect(await field.inputValue()).toBe('Review this?')
     expect(await page.locator('#coptsTarget').textContent()).toBe('@reviewer')
-    expect((await measureGrid(page)).rows).toBe(1)
+    await expectPill(page)
     const dir = process.env.A2A_PORTAL_SCREENSHOT_DIR
     if (dir) await page.screenshot({path: dir + '/chromium-emulated-failure.png', animations: 'disabled'})
-    await chip.click()
-    expect(await page.locator('#deliverySummary').isVisible()).toBe(true)
+    await plus.click()
+    expect(await page.locator('#composerMenu [data-value="required"]').getAttribute('aria-checked')).toBe('true')
     expect(await page.locator('#sendState.err').isVisible()).toBe(true)
     await page.setViewportSize({width: 1360, height: 900})
-    await chip.click()
+    await plus.click()
+    expect(await page.locator('#deliverySummary').textContent()).toContain('Encryption required')
     expect(await page.locator('.composer #sendState.err').isVisible()).toBe(true)
   }, undefined, {width: 320, height: 568})
 }, BROWSER_TEST_TIMEOUT_MS)
 
-test('T2 AC-2/AC-5 expanding reveals every control in a grid with no dead cells; Escape collapses; the state persists', async () => {
-  await withPage(async (page) => {
-    const chip = page.locator('#composerOpts')
-    await chip.click()
-    const expanded = await measureGrid(page)
-    console.log('T2 AC-2 expanded ' + JSON.stringify(expanded))
-    expect(expanded.collapsed).toBe(false)
-    for (const sel of [...OPTION_CONTROLS, ...ENTRY_CONTROLS, '#composerOpts']) expect(await page.locator(sel).isVisible(), sel + ' reachable when expanded').toBe(true)
-    expect(expanded.deadCells, 'dead grid cells while expanded').toBe(0)
-    expect(expanded.rows, 'settings, entry and delivery status').toBe(3)
-    for (const sel of OPTION_CONTROLS) {
-      expect(await page.locator(sel).evaluate(el => el.getBoundingClientRect().height), sel).toBeGreaterThanOrEqual(44)
+test('the + menu exposes every setting, follows the keyboard and returns focus', async () => {
+  await withPage(async page => {
+    const plus = page.locator('#composerOpts'), pop = page.locator('#composeSettings')
+    const keys = async (...names: string[]) => { for (const name of names) await page.keyboard.press(name) }
+    await plus.click()
+    expect(await pop.isVisible()).toBe(true)
+    expect(await plus.getAttribute('aria-expanded')).toBe('true')
+    expect(await page.locator('#composerMenu :focus').getAttribute('data-value')).toBe('request')
+    expect(await page.getByRole('menuitemradio').evaluateAll(items => items.map(el => el.getAttribute('data-value'))))
+      .toEqual(['request', 'msg', 'chat', 'session', 'job', 'one-off', 'off', 'opportunistic', 'required'])
+    await keys('ArrowDown', 'ArrowDown', 'ArrowDown', 'Space')
+    expect(await page.locator('#sendMode').inputValue()).toBe('session')
+    expect(await page.locator('#composerMenu :focus').getAttribute('aria-checked')).toBe('true')
+    expect(await pop.isVisible()).toBe(true)
+    await keys('End')
+    expect(await focusedId(page)).toBe('resetContextBtn')
+    await keys('Home', ...Array(8).fill('ArrowDown'), 'Enter')
+    expect(await page.locator('#sendEncryption').inputValue()).toBe('required')
+    expect(await pop.isVisible()).toBe(false)
+    expect(await focusedId(page)).toBe('composerOpts')
+    for (const size of [page.viewportSize()!, PHONE]) {
+      await page.setViewportSize(size)
+      await plus.click()
+      await expectPopoverFits(page, '#composeSettings')
+      await keys('Escape')
+      expect(await pop.isVisible()).toBe(false)
+      expect(await focusedId(page)).toBe('composerOpts')
     }
-    expect(expanded.shortTargets, 'touch targets under 44px').toEqual([])
-    expect(await chip.getAttribute('aria-expanded')).toBe('true')
-    expect(await page.evaluate(() => document.activeElement?.id), 'no automatic phone keyboard').toBe('composeSettings')
-    expect(await page.evaluate(composerExpandedKey)).toBe('1')
-
-    // The choice survives a reload even though the width default says collapsed.
-    await page.reload()
-    await page.waitForFunction(portalReady)
-    expect((await measureGrid(page)).collapsed, 'expanded state restored after reload').toBe(false)
-
-    // Escape inside the composer collapses it and leaves the nav drawer alone.
-    await page.locator('#sendBody').focus()
-    await page.keyboard.press('Escape')
-    expect((await measureGrid(page)).collapsed, 'Escape collapses').toBe(true)
-    expect(await page.evaluate(() => document.body.classList.contains('nav-open'))).toBe(false)
-    expect(await page.evaluate(() => document.activeElement?.id), 'focus lands on the chip').toBe('composerOpts')
-    expect(await page.evaluate(composerExpandedKey)).toBe('0')
-
-    // Focusing the message field never re-opens the options, and collapsed persists too.
-    await page.locator('#sendBody').focus()
-    expect((await measureGrid(page)).collapsed, 'focus does not expand').toBe(true)
-    await page.reload()
-    await page.waitForFunction(portalReady)
-    expect((await measureGrid(page)).collapsed, 'collapsed state restored after reload').toBe(true)
-  }, undefined, PHONE)
+    await keys('ArrowUp')
+    expect(await focusedId(page)).toBe('resetContextBtn')
+    await keys('ArrowDown')
+    expect(await page.locator('#composerMenu :focus').getAttribute('data-value')).toBe('request')
+    await keys('Tab')
+    expect(await pop.isVisible()).toBe(false)
+    expect(await focusedId(page)).toBe('sendBody')
+  })
 }, BROWSER_TEST_TIMEOUT_MS)
 
-test('T2 AC-3 the collapsed chip is marked whenever type, mode or encryption is not the default', async () => {
-  await withPage(async (page) => {
-    const chip = page.locator('#composerOpts'), flag = page.locator('#coptsFlag')
-    const setOption = async (selector: string, value: string) => {
-      await chip.click()
-      await page.locator(selector).selectOption(value)
-      await chip.click()
-      expect((await measureGrid(page)).collapsed).toBe(true)
+test('the + button is marked whenever type, mode or encryption is not the default', async () => {
+  await withPage(async page => {
+    const plus = page.locator('#composerOpts'), flag = page.locator('#coptsFlag')
+    expect(await flag.isVisible()).toBe(false)
+    expect(await plus.getAttribute('title')).toContain('type request, mode chat, encryption off')
+    for (const [setting, value, fallback, label] of [
+      ['sendEncryption', 'required', 'off', 'encryption required'],
+      ['sendMode', 'job', 'chat', 'mode job'],
+      ['sendType', 'msg', 'request', 'type msg'],
+    ]) {
+      await setMenu(page, setting, value)
+      expect(await flag.isVisible(), setting).toBe(true)
+      expect(await plus.getAttribute('title')).toContain(label)
+      expect(await plus.getAttribute('aria-label')).toBe(await plus.getAttribute('title'))
+      await setMenu(page, setting, fallback)
+      expect(await flag.isVisible(), setting).toBe(false)
     }
-    expect(await flag.isVisible(), 'no marker at defaults').toBe(false)
-    expect(await chip.getAttribute('title')).toContain('type request, mode chat, encryption off')
-
-    const cases: [string, string, string, string][] = [
-      ['#sendEncryption', 'required', 'off', 'encryption required'],
-      ['#sendMode', 'job', 'chat', 'mode job'],
-      ['#sendType', 'msg', 'request', 'type msg'],
-    ]
-    for (const [selector, value, fallback, text] of cases) {
-      await setOption(selector, value)
-      expect(await flag.isVisible(), selector + '=' + value + ' marks the chip').toBe(true)
-      expect(await chip.getAttribute('title'), selector + ' title carries the state').toContain(text)
-      await setOption(selector, fallback)
-      expect(await flag.isVisible(), selector + ' back to default clears the marker').toBe(false)
-    }
-
-    // A persisted non-default choice is marked on a fresh collapsed load as well.
-    await setOption('#sendMode', 'session')
+    await setMenu(page, 'sendMode', 'session')
     await page.reload()
     await page.waitForFunction(portalReady)
-    expect((await measureGrid(page)).collapsed).toBe(true)
-    expect(await flag.isVisible(), 'marker after reload').toBe(true)
-    expect(await chip.getAttribute('title')).toContain('mode session')
-
-    // Once a conversation is open the chip names the recipient the hidden field holds.
+    expect(await flag.isVisible()).toBe(true)
+    expect(await plus.getAttribute('title')).toContain('mode session')
     await page.locator('#navBtn').click()
     await page.locator('.ch[data-ch="ops"]').click()
-    await page.waitForFunction(() => (document.querySelector('#sendTo') as HTMLInputElement | null)?.value === '#ops')
     expect(await page.locator('#coptsTarget').textContent()).toBe('#ops')
-    expect((await measureGrid(page)).collapsed, 'channel change never expands').toBe(true)
+    expect(await page.locator('#sendBody').getAttribute('placeholder')).toBe('Message #ops')
   }, undefined, PHONE)
 }, BROWSER_TEST_TIMEOUT_MS)
 
-test('T2 a successful send collapses the mobile composer and drops the grown message field', async () => {
+test('a phone send returns the composer to one row and shows the status until the next edit', async () => {
   await withPage(async (page, sends) => {
-    const chip = page.locator('#composerOpts'), body = page.locator('#sendBody')
-    await chip.click()
-    await page.locator('#sendTo').fill('@agent-1')
-    await chip.click()
-    expect(await page.locator('#coptsTarget').textContent()).toBe('@agent-1')
-
-    const oneLine = await body.evaluate(el => el.getBoundingClientRect().height)
-    await body.fill(Array.from({ length: 12 }, (_, i) => 'line ' + (i + 1)).join('\n'))
-    const grown = await body.evaluate(el => el.getBoundingClientRect().height)
-    const cap = await page.evaluate(() => window.innerHeight * 0.26)
-    console.log('T2 grow ' + JSON.stringify({ oneLine, grown, cap }))
-    expect(grown, 'message field grows with content').toBeGreaterThan(oneLine)
-    expect(grown, 'message field never passes 26dvh').toBeLessThanOrEqual(cap + 1)
-    expect((await measureGrid(page)).collapsed, 'typing does not expand').toBe(true)
-
-    await chip.click()
-    expect((await measureGrid(page)).collapsed).toBe(false)
-    expect(await body.evaluate(el => el.getBoundingClientRect().height), 'expanded draft stays readable').toBe(grown)
-
-    await page.locator('#sendBtn').click()
+    const field = page.locator('#sendBody'), send = page.locator('#sendBtn'), delivery = page.locator('.delivery')
+    await pickRecipient(page, 'agent-1')
+    expect(await focusedId(page)).toBe('recipientChip')
+    expect(await send.isEnabled()).toBe(true)
+    expect(await send.evaluate(el => getComputedStyle(el).opacity)).toBe('0.55')
+    await send.click()
+    expect(sends).toEqual([])
+    const initial = await height(page, '#sendBody')
+    await field.fill(Array.from({length: 12}, (_, i) => 'Line ' + i).join('\n'))
+    expect(await height(page, '#sendBody')).toBeGreaterThan(initial)
+    expect(await height(page, '#sendBody')).toBeLessThanOrEqual(PHONE.height * 0.26 + 1)
+    await page.locator('#composerOpts').click()
+    await expectPopoverFits(page, '#composeSettings')
+    await send.click()
     await page.waitForFunction(() => document.querySelector('#sendState')?.textContent?.includes('queued'))
     expect(sends.map(s => s.to)).toEqual(['@agent-1'])
-    const after = await measureGrid(page)
-    expect(after.collapsed, 'collapsed after a successful send').toBe(true)
-    expect(after.composerHeight).toBeLessThanOrEqual(COLLAPSED_MAX_HEIGHT)
-    expect(await body.evaluate(el => el.style.height)).toBe('')
+    expect(await page.locator('#composeSettings').isVisible()).toBe(false)
+    expect(await field.evaluate(el => el.style.height)).toBe('')
+    expect(await height(page, '.composer-pill')).toBe(56)
+    expect(await height(page, '.composer')).toBeLessThanOrEqual(80)
+    expect(await delivery.isVisible()).toBe(true)
+    // The successful send switches to the recipient conversation asynchronously.
+    await page.waitForFunction(() => document.querySelector('#title')?.textContent === '@agent-1')
+    await field.fill('x')
+    expect(await delivery.evaluate(el => getComputedStyle(el).display)).toBe('none')
+    await page.route('**/api/send', route => route.fulfill({json: {ok: false, error: 'bad_recipient', detail: 'no route'}}))
+    await send.click()
+    await page.locator('#sendState.err').waitFor({timeout: 3000})
+    expect(await field.inputValue()).toBe('x')
+    expect(await page.locator('#sendTo').inputValue()).toBe('@agent-1')
+    await field.fill('xy')
+    expect(await delivery.isVisible()).toBe(true)
+    expect(await page.locator('#sendState.err').textContent()).toContain('no route')
   }, undefined, PHONE)
 }, BROWSER_TEST_TIMEOUT_MS)
 
 test('desktop and landscape settings keep the draft and send target in view', async () => {
   await withPage(async page => {
-    const chip = page.locator('#composerOpts')
-    for (const [width, height] of [[320, 568], [568, 320], [768, 390], [1024, 768], [1360, 900], [1920, 900]]) {
+    const plus = page.locator('#composerOpts'), chip = page.locator('#recipientChip'), field = page.locator('#sendBody')
+    const target = '@' + 'a'.repeat(85)
+    for (const [width, height] of [[320, 568], [360, 640], [568, 320], [768, 390], [844, 390], [1024, 768], [1360, 600], [1920, 900]]) {
       await page.setViewportSize({ width, height })
-      await page.locator('#sendBody').fill('Keep this draft')
-      await chip.click()
-      await page.locator('#sendTo').fill('@' + 'a'.repeat(85))
-      expectComposerFits(await measureComposer(page))
-      const panel = await page.locator('#composeSettings').evaluate(el => ({
-        overflow: el.scrollWidth - el.clientWidth,
-        top: el.getBoundingClientRect().top,
-      }))
-      expect(panel.overflow).toBe(0)
-      expect(panel.top).toBeGreaterThanOrEqual(0)
-      const send = await page.locator('#sendBtn').boundingBox()
-      expect(send!.y + send!.height).toBeLessThanOrEqual(height)
+      await field.fill('Keep this draft')
+      await pickRecipient(page, target)
+      const fit = await measureComposer(page)
+      expectComposerFits(fit)
+      expect(fit.textarea).toBeGreaterThanOrEqual(140)
+      expect(await page.locator('#coptsTarget').isVisible()).toBe(fit.main > 520)
+      await plus.click()
+      await expectPopoverFits(page, '#composeSettings')
+      const send = (await page.locator('#sendBtn').boundingBox())!
+      expect(send.y + send.height).toBeLessThanOrEqual(height)
       await page.keyboard.press('Escape')
-      expect(await chip.getAttribute('aria-expanded')).toBe('false')
-      expect(await page.locator('#sendBody').inputValue()).toBe('Keep this draft')
-      expectComposerFits(await measureComposer(page))
+      expect(await plus.getAttribute('aria-expanded')).toBe('false')
+      expect(await field.inputValue()).toBe('Keep this draft')
+      await field.fill('long draft\n'.repeat(14))
+      await plus.click()
+      const menu = await expectPopoverFits(page, '#composeSettings')
+      if (height < 500) expect(menu.scrollable).toBe(true)
+      await chip.click()
+      expect(await plus.getAttribute('aria-expanded')).toBe('false')
+      await expectPopoverFits(page, '#recipientPicker')
+      await page.keyboard.press('Escape')
+      expect(await page.locator('#sendTo').inputValue()).toBe(target)
     }
   })
 }, BROWSER_TEST_TIMEOUT_MS)
@@ -762,15 +795,16 @@ test('Enter to send is opt-in, survives reload, and respects Shift, composition 
     await body.fill('line one')
     await body.press('Enter')
     expect(await body.inputValue()).toBe('line one\n')
+    expect(sends).toEqual([])
     await page.locator('#composerOpts').click()
-    await page.locator('#enterSend').check()
-    await page.locator('#sendMode').selectOption('session')
-    await page.locator('#sendEncryption').selectOption('required')
+    await page.locator('#enterSendItem').click()
+    await setMenu(page, 'sendMode', 'session')
+    await setMenu(page, 'sendEncryption', 'required')
     await page.reload()
     await page.waitForFunction(portalReady)
     expect(await page.locator('#enterSend').isChecked()).toBe(true)
-    await page.locator('#sendTo').fill('@agent-1')
-    await page.locator('#composerOpts').click()
+    expect(await page.locator('#enterSendItem').getAttribute('aria-checked')).toBe('true')
+    await pickRecipient(page, 'agent-1')
     expect(await page.locator('#deliverySummary').textContent()).toContain('Session · Encryption required')
     await body.fill('first')
     await body.press('Shift+Enter')
@@ -784,6 +818,125 @@ test('Enter to send is opt-in, survives reload, and respects Shift, composition 
   })
 }, BROWSER_TEST_TIMEOUT_MS)
 
+test('the recipient picker filters peers, commits with Enter and cancels with Escape', async () => {
+  await withPage(async page => {
+    await page.route('**/api/fleet', route => route.fulfill({json: {
+      ...fleet, presence: [{id: 'agent-0', logical_host: 'local', ttl: 0}, ...presence],
+    }}))
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('#agentCount')?.textContent === '3')
+    const chip = page.locator('#recipientChip'), target = page.locator('#sendTo')
+    const search = page.getByRole('combobox', {name: 'Find recipient'})
+    const picker = page.locator('#recipientPicker'), title = await page.locator('#title').textContent()
+    const names = page.locator('#recipientList .rcpt-name')
+    await chip.click()
+    expect(await focusedId(page)).toBe('recipientSearch')
+    expect(await names.allTextContents()).toEqual(['@agent-1', '@agent-0', 'ops'])
+    await search.fill('@manager nodeb')
+    expect(await names.allTextContents()).toEqual(['@agent-1'])
+    await search.fill('agent-1')
+    expect(await picker.getByRole('option').count()).toBe(1)
+    await search.press('Enter')
+    expect(await target.inputValue()).toBe('@agent-1')
+    expect(await picker.isVisible()).toBe(false)
+    expect(await focusedId(page)).toBe('sendBody')
+    expect(await page.locator('#sendBody').getAttribute('placeholder')).toBe('Message @agent-1')
+    expect(await page.locator('#title').textContent()).toBe(title)
+    await chip.press('ArrowDown')
+    expect(await search.getAttribute('aria-activedescendant')).toBe(await picker.getByRole('option', { selected: true }).getAttribute('id'))
+    await search.press('ArrowUp')
+    expect(await search.getAttribute('aria-activedescendant')).toBe(await picker.getByRole('option').last().getAttribute('id'))
+    await search.fill('zzz')
+    await search.press('Escape')
+    expect(await target.inputValue()).toBe('@agent-1')
+    expect(await focusedId(page)).toBe('recipientChip')
+    await chip.click()
+    await search.fill('<b>&')
+    expect(await picker.getByRole('option').textContent()).toBe('Use “<b>&”')
+    await search.dispatchEvent('keydown', {key: 'Enter', isComposing: true, bubbles: true})
+    expect(await picker.isVisible()).toBe(true)
+    await search.press('Tab')
+    expect(await focusedId(page)).toBe('sendBtn')
+    expect(await target.inputValue()).toBe('@agent-1')
+    await pickRecipient(page, 'worker-9')
+    expect(await target.inputValue()).toBe('worker-9')
+    await chip.click()
+    await search.fill('#')
+    expect(await names.allTextContents()).toEqual(['ops'])
+    await picker.getByRole('option').first().click()
+    expect(await target.inputValue()).toBe('#ops')
+    expect(await page.locator('#coptsTarget').textContent()).toBe('#ops')
+    expect(await picker.isVisible()).toBe(false)
+    expect(await page.locator('#title').textContent()).toBe(title)
+  })
+}, BROWSER_TEST_TIMEOUT_MS)
+
+test('the picker keeps search and the active option in view for a long list', async () => {
+  await withPage(async page => {
+    const peers = Array.from({length: 40}, (_, i) => ({id: 'worker-' + i, ttl: 60, logical_host: 'runner'}))
+    await page.route('**/api/fleet', route => route.fulfill({json: {...fleet, presence: [...presence, ...peers]}}))
+    await page.reload()
+    await page.waitForFunction(() => document.querySelector('#agentCount')?.textContent === '42')
+    await page.locator('#sendBody').fill('draft\n'.repeat(30))
+    await page.locator('#recipientChip').click()
+    const search = page.locator('#recipientSearch')
+    await search.press('ArrowUp')
+    const bounds = await expectPopoverFits(page, '#recipientPicker')
+    expect((await search.boundingBox())!.y).toBeGreaterThanOrEqual(bounds.top)
+    const active = page.locator('#recipientList .active')
+    expect(await active.locator('.rcpt-name').textContent()).toBe('ops')
+    const row = (await active.boundingBox())!
+    expect(row.y + row.height).toBeLessThanOrEqual(bounds.bottom)
+    await search.fill('@' + 'x'.repeat(130))
+    await expectPopoverFits(page, '#recipientPicker')
+    expect(await page.locator('#recipientList').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }, undefined, PHONE)
+}, BROWSER_TEST_TIMEOUT_MS)
+
+test('the LangChain channel disables the recipient chip and the delivery settings', async () => {
+  await withPage(async (page, sends) => {
+    const chats: unknown[] = []
+    await page.route('**/api/langchain/messages*', route => route.fulfill({json: {messages: []}}))
+    await page.route('**/api/langchain/chat', route => {
+      chats.push(route.request().postDataJSON())
+      return route.fulfill({json: {ok: true, messages: []}})
+    })
+    const open = (name: string) => page.evaluate(value =>
+      (window as unknown as {open_(name: string): Promise<void>}).open_(value), name)
+    await open('langchain-agent')
+    const chip = page.locator('#recipientChip'), body = page.locator('#sendBody')
+    expect(await chip.isDisabled()).toBe(true)
+    expect(await page.locator('#sendBtn').isDisabled()).toBe(true)
+    expect(await body.getAttribute('placeholder')).toBe('Message LangChain agent')
+    await page.locator('#composerOpts').click()
+    expect(await focusedId(page)).toBe('enterSendItem')
+    expect(await page.locator('#composerMenu [data-setting][aria-disabled="true"]').count()).toBe(9)
+    expect(await page.locator('#resetContextBtn').isDisabled()).toBe(true)
+    await page.locator('#enterSendItem').click()
+    await page.route('**/api/langchain/status', route => route.fulfill({json: {langchain: {ready: true, model: 'test'}}}))
+    await page.reload()
+    await page.waitForFunction(portalReady)
+    await open('langchain-agent')
+    await body.fill('Local message')
+    await body.press('Enter')
+    await page.waitForFunction(() => document.querySelector('#sendState')?.textContent === 'answered')
+    expect(chats).toEqual([{body: 'Local message'}])
+    expect(sends).toEqual([])
+    await page.locator('#composerOpts').click()
+    await open('ops')
+    expect(await chip.isEnabled()).toBe(true)
+    expect(await page.locator('#composeSettings').isVisible()).toBe(false)
+    expect(await page.locator('#composerMenu [data-setting][aria-disabled="false"]').count()).toBe(9)
+    await open('langchain-agent')
+    await page.locator('#homeBtn').click()
+    expect(await chip.isEnabled()).toBe(true)
+    expect(await page.locator('#sendTo').inputValue()).toBe('')
+    await open('langchain-agent')
+    await page.locator('#openQueueBtn').click()
+    expect(await chip.isEnabled()).toBe(true)
+    expect(await page.locator('#sendTo').inputValue()).toBe('')
+  })
+}, BROWSER_TEST_TIMEOUT_MS)
 
 afterAll(async () => {
   await browser?.close()
