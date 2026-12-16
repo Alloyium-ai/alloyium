@@ -1,11 +1,13 @@
+import packageInfo from '../../package.json' with { type: 'json' }
+
 export const PEER_PROTOCOL_SCHEMA = 'a2a.peer.protocol.v1'
 export const DEFAULT_A2A_PEER_PROTOCOL_KEY_PREFIX = process.env.A2A_PEER_PROTOCOL_KEY_PREFIX ?? 'alloyium:a2a:peer-protocol:'
 // Maintenance rule: any protocol-related behavior change must bump this default
 // and update docs/specs/2026-06-20-a2a-peer-protocol-versioning-spec.md.
 export const DEFAULT_A2A_PROTOCOL_VERSION = process.env.A2A_PROTOCOL_VERSION ?? '1.0.14'
-export const DEFAULT_ALLOYIUM_PRODUCT_VERSION = process.env.A2A_PRODUCT_VERSION ?? '0.1.0'
+export const DEFAULT_ALLOYIUM_PRODUCT_VERSION = process.env.A2A_PRODUCT_VERSION ?? packageInfo.version
 export const DEFAULT_A2A_APP_NAME = process.env.A2A_APP_NAME ?? process.env.npm_package_name ?? 'alloyium'
-export const DEFAULT_A2A_APP_VERSION = process.env.A2A_APP_VERSION ?? process.env.npm_package_version ?? '0.1.0'
+export const DEFAULT_A2A_APP_VERSION = process.env.A2A_APP_VERSION ?? process.env.npm_package_version ?? packageInfo.version
 export const WORKER_EXECUTION_POLICY_SCHEMA = 'alloyium.worker.execution-policy.v1'
 
 const AGENT_ID_RE = /^[a-z0-9-]{1,64}$/
@@ -389,7 +391,7 @@ export function peerAppMetadataFromEnv(env: EnvLike = process.env): PeerAppMetad
     build_id: firstEnv(env, ['A2A_BUILD_ID', 'BUILD_ID']),
     ...(Object.keys(image).length > 0 ? { image } : {}),
   })
-  return app ?? { name: 'alloyium', version: '0.1.0' }
+  return app ?? { name: 'alloyium', version: packageInfo.version }
 }
 
 function parseRuntime(value: unknown): PeerRuntime | null {
@@ -511,7 +513,7 @@ export function buildPeerProtocolDescriptor(input: {
       shim_hello: { min: 1, max: 1 },
       beat_schemas: ['agent.beat.v1'],
       status_schemas: ['agent.status.v1'],
-      mcp_server: { name: 'alloyium', version: '0.1.0' },
+      mcp_server: { name: 'alloyium', version: packageInfo.version },
     },
     features,
     limits: { max_send_bytes: input.maxSendBytes },

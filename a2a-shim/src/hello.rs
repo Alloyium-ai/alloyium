@@ -8,7 +8,7 @@ use crate::framing::{read_frame, write_frame, Frame, FrameType};
 
 const DEFAULT_A2A_PROTOCOL_VERSION: &str = "1.0.14";
 const DEFAULT_A2A_APP_NAME: &str = "alloyium";
-const DEFAULT_A2A_APP_VERSION: &str = "0.1.0";
+const DEFAULT_A2A_APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ok {

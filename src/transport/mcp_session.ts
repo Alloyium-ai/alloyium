@@ -1,3 +1,4 @@
+import packageInfo from '../../package.json' with { type: 'json' }
 import { Server } from '@modelcontextprotocol/server'
 import { A2AChannel } from './a2a-channel.ts'
 import { BrainTools } from '../knowledge/brain_tools.ts'
@@ -73,7 +74,7 @@ export function buildSessionMcpServer(ctx: SessionCtx): Server {
   const resultsOnly = isResultsQueryPeer(ctx.agentId)
   const researchOnly = isResearchReviewerPeer(ctx.agentId) || resultsOnly
   const mcp = new Server(
-    { name: 'alloyium', version: '0.1.0' },
+    { name: 'alloyium', version: packageInfo.version },
     {
       capabilities: {
         experimental: { 'claude/channel': {} },

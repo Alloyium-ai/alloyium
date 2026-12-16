@@ -1,3 +1,4 @@
+import packageInfo from '../package.json' with { type: 'json' }
 import { agentInboxPath } from '../src/transport/agent_inbox_storage.ts'
 import { test, expect, describe, beforeAll, afterAll } from 'bun:test'
 import { Buffer } from 'node:buffer'
@@ -295,7 +296,7 @@ describe.skipIf(!available)('A2ACore + UDS acceptor E2E', () => {
 
       const init = await nextMcpResponse(client1, 1)
       expect(init.error).toBeUndefined()
-      expect(init.result?.serverInfo).toEqual({ name: 'alloyium', version: '0.1.0' })
+      expect(init.result?.serverInfo).toEqual({ name: 'alloyium', version: packageInfo.version })
       expect(init.result?.capabilities?.experimental?.['claude/channel']).toEqual({})
 
       await client1.sendMcp({ jsonrpc: '2.0', method: 'notifications/initialized' })
