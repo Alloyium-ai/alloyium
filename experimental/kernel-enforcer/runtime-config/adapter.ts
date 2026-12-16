@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createInterface } from 'node:readline'
-import { bindDirectRequester, RuntimeConfigResolver } from '../../../runtime_config_plane.ts'
-import { openTunnelBootstrap, tunnelBootstrapSchema } from '../../../tunnel_bootstrap.ts'
-import { readTunnelSecretFile } from '../../../tunnel_secret_file.ts'
+import { bindDirectRequester, RuntimeConfigResolver } from '../../../src/runtime/runtime_config_plane.ts'
+import { openTunnelBootstrap, tunnelBootstrapSchema } from '../../../src/companion/tunnel_bootstrap.ts'
+import { readTunnelSecretFile } from '../../../src/companion/tunnel_secret_file.ts'
 
-import { SUBJECT, TARGET, SETTINGS_KEY, DEPLOYMENT_KEY, CONTROL_IMAGE_REPOSITORY, settingsSchema, deploymentSchema } from '../../../agentgate_config_contract.ts'
-export { SUBJECT, TARGET, SETTINGS_KEY, DEPLOYMENT_KEY, CONTROL_IMAGE_REPOSITORY, settingsSchema, deploymentSchema } from '../../../agentgate_config_contract.ts'
+import { SUBJECT, TARGET, SETTINGS_KEY, DEPLOYMENT_KEY, CONTROL_IMAGE_REPOSITORY, settingsSchema, deploymentSchema } from '../../../src/agents/agentgate_config_contract.ts'
+export { SUBJECT, TARGET, SETTINGS_KEY, DEPLOYMENT_KEY, CONTROL_IMAGE_REPOSITORY, settingsSchema, deploymentSchema } from '../../../src/agents/agentgate_config_contract.ts'
 
 export async function verifiedSettings(resolver: RuntimeConfigResolver, subject: string, deployment: string, now = Date.now()) {
   if (subject !== SUBJECT || deployment !== 'dev') throw new Error('agentgate_config_binding_invalid')

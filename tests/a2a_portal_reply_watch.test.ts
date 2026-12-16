@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { findTerminalPortalReply, portalReplyOutcome, watchForReply, type DeliveryWait } from '../a2a_portal_reply_watch.ts'
+import { findTerminalPortalReply, portalReplyOutcome, watchForReply, type DeliveryWait } from '../src/portal/a2a_portal_reply_watch.ts'
 
 test('portal reply watch ignores a turn-start reply and finds the final result', () => {
   const started = { id: 'start', from: 'agent-1', to: 'a2a-portal', corr: 'send-1', t: 1000, body: '{"schema":"codex.turn.started.v1"}' }

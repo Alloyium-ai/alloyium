@@ -25,12 +25,12 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { A2AChannel } from './a2a-channel.ts'
+import { A2AChannel } from './src/transport/a2a-channel.ts'
 import { RedisClient } from 'bun'
-import { canonicalizeCwd, isValidCwdRef, registerCwd } from './codex_build_authz.ts'
-import { isCodexRealtimeSessionPeer } from './codex_peer_routing.ts'
-import { createFileLaunchCreatorAssertion } from './launcher_creator_assertion.ts'
-import { runtimeConfigLegacySourceRef } from './runtime_config_legacy_source.ts'
+import { canonicalizeCwd, isValidCwdRef, registerCwd } from './src/codex/codex_build_authz.ts'
+import { isCodexRealtimeSessionPeer } from './src/codex/codex_peer_routing.ts'
+import { createFileLaunchCreatorAssertion } from './src/launch/launcher_creator_assertion.ts'
+import { runtimeConfigLegacySourceRef } from './src/runtime/runtime_config_legacy_source.ts'
 import {
   CODEX_DEFAULT_MODEL,
   CODEX_DEFAULT_THINKING_LEVEL,
@@ -42,7 +42,7 @@ import {
   type CodexPolicySelection,
   type CodexThinkingLevel,
   type CodexUltraLimits,
-} from './codex_model_policy.ts'
+} from './src/codex/codex_model_policy.ts'
 
 export const FLEET_SPEC_SCHEMA = 'a2a.fleet.spec.v2'
 export const FLEET_PLAN_SCHEMA = 'a2a.fleet.run_plan.v1'

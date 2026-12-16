@@ -73,7 +73,7 @@ A call with no `source` and no `sources` runs two searches in parallel: notes (i
 
 Environments: a call with no `environment` and no `environments` reads every environment in `BRAIN_ENVIRONMENTS` (notes and skills). Before 13680 a notes search read only `BRAIN_ENVIRONMENT`, so `shared` notes were not found. With `*` in `BRAIN_ENVIRONMENTS`, the search has no environment filter and `scope.environments` is `["*"]`.
 
-Format: `format: "json"` returns the JSON result above, byte for byte as in the previous JSON interface for the same brain rows and scope (`tests/fixtures/recall_json_expected.json`). `format: "text"` returns the lean text result (`recall_text.ts`). With no `format`, `a2a.recall.default_format` applies. Errors are JSON with `isError` in both formats.
+Format: `format: "json"` returns the JSON result above, byte for byte as in the previous JSON interface for the same brain rows and scope (`tests/fixtures/recall_json_expected.json`). `format: "text"` returns the lean text result (`src/knowledge/recall_text.ts`). With no `format`, `a2a.recall.default_format` applies. Errors are JSON with `isError` in both formats.
 
 Text result:
 

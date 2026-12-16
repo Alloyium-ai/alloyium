@@ -31,7 +31,7 @@ import {
   type CodexCliConfig,
   type NpmParserPin,
   type RegistryFetch,
-} from '../codex_cli_version.ts'
+} from '../src/codex/codex_cli_version.ts'
 
 export const CODEX_CLI_VERSION_USAGE = 'usage: codex-cli-version.ts build-args | resolve | install-args --version <v> | npm-parser-args | check-npm-parser --npm-version <v> --npm-dir <dir>'
 

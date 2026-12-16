@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connect, type NatsConnection } from 'nats'
-import { A2AChannel, inboxSubject, signEnvelope, type Envelope } from '../a2a-channel.ts'
+import { A2AChannel, inboxSubject, signEnvelope, type Envelope } from '../src/transport/a2a-channel.ts'
 import { publicBusConfigured, publicBusDeadline, publicBusEndpoint, publicBusFixtureConfig } from '../scripts/public-bus-config.ts'
 
 // Private full discovery has no public fixture endpoints. An explicit fixture

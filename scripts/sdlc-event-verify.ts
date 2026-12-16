@@ -8,7 +8,7 @@
 // or `fail <reason>`. Other lines (NATS headers, blank lines) are skipped. The exit code is 1 when
 // any envelope fails or none was found.
 import { readFileSync } from 'node:fs'
-import { FORGEJO_EVENT_SCHEMA, parseEd25519Pub, verifyEnvelope, type ForgejoEventEnvelope } from '../forgejo_event_envelope.ts'
+import { FORGEJO_EVENT_SCHEMA, parseEd25519Pub, verifyEnvelope, type ForgejoEventEnvelope } from '../src/forgejo/forgejo_event_envelope.ts'
 
 export async function verifyLine(line: string, pub: Uint8Array): Promise<string | null> {
   const start = line.indexOf('{')

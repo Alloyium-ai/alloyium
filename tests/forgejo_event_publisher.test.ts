@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { sanitizeBridgeConfig } from '../forgejo_event_config.ts'
-import { AlertTracker, BridgeMetrics } from '../forgejo_event_metrics.ts'
-import type { EventBus, PublishAck, StreamEnsureResult } from '../forgejo_event_nats.ts'
-import { OutboxPublisher } from '../forgejo_event_publisher.ts'
-import { ForgejoEventSpool, type OutboxInsert } from '../forgejo_event_spool.ts'
+import { sanitizeBridgeConfig } from '../src/forgejo/forgejo_event_config.ts'
+import { AlertTracker, BridgeMetrics } from '../src/forgejo/forgejo_event_metrics.ts'
+import type { EventBus, PublishAck, StreamEnsureResult } from '../src/forgejo/forgejo_event_nats.ts'
+import { OutboxPublisher } from '../src/forgejo/forgejo_event_publisher.ts'
+import { ForgejoEventSpool, type OutboxInsert } from '../src/forgejo/forgejo_event_spool.ts'
 
 function row(eventId: string, orderKey: string): OutboxInsert {
   return { eventId, eventType: 'pr.x', via: 'webhook', orderKey, subject: 'forgejo.v1.a.b.pr.1.x', payload: new Uint8Array([1]), state: 'pending', reason: null }

@@ -1,6 +1,6 @@
 import { RedisClient } from 'bun'
-import { migrateAgentInbox } from '../agent_inbox_storage.ts'
-import { errorFields, parseOfflineArgs, runOfflineBatch } from '../agent_inbox_cutover.ts'
+import { migrateAgentInbox } from '../src/transport/agent_inbox_storage.ts'
+import { errorFields, parseOfflineArgs, runOfflineBatch } from '../src/transport/agent_inbox_cutover.ts'
 
 /** Online single-id mode: the launcher lifecycle record in Redis is the proof of quiet. */
 async function runOnline(args: string[]): Promise<void> {

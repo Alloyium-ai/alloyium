@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-import { exitServiceFailure } from '../companion_failure.ts'
-import { readTunnelSecretFile } from '../tunnel_secret_file.ts'
+import { exitServiceFailure } from '../src/companion/companion_failure.ts'
+import { readTunnelSecretFile } from '../src/companion/tunnel_secret_file.ts'
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise(resolve => {
@@ -20,11 +20,11 @@ export async function sourceObserverMain(args: string[]): Promise<void> {
   }
   if (args.length !== 1) throw new Error('runtime_config_source_argument_invalid')
   const { RedisClient, SQL } = await import('bun')
-  const { openSourceObserver } = await import('../runtime_config_source_bootstrap.ts')
-  const { observeActiveSource, revokeSourceObservation } = await import('../runtime_config_source_observer.ts')
-  const { readOnlyActiveSource } = await import('../runtime_config_source_postgres.ts')
-  const { loadRuntimeConfigTrust, loadRuntimeConfigProjectionSigner } = await import('../runtime_config_trust.ts')
-  const { writeTunnelPrivateFile } = await import('../tunnel_shim_config.ts')
+  const { openSourceObserver } = await import('../src/runtime/runtime_config_source_bootstrap.ts')
+  const { observeActiveSource, revokeSourceObservation } = await import('../src/runtime/runtime_config_source_observer.ts')
+  const { readOnlyActiveSource } = await import('../src/runtime/runtime_config_source_postgres.ts')
+  const { loadRuntimeConfigTrust, loadRuntimeConfigProjectionSigner } = await import('../src/runtime/runtime_config_trust.ts')
+  const { writeTunnelPrivateFile } = await import('../src/companion/tunnel_shim_config.ts')
   const config = await openSourceObserver(args[0]!)
   const trust = await loadRuntimeConfigTrust(config.trust_file), signer = await loadRuntimeConfigProjectionSigner(config.signing_key_id, config.signing_key_file)
   const redisUrl = await readTunnelSecretFile(config.redis_url_file), database = await readTunnelSecretFile(config.database_url_file)

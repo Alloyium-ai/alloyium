@@ -27,8 +27,8 @@ import { busNamespace, mounts } from '../portable/settings.ts'
 import { existsSync, lstatSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { RedisClient } from 'bun'
-import { readWorktreeGcConfiguration, type WorktreeGcConfigRead } from '../gc_sweeper_runtime_config.ts'
-import { openLiveConfig } from '../live_config_bootstrap.ts'
+import { readWorktreeGcConfiguration, type WorktreeGcConfigRead } from '../src/runtime/gc_sweeper_runtime_config.ts'
+import { openLiveConfig } from '../src/runtime/live_config_bootstrap.ts'
 import {
   defaultRemoveDeps,
   listContainers,

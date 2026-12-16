@@ -14,7 +14,7 @@
 // Pairs with hooks/emit-turn-start.ts (UserPromptSubmit, turn-start) + hooks/emit-beat.ts (Stop,
 // turn-end). Operator Directive #32 residual-(b) (Phase A spec residual debt #1). Fail-soft: any
 // error is swallowed and the hook exits 0 so it never blocks a tool result.
-import { emitBeat, type AgentBeatState, type EmitBeatResult } from '../agent_beat.ts'
+import { emitBeat, type AgentBeatState, type EmitBeatResult } from '../src/heartbeat/agent_beat.ts'
 
 /** Optional JSON payload accepted on stdin from a Claude hook wrapper. */
 type HookInput = {

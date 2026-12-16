@@ -12,7 +12,7 @@ import {
   verifyEnvelope,
   type EnvelopeContext,
   type EventSpec,
-} from '../forgejo_event_envelope.ts'
+} from '../src/forgejo/forgejo_event_envelope.ts'
 import { base64File, generateIdentity } from './_forgejo_event_fixtures.ts'
 
 const b64 = base64File

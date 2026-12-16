@@ -1,7 +1,7 @@
 import { chmod, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { imageManifestSchema, sourceSha } from '../../companion_package.ts'
-import { sha256 } from '../../tunnel_policy.ts'
+import { imageManifestSchema, sourceSha } from '../../src/companion/companion_package.ts'
+import { sha256 } from '../../src/companion/tunnel_policy.ts'
 import pin from '../../config/companion-upstream-pin.json'
 
 const revision = sourceSha.parse(process.env.COMPANION_SOURCE_SHA)

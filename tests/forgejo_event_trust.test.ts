@@ -3,9 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import {
   buildEnvelope, canonicalEnvelope, createEnvelopeSigner, forgejoEventSubject, signEnvelope, signingKid as bridgeKid,
   type EnvelopeContext, type EventSpec,
-} from '../forgejo_event_envelope.ts'
-import { canonicalJson as bridgeCanonical } from '../runtime_config_plane.ts'
-import { canonicalJson, prEventSubject, SignerCache, signatureProblem, signingKid, trustedSigners } from '../forgejo_event_trust.ts'
+} from '../src/forgejo/forgejo_event_envelope.ts'
+import { canonicalJson as bridgeCanonical } from '../src/runtime/runtime_config_plane.ts'
+import { canonicalJson, prEventSubject, SignerCache, signatureProblem, signingKid, trustedSigners } from '../src/forgejo/forgejo_event_trust.ts'
 
 /** PKCS#8 of an ed25519 key ends with its 32-byte seed (RFC 8410 layout). */
 const SEED_BYTES = 32

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { RESEARCH_CODEX_PEER_ID } from '../research_reviewer_peers.ts'
+import { RESEARCH_CODEX_PEER_ID } from '../src/research/research_reviewer_peers.ts'
 try {
   const health = JSON.parse(readFileSync('/state/health.json', 'utf8'))
   if (health.peerId !== RESEARCH_CODEX_PEER_ID || health.runtime !== 'codex-app-server'

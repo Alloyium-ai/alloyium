@@ -3,8 +3,8 @@ import { DEPLOYMENT_DEFINITIONS } from '../deployment_contract.ts'
 import type { RedisClient } from 'bun'
 import type { JetStreamManager } from 'nats'
 import { randomUUID } from 'node:crypto'
-import type { ClientSettings } from '../companion_runtime_config.ts'
-import type { TunnelPolicy } from '../tunnel_policy.ts'
+import type { ClientSettings } from '../src/companion/companion_runtime_config.ts'
+import type { TunnelPolicy } from '../src/companion/tunnel_policy.ts'
 
 const assert = (value: unknown, code: string) => { if (!value) throw new Error(code) }
 /** The parent verifies network-none before every fixture connection. */

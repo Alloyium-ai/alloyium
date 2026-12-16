@@ -1,4 +1,4 @@
-import type { BlobRedis } from '../../output_transport.ts'
+import type { BlobRedis } from '../../src/transport/output_transport.ts'
 
 /** Bound store operations, including posting leases, without exposing connection errors. */
 export function boundedStore(redis: BlobRedis, timeoutMs = 5000): BlobRedis {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { backoffMs, handleEvent } from '../forgejo_event_consumer_handler.ts'
-import { ReviewIntake } from '../oneshot_review_intake.ts'
+import { backoffMs, handleEvent } from '../src/forgejo/forgejo_event_consumer_handler.ts'
+import { ReviewIntake } from '../src/review/oneshot_review_intake.ts'
 import {
   approvalEnvelope, handlerHarness, handlerSettingsFixture, HEAD_SHA, prEnvelope, signedMessage, subjectOf, testKeys,
 } from './_forgejo_event_consumer_fixtures.ts'

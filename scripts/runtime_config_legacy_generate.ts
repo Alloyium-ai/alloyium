@@ -4,10 +4,10 @@
 // to `--out`. It never opens a database, Redis, or a credential, and it never reads an env key
 // outside `LEGACY_IMPORT_ENV_KEYS`.
 import { chmod, open, realpath } from 'node:fs/promises'
-import { DEFAULT_LAUNCH_REQUESTER_ALLOWLIST } from '../launch_requester_defaults.ts'
-import { boundImportCollection } from '../runtime_config_import_walk.ts'
-import { inventoryLegacySources, readInventoryManifest, type InventoryReport } from '../runtime_config_inventory.ts'
-import { REGISTERED_RUNTIME_CONFIG_SURFACES, type MigrationMode } from '../runtime_config_plane.ts'
+import { DEFAULT_LAUNCH_REQUESTER_ALLOWLIST } from '../src/launch/launch_requester_defaults.ts'
+import { boundImportCollection } from '../src/runtime/runtime_config_import_walk.ts'
+import { inventoryLegacySources, readInventoryManifest, type InventoryReport } from '../src/runtime/runtime_config_inventory.ts'
+import { REGISTERED_RUNTIME_CONFIG_SURFACES, type MigrationMode } from '../src/runtime/runtime_config_plane.ts'
 import {
   LEGACY_IMPORT_ENV_KEYS,
   RuntimeConfigImportError,
@@ -26,7 +26,7 @@ import {
   type ImportReport,
   type LegacyImportDocument,
   type LegacyImportInputs,
-} from '../runtime_config_import.ts'
+} from '../src/runtime/runtime_config_import.ts'
 
 type Flags = Map<string, string | true>
 
@@ -137,7 +137,7 @@ export function inputsFromFlags(flags: Flags, env: Record<string, string | undef
     ...(policyPath ? { access_policy: readAccessPolicy(policyPath) } : {}),
     ...(projectMapPath ? { project_map: readProjectMap(projectMapPath) } : {}),
     ...(legacySource ? { legacy_source: legacySource } : {}),
-    ...(flags.has('no-code-defaults') ? {} : { code_defaults: { source_ref: 'launch_requester_defaults.ts:DEFAULT_LAUNCH_REQUESTER_ALLOWLIST', launch_requesters: parseIdList(DEFAULT_LAUNCH_REQUESTER_ALLOWLIST) } }),
+    ...(flags.has('no-code-defaults') ? {} : { code_defaults: { source_ref: 'src/launch/launch_requester_defaults.ts:DEFAULT_LAUNCH_REQUESTER_ALLOWLIST', launch_requesters: parseIdList(DEFAULT_LAUNCH_REQUESTER_ALLOWLIST) } }),
     ...(stringFlag(flags, 'recorded-at') ? { recorded_at: stringFlag(flags, 'recorded-at') } : {}),
   }
 }

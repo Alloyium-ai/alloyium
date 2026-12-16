@@ -5,7 +5,7 @@
 // follow the queue's own rule: the store and the model are exercised against a stand-in).
 
 import { describe, expect, test } from 'bun:test'
-import { ONESHOT_RESULTS_STREAM } from '../taskboard_oneshot_queue.ts'
+import { ONESHOT_RESULTS_STREAM } from '../src/taskboard/taskboard_oneshot_queue.ts'
 import {
   ONESHOT_JOB_TERMINAL_SCHEMA,
   ONESHOT_RELAY_LASTREAD_SUFFIX,
@@ -24,8 +24,8 @@ import {
   terminalEventTimestamp,
   type OneShotRelayEvent,
   type OneShotRelaySendArgs,
-} from '../a2a_portal_oneshot_relay.ts'
-import type { OneShotRedis } from '../a2a_portal_queue.ts'
+} from '../src/portal/a2a_portal_oneshot_relay.ts'
+import type { OneShotRedis } from '../src/portal/a2a_portal_queue.ts'
 
 const NOW = 1_794_080_000_000
 const ENTRY_MS = 1_794_075_324_136

@@ -1,5 +1,5 @@
 // Capture the legacy JSON contract only when intentionally re-baselining fixtures.
-import { BrainTools } from '../../brain_tools.ts'
+import { BrainTools } from '../../src/knowledge/brain_tools.ts'
 import { RECALL_JSON_CASES, runRecallJsonCase } from './recall_json_cases.ts'
 
 const out: Record<string, unknown> = {}

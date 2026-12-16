@@ -1,7 +1,7 @@
 // Shared setup for the brain tool tests: a runtime configuration plane fake and BrainTools wired to
 // the in-memory brain fake (tests/_fake_brain.ts). Every test drives BrainTools.callTool.
-import { BrainTools, type SkillCaller } from '../brain_tools.ts'
-import { emptyRuntimeConfigSnapshot, type RuntimeConfigEntry, type RuntimeConfigSnapshot } from '../runtime_config_plane.ts'
+import { BrainTools, type SkillCaller } from '../src/knowledge/brain_tools.ts'
+import { emptyRuntimeConfigSnapshot, type RuntimeConfigEntry, type RuntimeConfigSnapshot } from '../src/runtime/runtime_config_plane.ts'
 import { FakeBrain } from './_fake_brain.ts'
 
 export const SRC = 'skills'

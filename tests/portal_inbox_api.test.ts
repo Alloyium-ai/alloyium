@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { PortalInboxStore, createPortalInboxHandler } from '../portal_inbox_api.ts'
+import { PortalInboxStore, createPortalInboxHandler } from '../src/portal/portal_inbox_api.ts'
 import { parse } from 'yaml'
 
 test('the inbox runs on loopback inside the unprivileged portal with no published API port', async () => {

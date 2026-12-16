@@ -4,7 +4,7 @@ import { parseVerdict } from './verdict.ts'
 import { requestReview, type ReviewBus } from './transport.ts'
 import { postReview, type ForgejoApi } from './post.ts'
 import { boundedStore } from './store.ts'
-import type { BlobRedis } from '../../output_transport.ts'
+import type { BlobRedis } from '../../src/transport/output_transport.ts'
 
 /** Run one requester review. The role credential is loaded only after bus work ends. */
 export async function runReview(c: ReviewContext, opts: {

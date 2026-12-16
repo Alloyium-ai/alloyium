@@ -40,8 +40,8 @@
 // No secrets are ever printed: scopes only, never token/lease material beyond the
 // issuer's own non-sensitive lease_id echo, and vault paths are canary-only.
 // ============================================================================
-import { evaluatePolicy, launcherGrantAllowsScope, type AccessPolicy, type AccessLauncherGrant } from '../access_token_issuer.ts'
-import type { CustodyState } from '../access_custody.ts'
+import { evaluatePolicy, launcherGrantAllowsScope, type AccessPolicy, type AccessLauncherGrant } from '../src/access/access_token_issuer.ts'
+import type { CustodyState } from '../src/access/access_custody.ts'
 import { readFileSync } from 'node:fs'
 import { pmParityProbes } from './pm-access-parity.ts'
 import pmParity from '../config/pm-access-parity.dev.json'
@@ -349,7 +349,7 @@ async function liveIssuer(identity: string, p: Probe, ttlSec: number, policy: Ac
   try {
     if (!issuerInit) {
       issuerInit = true
-      const mod = await import('../access_token_issuer.ts')
+      const mod = await import('../src/access/access_token_issuer.ts')
       issuerTools = new mod.AccessTokenIssuerTools({ policy }) // real signer + Redis; policy under test injected
     }
     if (!issuerTools) return null

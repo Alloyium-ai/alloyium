@@ -1,17 +1,17 @@
 #!/usr/bin/env bun
 import { busNamespace, mounts } from './portable/settings.ts'
-import { portalLaunchWorkspace } from './portal_agent_launch.ts'
-import { runtimePmContracts, exactPmIdentity, type PmContract } from './pm_runtime_config.ts'
-import { PolicyFileSource, runtimeRolePolicy, runtimeStandingPatterns, standingPatternMatches } from './access_policy_config.ts'
-import { assertPublicWorkerBindSource, assertPublicWorkerCredentials, PUBLIC_IMAGE_WORKING_DIRECTORY, publicReaperPolicySchema, publicWorkerDataMounts, publicWorkerCredentialEnvironment, publicLauncherGrantOperation, readPublicLauncherGrantConfiguration, readPublicLocalStack, type PublicLocalStack } from './public_local_stack.ts'
-import { launcherSecretToken } from './launcher_secret.ts'
+import { portalLaunchWorkspace } from './src/portal/portal_agent_launch.ts'
+import { runtimePmContracts, exactPmIdentity, type PmContract } from './src/agents/pm_runtime_config.ts'
+import { PolicyFileSource, runtimeRolePolicy, runtimeStandingPatterns, standingPatternMatches } from './src/access/access_policy_config.ts'
+import { assertPublicWorkerBindSource, assertPublicWorkerCredentials, PUBLIC_IMAGE_WORKING_DIRECTORY, publicReaperPolicySchema, publicWorkerDataMounts, publicWorkerCredentialEnvironment, publicLauncherGrantOperation, readPublicLauncherGrantConfiguration, readPublicLocalStack, type PublicLocalStack } from './src/runtime/public_local_stack.ts'
+import { launcherSecretToken } from './src/launch/launcher_secret.ts'
 // a2a-launcher — internal launch control-plane for first-class A2A peers.
 //
 // This is intentionally outside a2a-core. The core serves MCP tools and owns the
 // shared A2A bus connections; this service owns runtime provisioning for dev
 // Compose now and Kubernetes later.
-import { readRuntimeStandingAgentIds, resolveStandingAgentIds as importedResolveStandingAgentIds } from './launcher_standing_ids.ts'
-import './preamble.ts'
+import { readRuntimeStandingAgentIds, resolveStandingAgentIds as importedResolveStandingAgentIds } from './src/launch/launcher_standing_ids.ts'
+import './src/agents/preamble.ts'
 import http from 'node:http'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { chownSync, closeSync, fchmodSync, fchownSync, fstatSync, constants as fsConstants, openSync, existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
@@ -20,17 +20,17 @@ import { chmod, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/prom
 import { hostname, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path'
 import type { RedisClient } from 'bun'
-import { createResilientRedis } from './redis_client.ts'
+import { createResilientRedis } from './src/transport/redis_client.ts'
 import { connect } from 'nats'
-import { buildProfileEnv, parseProfileIdentifier, parseProfileLaunchRefs } from './agent_profile_refs.ts'
+import { buildProfileEnv, parseProfileIdentifier, parseProfileLaunchRefs } from './src/agents/agent_profile_refs.ts'
 import { onboard } from './onboard.ts'
-import { defaultCwdRefForAgent, isCwdRegistered, registerCwd } from './codex_build_authz.ts'
+import { defaultCwdRefForAgent, isCwdRegistered, registerCwd } from './src/codex/codex_build_authz.ts'
 import { deploymentContractRequired, ensureNatsDeploymentSentinel, ensureRedisDeploymentSentinel, managedGpuPolicyIssue, resolveDeploymentContract } from './deployment_contract.ts'
 import {
   legacyCodexWriteRequesterDenied,
   loadRuntimeConfigLegacySource,
   runtimeConfigLegacySourceRef,
-} from './runtime_config_legacy_source.ts'
+} from './src/runtime/runtime_config_legacy_source.ts'
 import {
   CODEX_DEFAULT_MODEL,
   CODEX_DEFAULT_THINKING_LEVEL,
@@ -41,7 +41,7 @@ import {
   validateUltraTurnTimeout,
   type CodexModelCatalog,
   type CodexPolicySelection,
-} from './codex_model_policy.ts'
+} from './src/codex/codex_model_policy.ts'
 import {
   createHttpLocalModelProbe,
   loadLocalModelRoutingConfig,
@@ -52,7 +52,7 @@ import {
   resolveLocalModelRequest,
   selectLocalModelEndpoint,
   type LocalModelEndpoint,
-} from './local_model_routing.ts'
+} from './src/codex/local_model_routing.ts'
 import {
   buildWorkerDrainIntent,
   launcherLifecycleEvent,
@@ -60,14 +60,14 @@ import {
   sanitizeWorkerLifecycle,
   type LauncherLifecycleState,
   type WorkerLifecycleSnapshot,
-} from './worker_lifecycle.ts'
-import { openLiveConfig } from './live_config_bootstrap.ts'
-import { WORKTREE_METADATA_FILE, buildWorktreeSlug, slugPart } from './launcher_worktree_slug.ts'
-import { FileProjectionConsumerStateStore, RUNTIME_CONFIG_COMPOSE_CONSUMERS, authorizeRuntimeCapability, runtimeConfigResolverFromRedis } from './runtime_config_consumer.ts'
-import { readCodexFleetDefaults } from './codex_fleet_defaults.ts'
-import { assertA2ASubject, importEd25519Pub, lifecycleSubject } from './a2a-channel.ts'
-import { bindDirectRequester, canonicalJson, resolveConfigEntry, subjectPatternMatches, type RuntimeConfigResolver } from './runtime_config_plane.ts'
-import type { RuntimeConfigRedis } from './runtime_config_projection.ts'
+} from './src/workers/worker_lifecycle.ts'
+import { openLiveConfig } from './src/runtime/live_config_bootstrap.ts'
+import { WORKTREE_METADATA_FILE, buildWorktreeSlug, slugPart } from './src/launch/launcher_worktree_slug.ts'
+import { FileProjectionConsumerStateStore, RUNTIME_CONFIG_COMPOSE_CONSUMERS, authorizeRuntimeCapability, runtimeConfigResolverFromRedis } from './src/runtime/runtime_config_consumer.ts'
+import { readCodexFleetDefaults } from './src/codex/codex_fleet_defaults.ts'
+import { assertA2ASubject, importEd25519Pub, lifecycleSubject } from './src/transport/a2a-channel.ts'
+import { bindDirectRequester, canonicalJson, resolveConfigEntry, subjectPatternMatches, type RuntimeConfigResolver } from './src/runtime/runtime_config_plane.ts'
+import type { RuntimeConfigRedis } from './src/runtime/runtime_config_projection.ts'
 import {
   FileLaunchCreatorVerifier,
   LAUNCH_CREATOR_ASSERTION_SCHEMA,
@@ -77,14 +77,14 @@ import {
   parseLaunchCreatorAssertion,
   type LaunchCreatorVerifier,
   type LaunchCreatorAssertion,
-} from './launcher_creator_assertion.ts'
+} from './src/launch/launcher_creator_assertion.ts'
 
 export {
   LAUNCH_CREATOR_ASSERTION_SCHEMA,
   canonicalLaunchCreatorAssertion,
   launchRequestPayloadSha256,
   type LaunchCreatorAssertion,
-} from './launcher_creator_assertion.ts'
+} from './src/launch/launcher_creator_assertion.ts'
 
 type LaunchMode = 'shim' | 'webhook'
 
@@ -358,7 +358,7 @@ export function isStandingCleanupPolicy(policy: string | undefined): boolean {
 // idle for BOUNDED_IDLE_MAX_MS. An unknown policy is bounded too, and it alerts.
 // The standing-id helpers live in launcher_standing_ids.ts (see that file); re-exported here so
 // callers and tests keep one import path.
-export { parseStandingAgentIds, parseStandingAgentIdsChecked, resolveStandingAgentIds } from './launcher_standing_ids.ts'
+export { parseStandingAgentIds, parseStandingAgentIdsChecked, resolveStandingAgentIds } from './src/launch/launcher_standing_ids.ts'
 
 // The fleet launcher's boot standing list. The signed standing patterns replace it at runtime;
 // it stays the migration fallback (legacy/shadow surfaces, no resolver) and the startup report.

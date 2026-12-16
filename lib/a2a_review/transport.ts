@@ -1,4 +1,4 @@
-import { buildClaimCheckedInput, delBlob, getBlob, isCanonicalInputBlobKey, type BlobRedis } from '../../output_transport.ts'
+import { buildClaimCheckedInput, delBlob, getBlob, isCanonicalInputBlobKey, type BlobRedis } from '../../src/transport/output_transport.ts'
 
 export interface ReviewBus {
   call(name: string, args: Record<string, unknown>, timeoutMs: number): Promise<Record<string, any>>

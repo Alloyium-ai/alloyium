@@ -1,12 +1,12 @@
 // Shared fixtures of the Forgejo event consumer suites: a Redis stand-in, a Forgejo stand-in,
 // PR and review envelopes, and a test signing key that signs them like the bridge.
-import type { EventMessage, HandlerDeps, HandlerSettings, LogFn } from '../forgejo_event_consumer_handler.ts'
-import { makeCounter } from '../forgejo_event_consumer_handler.ts'
-import { canonicalJson, prEventSubject, signingKid, trustedSigners } from '../forgejo_event_trust.ts'
-import { ForgejoReadError, type ForgejoReader, type PullState, type ReviewState } from '../forgejo_review_state.ts'
-import { ReviewIntake } from '../oneshot_review_intake.ts'
-import type { VerdictHandlerDeps, VerdictHandlerSettings } from '../forgejo_verdict_handler.ts'
-import { VerdictBindings, VerdictIntents, type VerdictSend, type VerdictSendResult } from '../forgejo_verdict_delivery.ts'
+import type { EventMessage, HandlerDeps, HandlerSettings, LogFn } from '../src/forgejo/forgejo_event_consumer_handler.ts'
+import { makeCounter } from '../src/forgejo/forgejo_event_consumer_handler.ts'
+import { canonicalJson, prEventSubject, signingKid, trustedSigners } from '../src/forgejo/forgejo_event_trust.ts'
+import { ForgejoReadError, type ForgejoReader, type PullState, type ReviewState } from '../src/forgejo/forgejo_review_state.ts'
+import { ReviewIntake } from '../src/review/oneshot_review_intake.ts'
+import type { VerdictHandlerDeps, VerdictHandlerSettings } from '../src/forgejo/forgejo_verdict_handler.ts'
+import { VerdictBindings, VerdictIntents, type VerdictSend, type VerdictSendResult } from '../src/forgejo/forgejo_verdict_delivery.ts'
 
 /** A Redis stand-in for EXISTS, GET, SET (with NX), XADD and the verdict binding EVAL scripts,
  * with switches that fail writes. The EVAL emulation mirrors the documented semantics of each

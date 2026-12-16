@@ -7,7 +7,7 @@
 // body for "prompt a real Claude session and act on its output"; the scoring
 // (stage completion, corr integrity, round-trips, block-before-proceed) is
 // behaviour-agnostic and stays exactly as-is.
-import { A2AChannel } from '../a2a-channel.ts'
+import { A2AChannel } from '../src/transport/a2a-channel.ts'
 import { Lab, call, nid, type CaseDef, type CaseResult, type Rec } from './harness.ts'
 
 // A thin agent wrapper: react to inbound (waitMsg), issue request/await-reply

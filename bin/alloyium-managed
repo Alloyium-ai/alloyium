@@ -260,7 +260,7 @@ bootstrap_codex_budget() {
     --deployment "$(runtime_config_deployment_id)" \
     --reason 'Initialize missing local Codex budget policy'
   compose_core --profile runtime-config run --rm --no-deps --pull always runtime-config-projector \
-    bun runtime_config_projector.ts --once
+    bun src/runtime/runtime_config_projector.ts --once
   compose_core --profile init run --rm --no-deps --pull always enroll-runtime-config
   check_local_codex_budget
 }
@@ -374,7 +374,7 @@ const branchId = agentId
   .slice(0, 48) || "codex-a2a-full";
 const jobId = `full-codex-${branchId}`;
 const createdBy = process.env.CODEX_GW_AGENT_ID || "codex-gw";
-const { AgentLauncherTools } = await import("./agent_launcher_tools.ts");
+const { AgentLauncherTools } = await import("./src/launch/agent_launcher_tools.ts");
 const tools = new AgentLauncherTools({
   agentId: createdBy,
   allowedAgentIds: [createdBy],

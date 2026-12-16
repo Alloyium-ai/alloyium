@@ -3,9 +3,9 @@ import { Database } from 'bun:sqlite'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { A2AChannel, signEnvelope, verifyEnvelope } from '../a2a-channel.ts'
-import { A2AInboxStore, A2A_INBOX_SCHEMA_VERSION, migrateA2AInboxDb } from '../a2a_inbox_store.ts'
-import { PendingTimeoutError } from '../uds_frame.ts'
+import { A2AChannel, signEnvelope, verifyEnvelope } from '../src/transport/a2a-channel.ts'
+import { A2AInboxStore, A2A_INBOX_SCHEMA_VERSION, migrateA2AInboxDb } from '../src/transport/a2a_inbox_store.ts'
+import { PendingTimeoutError } from '../src/transport/uds_frame.ts'
 
 const env = (id: string, to: string, over: Record<string, unknown> = {}) => ({
   v: 1,

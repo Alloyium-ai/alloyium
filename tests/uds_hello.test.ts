@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
 import type { RedisClient } from 'bun'
-import { runHello } from '../uds_hello.ts'
+import { runHello } from '../src/transport/uds_hello.ts'
 
 const PUBKEY_PREFIX = 'alloyium:a2a:pubkey:'
 const PRESENCE_PREFIX = 'alloyium:a2a:presence:'

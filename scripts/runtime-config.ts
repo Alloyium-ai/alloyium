@@ -3,22 +3,22 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { RedisClient } from 'bun'
-import { runtimeConfigConnectionUrls, RuntimeConfigUrlError, splitRuntimeConfigInlineFlag } from '../runtime_config_connection_urls.ts'
+import { runtimeConfigConnectionUrls, RuntimeConfigUrlError, splitRuntimeConfigInlineFlag } from '../src/runtime/runtime_config_connection_urls.ts'
 import {
   PostgresRuntimeConfigRepository,
   RuntimeConfigAdminService,
   RuntimeConfigValidationError,
   type SurfacePinOptions,
-} from '../runtime_config_control_plane.ts'
-import { RedisRuntimeConfigProjection } from '../runtime_config_projection.ts'
-import { CODEX_BUDGET_MAX_PCT_CONFIG_KEY, parseCodexBudgetMaxPct, redactRuntimeConfigOutput, RuntimeConfigApplicationDiagnostic, type ConfigProvenance, type MigrationMode, type RuntimeAclRule, type RuntimeConfigEntry, type RuntimeProject } from '../runtime_config_plane.ts'
-import { readImportJson } from '../runtime_config_import_io.ts'
-import { runtimeConfigErrorCode } from '../runtime_config_import_credentials.ts'
-import { RuntimeConfigImportError } from '../runtime_config_import_error.ts'
-import { checkLegacyImportDocument, type LegacyImportDocument } from '../runtime_config_import.ts'
+} from '../src/runtime/runtime_config_control_plane.ts'
+import { RedisRuntimeConfigProjection } from '../src/runtime/runtime_config_projection.ts'
+import { CODEX_BUDGET_MAX_PCT_CONFIG_KEY, parseCodexBudgetMaxPct, redactRuntimeConfigOutput, RuntimeConfigApplicationDiagnostic, type ConfigProvenance, type MigrationMode, type RuntimeAclRule, type RuntimeConfigEntry, type RuntimeProject } from '../src/runtime/runtime_config_plane.ts'
+import { readImportJson } from '../src/runtime/runtime_config_import_io.ts'
+import { runtimeConfigErrorCode } from '../src/runtime/runtime_config_import_credentials.ts'
+import { RuntimeConfigImportError } from '../src/runtime/runtime_config_import_error.ts'
+import { checkLegacyImportDocument, type LegacyImportDocument } from '../src/runtime/runtime_config_import.ts'
 import { runLegacyGenerate, LEGACY_GENERATE_FLAGS } from './runtime_config_legacy_generate.ts'
-import { authenticateRuntimeConfigAdmin, authorizeRuntimeConfigAdmin, type RuntimeConfigAdminRequest } from '../runtime_config_admin_auth.ts'
-import { loadRuntimeConfigProjectionSigner, loadRuntimeConfigTrust, runtimeConfigCryptoHoldTimeoutMs } from '../runtime_config_trust.ts'
+import { authenticateRuntimeConfigAdmin, authorizeRuntimeConfigAdmin, type RuntimeConfigAdminRequest } from '../src/runtime/runtime_config_admin_auth.ts'
+import { loadRuntimeConfigProjectionSigner, loadRuntimeConfigTrust, runtimeConfigCryptoHoldTimeoutMs } from '../src/runtime/runtime_config_trust.ts'
 
 /** Forward the existing guarded publication metadata without changing its wire schema. */
 export function artifactDigestsFlag(flags: Map<string,string|true>): Record<string,string> | undefined {

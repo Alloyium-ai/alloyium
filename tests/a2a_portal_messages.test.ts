@@ -5,7 +5,7 @@ import {
   portalMessageFromDirectInjection,
   upsertPortalMessage,
   type PortalMessage,
-} from '../a2a_portal_messages.ts'
+} from '../src/portal/a2a_portal_messages.ts'
 
 test('history tail keeps complete lines at a byte boundary and discards a partial first record', async () => {
   const file = new Blob(['old\nfirst\nsecond\n'])

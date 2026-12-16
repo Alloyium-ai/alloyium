@@ -1,8 +1,8 @@
 // The `forgejo.event.v1` envelope: content-key event id,
 // subject, size bound, and the ed25519 signature over the canonical JSON of the envelope.
 import { createHash } from 'node:crypto'
-import { importEd25519Pub, importEd25519Seed, signCanonical, verifyCanonical } from '../../a2a-channel.ts'
-import { subjectToken } from '../../taskboard_event_core.ts'
+import { importEd25519Pub, importEd25519Seed, signCanonical, verifyCanonical } from '../../src/transport/a2a-channel.ts'
+import { subjectToken } from '../../src/taskboard/taskboard_event_core.ts'
 
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value)

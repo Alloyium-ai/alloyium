@@ -16,7 +16,7 @@
 //   covers them).
 // - `package` events cannot be set through the API; the config refuses them.
 import { readFileSync } from 'node:fs'
-import { isLastPage, totalCount } from '../forgejo_event_api.ts'
+import { isLastPage, totalCount } from '../src/forgejo/forgejo_event_api.ts'
 
 export const WEBHOOK_CONFIG_SCHEMA = 'alloyium.forgejo-webhooks.v1'
 

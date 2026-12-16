@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-import { openLiveConfig } from '../live_config_bootstrap.ts'
-import { assertRegistryPackage, prepareLocalDirectories, readPublicLocalStack, runLocalCompose, stopLocalWorkers, verifyLocalPeer, type LocalTarget } from '../public_local_stack.ts'
-import { readCoreOperations } from '../core_operation_runtime_config.ts'
+import { openLiveConfig } from '../src/runtime/live_config_bootstrap.ts'
+import { assertRegistryPackage, prepareLocalDirectories, readPublicLocalStack, runLocalCompose, stopLocalWorkers, verifyLocalPeer, type LocalTarget } from '../src/runtime/public_local_stack.ts'
+import { readCoreOperations } from '../src/runtime/core_operation_runtime_config.ts'
 import { spawnSync } from 'node:child_process'
 
 const [command, requestedTarget] = process.argv.slice(2)

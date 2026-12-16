@@ -10,7 +10,7 @@ import {
   portalResyncRequiredEvent,
   redactPortalPayload,
   serializePortalSseEvent,
-} from '../portal_events.ts'
+} from '../src/portal/portal_events.ts'
 
 describe('portal_events', () => {
   test('reconnect uses the last delivered ID, with a safe bootstrap fallback', () => {

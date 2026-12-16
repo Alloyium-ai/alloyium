@@ -2,7 +2,7 @@
 // objective metrics + a pass/fail against an explicit gate. These test the
 // TRANSPORT (delivery, ordering, durability, presence, abuse rejection), not
 // agent cognition — the foundation the L1 handoff evals stand on.
-import { signEnvelope } from '../a2a-channel.ts'
+import { signEnvelope } from '../src/transport/a2a-channel.ts'
 import { Lab, call, waitFor, pct, r1, nid, type CaseDef, type CaseResult, type Rec } from './harness.ts'
 
 // L0.1 — direct delivery + latency under a serial burst.

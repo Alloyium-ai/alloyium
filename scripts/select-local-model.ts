@@ -21,7 +21,7 @@ import {
   localModelSelectionEnv,
   resolveLocalModelRequest,
   selectLocalModelEndpoint,
-} from '../local_model_routing'
+} from '../src/codex/local_model_routing.ts'
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`

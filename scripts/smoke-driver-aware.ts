@@ -8,7 +8,7 @@ import {
   loadDetectorConfig,
   type DetectorAgentState,
   type PresenceRecord,
-} from '../wedge_detector.ts'
+} from '../src/heartbeat/wedge_detector.ts'
 
 const now = Date.parse('2026-06-17T12:00:00.000Z')
 const iso = (ms: number) => new Date(ms).toISOString()

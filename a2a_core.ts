@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 import { runtimePaths } from './runtime_paths.ts'
-import { isVerifiedCompanionCoreReader, validateCompanionPolicyScope, type CompanionCoreReader } from './companion_core_runtime_config.ts'
-import { bindDirectRequester, type RuntimeConfigResolver } from './runtime_config_plane.ts'
-import { readTaskboardEpicLimits } from './taskboard_epic_runtime_config.ts'
+import { isVerifiedCompanionCoreReader, validateCompanionPolicyScope, type CompanionCoreReader } from './src/companion/companion_core_runtime_config.ts'
+import { bindDirectRequester, type RuntimeConfigResolver } from './src/runtime/runtime_config_plane.ts'
+import { readTaskboardEpicLimits } from './src/taskboard/taskboard_epic_runtime_config.ts'
 // a2a-core — the per-host A2A multiplex service (PHASE 1 SKELETON).
 //
 // Spec/design: brain ops-specs/specs/2026-06-16-mcp-shim-core-app (id 986) +
@@ -31,33 +31,33 @@ import { readTaskboardEpicLimits } from './taskboard_epic_runtime_config.ts'
 // `alloyium.a2a.{agent.*.inbox|topic.*}` (the `assertA2ASubject` allowlist), signed per
 // agent, and inbound verify stays fail-closed + anti-downgrade — all inherited from
 // `A2AChannel`, not reimplemented here.
-import './preamble.ts' // stdout→stderr reroute + global error handlers (MCP stdio purity; harmless for a service)
+import './src/agents/preamble.ts' // stdout→stderr reroute + global error handlers (MCP stdio purity; harmless for a service)
 import { connect, credsAuthenticator, nkeyAuthenticator, type NatsConnection, type JetStreamClient } from 'nats'
 import type { RedisClient } from 'bun'
-import { createResilientRedis, redisHealth, type RedisHealth } from './redis_client.ts'
-import { runtimeConfigResolverFromRedis } from './runtime_config_consumer.ts'
-import { assertPublicCoreSocketMount, publicTransportAuthenticator, type PublicTransportConfiguration } from './public_peer_runtime.ts'
+import { createResilientRedis, redisHealth, type RedisHealth } from './src/transport/redis_client.ts'
+import { runtimeConfigResolverFromRedis } from './src/runtime/runtime_config_consumer.ts'
+import { assertPublicCoreSocketMount, publicTransportAuthenticator, type PublicTransportConfiguration } from './src/runtime/public_peer_runtime.ts'
 import { hostname } from 'node:os'
-import { prepareCoreInbox, resolveCoreInboxRoot } from './agent_inbox_storage.ts'
-import { A2AChannel, DEFAULT_A2A_SUBJECT_PREFIX, normalizeA2ASubjectPrefix, type A2AChannelOpts, type VerifyKey, importEd25519Seed, type SignKey } from './a2a-channel.ts'
-import { openLiveConfig } from './live_config_bootstrap.ts'
-import { openResearchCoreReader } from './quant_research_core_config.ts'
-import { PUBLIC_LOCAL_STACK_KEY, publicLauncherGrantOperation, readPublicLauncherGrantConfiguration, readPublicLocalStack, validatePublicLocalStack } from './public_local_stack.ts'
-import { readCoreOperations, type CoreOperations } from './core_operation_runtime_config.ts'
-import { integrationConfigurationReader, readPublicIntegrationCredentials } from './integration_runtime_config.ts'
-import { BrainTools } from './brain_tools.ts'
-import { resolveJobToolProfile } from './job_tool_profile.ts'
-import { dispatchBrainTool } from './brain_dispatch.ts'
-import { KaiTools } from './kai_tools.ts'
-import { VaultTools } from './vault_tools.ts'
-import { VaultReadTools } from './vault_read_tools.ts'
-import { AccessTokenIssuerTools } from './access_token_issuer.ts'
-import { AgentLauncherTools, type LauncherConfiguration } from './agent_launcher_tools.ts'
-import { TaskboardTools, type VerdictBindingSink } from './taskboard_tools.ts'
-import { createDirectBindingProducer, validVerdictEnvironment, type VerdictRedisCall } from './forgejo_verdict_delivery.ts'
-import { ForgejoTools } from './forgejo_tools.ts'
-import { StatusPlane, redisCoreState, type CoreSigner, type CoreState } from './status_plane.ts'
-import { PresenceClaimer } from './presence.ts'
+import { prepareCoreInbox, resolveCoreInboxRoot } from './src/transport/agent_inbox_storage.ts'
+import { A2AChannel, DEFAULT_A2A_SUBJECT_PREFIX, normalizeA2ASubjectPrefix, type A2AChannelOpts, type VerifyKey, importEd25519Seed, type SignKey } from './src/transport/a2a-channel.ts'
+import { openLiveConfig } from './src/runtime/live_config_bootstrap.ts'
+import { openResearchCoreReader } from './src/research/quant_research_core_config.ts'
+import { PUBLIC_LOCAL_STACK_KEY, publicLauncherGrantOperation, readPublicLauncherGrantConfiguration, readPublicLocalStack, validatePublicLocalStack } from './src/runtime/public_local_stack.ts'
+import { readCoreOperations, type CoreOperations } from './src/runtime/core_operation_runtime_config.ts'
+import { integrationConfigurationReader, readPublicIntegrationCredentials } from './src/runtime/integration_runtime_config.ts'
+import { BrainTools } from './src/knowledge/brain_tools.ts'
+import { resolveJobToolProfile } from './src/agents/job_tool_profile.ts'
+import { dispatchBrainTool } from './src/knowledge/brain_dispatch.ts'
+import { KaiTools } from './src/knowledge/kai_tools.ts'
+import { VaultTools } from './src/access/vault_tools.ts'
+import { VaultReadTools } from './src/access/vault_read_tools.ts'
+import { AccessTokenIssuerTools } from './src/access/access_token_issuer.ts'
+import { AgentLauncherTools, type LauncherConfiguration } from './src/launch/agent_launcher_tools.ts'
+import { TaskboardTools, type VerdictBindingSink } from './src/taskboard/taskboard_tools.ts'
+import { createDirectBindingProducer, validVerdictEnvironment, type VerdictRedisCall } from './src/forgejo/forgejo_verdict_delivery.ts'
+import { ForgejoTools } from './src/forgejo/forgejo_tools.ts'
+import { StatusPlane, redisCoreState, type CoreSigner, type CoreState } from './src/heartbeat/status_plane.ts'
+import { PresenceClaimer } from './src/transport/presence.ts'
 import {
   DEFAULT_A2A_PROTOCOL_VERSION,
   DEFAULT_A2A_PEER_PROTOCOL_KEY_PREFIX,
@@ -66,33 +66,33 @@ import {
   normalizeFeatureList,
   peerAppMetadataFromEnv,
   type PeerAppMetadata,
-} from './peer_protocol.ts'
-import type { Inject } from './nats-channel.ts'
+} from './src/transport/peer_protocol.ts'
+import type { Inject } from './src/transport/nats-channel.ts'
 import type { Server, Transport } from '@modelcontextprotocol/server'
-import { buildSessionMcpServer, type JobToolHandlers } from './mcp_session.ts'
-import { buildTunnelMcpServer, type TunnelMcpSession } from './tunnel_mcp_session.ts'
-import { resolveAgentProfile } from './agent_profile.ts'
-import { profilePresenceFromResolvedProfile } from './agent_profile_refs.ts'
-import { QuantResearchActionTools, RESEARCH_CONVERSATION_TOOLS, RESEARCH_REVIEWER_PEER_ID, isResearchReviewerPeer } from './quant_research_action_tools.ts'
-import { readResearchActionConfig } from './quant_research_action_config.ts'
-import { QuantResearchTools } from './quant_research_tools.ts'
-import { ResearchResultsTools } from './research_results_tools.ts'
-import { RESULTS_CONVERSATION_TOOLS, ResultsReplyGuard, isResultsQueryPeer } from './research_results_peer.ts'
-import { readToolsConfiguration } from './research_results_runtime_config.ts'
-import { readQuantResearchConfiguration } from './quant_research_runtime_config.ts'
-import { TunnelGuard } from './tunnel_guard.ts'
-import { dispatchCompanionSend } from './companion_send.ts'
-import type { CompanionEvents } from './companion_events.ts'
-import { startCompanionReceiver } from './companion_receiver.ts'
-import type { A2AInboxStore } from './a2a_inbox_store.ts'
-import { readCompanionTransportBytes } from './companion_runtime_config.ts'
-import { JobSiteCredentialBroker } from './job_site_credentials.ts'
-import { isJobSiteTool } from './job_site_policy.ts'
-import { readTunnelEnrollment } from './tunnel_enrollment_record.ts'
-import { TunnelTaskboardReader } from './tunnel_taskboard.ts'
-import { FileRuntimeConfigProjectionVerifier } from './runtime_config_trust.ts'
-import { openTunnelBootstrap } from './tunnel_bootstrap.ts'
-import { sanitizeBody } from './nats-channel.ts'
+import { buildSessionMcpServer, type JobToolHandlers } from './src/transport/mcp_session.ts'
+import { buildTunnelMcpServer, type TunnelMcpSession } from './src/companion/tunnel_mcp_session.ts'
+import { resolveAgentProfile } from './src/agents/agent_profile.ts'
+import { profilePresenceFromResolvedProfile } from './src/agents/agent_profile_refs.ts'
+import { QuantResearchActionTools, RESEARCH_CONVERSATION_TOOLS, RESEARCH_REVIEWER_PEER_ID, isResearchReviewerPeer } from './src/research/quant_research_action_tools.ts'
+import { readResearchActionConfig } from './src/research/quant_research_action_config.ts'
+import { QuantResearchTools } from './src/research/quant_research_tools.ts'
+import { ResearchResultsTools } from './src/research/research_results_tools.ts'
+import { RESULTS_CONVERSATION_TOOLS, ResultsReplyGuard, isResultsQueryPeer } from './src/research/research_results_peer.ts'
+import { readToolsConfiguration } from './src/research/research_results_runtime_config.ts'
+import { readQuantResearchConfiguration } from './src/research/quant_research_runtime_config.ts'
+import { TunnelGuard } from './src/companion/tunnel_guard.ts'
+import { dispatchCompanionSend } from './src/companion/companion_send.ts'
+import type { CompanionEvents } from './src/companion/companion_events.ts'
+import { startCompanionReceiver } from './src/companion/companion_receiver.ts'
+import type { A2AInboxStore } from './src/transport/a2a_inbox_store.ts'
+import { readCompanionTransportBytes } from './src/companion/companion_runtime_config.ts'
+import { JobSiteCredentialBroker } from './src/access/job_site_credentials.ts'
+import { isJobSiteTool } from './src/access/job_site_policy.ts'
+import { readTunnelEnrollment } from './src/companion/tunnel_enrollment_record.ts'
+import { TunnelTaskboardReader } from './src/companion/tunnel_taskboard.ts'
+import { FileRuntimeConfigProjectionVerifier } from './src/runtime/runtime_config_trust.ts'
+import { openTunnelBootstrap } from './src/companion/tunnel_bootstrap.ts'
+import { sanitizeBody } from './src/transport/nats-channel.ts'
 import {
   deploymentContractRequired,
   LOCAL_COMPANION,
@@ -268,8 +268,8 @@ export class A2ACore {
   private jsPublish?: JetStreamClient
   private ncControl?: NatsConnection
   private redis?: RedisClient
-  private udsAcceptor?: import('./uds_acceptor.ts').UdsAcceptorHandle
-  private publicCoreVolumes?: import('./public_local_stack.ts').PublicLocalStack['targets']['full-codex']['services'][string]['volumes']
+  private udsAcceptor?: import('./src/transport/uds_acceptor.ts').UdsAcceptorHandle
+  private publicCoreVolumes?: import('./src/runtime/public_local_stack.ts').PublicLocalStack['targets']['full-codex']['services'][string]['volumes']
   private liveConfigConsumer?: ReturnType<typeof openLiveConfig>
   private researchCoreReader?: ReturnType<typeof openResearchCoreReader>
   private readonly researchPeerId: string
@@ -560,7 +560,7 @@ export class A2ACore {
   }
 
   /** Attach the listener to the signed refresh cycle without replacing active sessions. */
-  async attachUdsAcceptor(acceptor: import('./uds_acceptor.ts').UdsAcceptorHandle): Promise<void> {
+  async attachUdsAcceptor(acceptor: import('./src/transport/uds_acceptor.ts').UdsAcceptorHandle): Promise<void> {
     this.udsAcceptor = acceptor
     await this.refreshPublicTransport()
   }
@@ -1599,11 +1599,11 @@ export class A2ACore {
 export async function runA2ACore(expectedSocketPath?: string, options: A2ACoreOpts = {}): Promise<{ stop(): Promise<void> }> {
   const core = new A2ACore(options)
   let redis: RedisClient | undefined
-  let acceptor: import('./uds_acceptor.ts').UdsAcceptorHandle | undefined
+  let acceptor: import('./src/transport/uds_acceptor.ts').UdsAcceptorHandle | undefined
   try {
     await core.start()
     // Keep the listener module outside the graph for library-only core users.
-    const { startUdsAcceptor } = await import('./uds_acceptor.ts')
+    const { startUdsAcceptor } = await import('./src/transport/uds_acceptor.ts')
     redis = createResilientRedis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379', { label: 'a2a-core-uds-acceptor' })
     const socketPath = await core.udsSocketPath()
     if (expectedSocketPath !== undefined && socketPath !== expectedSocketPath) {

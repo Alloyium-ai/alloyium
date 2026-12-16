@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
-import { openLiveConfig } from '../live_config_bootstrap.ts'
-import { readPublicLocalStack, type PublicLocalStack } from '../public_local_stack.ts'
-import { createFileLaunchCreatorAssertion } from '../launcher_creator_assertion.ts'
-import { launcherSecretToken } from '../launcher_secret.ts'
-import { readPublicSecretFile } from '../public_peer_runtime.ts'
+import { openLiveConfig } from '../src/runtime/live_config_bootstrap.ts'
+import { readPublicLocalStack, type PublicLocalStack } from '../src/runtime/public_local_stack.ts'
+import { createFileLaunchCreatorAssertion } from '../src/launch/launcher_creator_assertion.ts'
+import { launcherSecretToken } from '../src/launch/launcher_secret.ts'
+import { readPublicSecretFile } from '../src/runtime/public_peer_runtime.ts'
 
 // Launcher protocol error codes raised before launch admission. Only these, with
 // HTTP 401, mean "creator key not enrolled yet"; every other failure is final.

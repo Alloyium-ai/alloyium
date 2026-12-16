@@ -3,10 +3,10 @@
 import { RedisClient } from 'bun'
 import { writeFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { FileProjectionConsumerStateStore } from '../../../runtime_config_consumer.ts'
-import { Ed25519ProjectionSigner, Ed25519ProjectionVerifier, RedisRuntimeConfigProjection } from '../../../runtime_config_projection.ts'
-import { signSourceObservation, sourceObservationKey } from '../../../runtime_config_source_observation.ts'
-import type { RuntimeConfigSnapshot } from '../../../runtime_config_plane.ts'
+import { FileProjectionConsumerStateStore } from '../../../src/runtime/runtime_config_consumer.ts'
+import { Ed25519ProjectionSigner, Ed25519ProjectionVerifier, RedisRuntimeConfigProjection } from '../../../src/runtime/runtime_config_projection.ts'
+import { signSourceObservation, sourceObservationKey } from '../../../src/runtime/runtime_config_source_observation.ts'
+import type { RuntimeConfigSnapshot } from '../../../src/runtime/runtime_config_plane.ts'
 import { SUBJECT, TARGET, SETTINGS_KEY, DEPLOYMENT_KEY } from './adapter.ts'
 
 async function main() {

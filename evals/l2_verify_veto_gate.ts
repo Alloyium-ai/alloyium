@@ -16,8 +16,8 @@
 // proofs are rejected at the surface, a smuggled execution field is rejected at
 // every receiver, the only subjects any core can address are A2A inboxes/topics
 // (the bridge allowlist denies trades.*), and a topic veto is never a proof.
-import { A2AChannel } from '../a2a-channel.ts'
-import { assertA2ASubject, A2ADenied } from '../a2a-channel.ts'
+import { A2AChannel } from '../src/transport/a2a-channel.ts'
+import { assertA2ASubject, A2ADenied } from '../src/transport/a2a-channel.ts'
 import { Lab, call, waitFor, nid, NATS_URL, REDIS_URL, type CaseDef, type CaseResult } from './harness.ts'
 import { Role } from './l1_handoff.ts'
 import { A2ABus } from '../triage/bus.ts'

@@ -6,7 +6,7 @@
 // over a live `A2AChannel` (a2a-channel.ts). In the integration eval the SAME
 // cores run against a real A2AChannel too — so the eval exercises production
 // code, not a reimplementation.
-import type { A2AChannel } from '../a2a-channel.ts'
+import type { A2AChannel } from '../src/transport/a2a-channel.ts'
 
 export type SendType = 'msg' | 'request' | 'reply'
 export type SendOpts = { type?: SendType; corr?: string; thread?: string; ttl_ms?: number; attrs?: Record<string, string> }

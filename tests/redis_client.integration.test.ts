@@ -13,7 +13,7 @@ import { RedisClient } from 'bun'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createResilientRedis, readRedisReconnectPolicy, redisHealth, REDIS_UNAVAILABLE_CODE, type RedisReconnectPolicy } from '../redis_client.ts'
+import { createResilientRedis, readRedisReconnectPolicy, redisHealth, REDIS_UNAVAILABLE_CODE, type RedisReconnectPolicy } from '../src/transport/redis_client.ts'
 
 const redisClientsForFile = trackRedisClients()
 

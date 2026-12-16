@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { join } from 'node:path'
-import { runContainerClient } from '../companion_container.ts'
+import { runContainerClient } from '../src/companion/companion_container.ts'
 
 test('a failed client remains a failure and does not report success', async () => {
   const error = new Error('fixture failure')
@@ -15,7 +15,7 @@ test('a failed client remains a failure and does not report success', async () =
 describe('Client process end', () => {
   // A drained client should exit even when a handle would keep its event loop alive.
   test('the client process ends with status 0 after its work returns, also with an open handle', async () => {
-    const entry = JSON.stringify(join(import.meta.dir, '../companion_container.ts'))
+    const entry = JSON.stringify(join(import.meta.dir, '../src/companion/companion_container.ts'))
     const child = Bun.spawn([process.execPath, '-e',
       `import { runContainerClient } from ${entry}\nawait runContainerClient('/synthetic-bootstrap', async () => { setInterval(() => {}, 60_000) })`],
       { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' })

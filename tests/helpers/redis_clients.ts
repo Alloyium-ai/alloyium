@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, spyOn } from 'bun:test'
 import type { RedisClient } from 'bun'
-import * as redisClients from '../../redis_client.ts'
+import * as redisClients from '../../src/transport/redis_client.ts'
 
 /** Own every resilient client created by this file, including private module clients. */
 export function trackRedisClients() {

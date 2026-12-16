@@ -1,9 +1,9 @@
 import { constants } from 'node:fs'
 import { open,type FileHandle } from 'node:fs/promises'
 import {createHash} from 'node:crypto'
-import {VOICE_POLICY_KEY,voicePolicySchema,type VoicePolicy} from '../operator_voice_config.ts'
-export {VOICE_POLICY_KEY,voicePolicySchema} from '../operator_voice_config.ts'
-export type {VoicePolicy} from '../operator_voice_config.ts'
+import {VOICE_POLICY_KEY,voicePolicySchema,type VoicePolicy} from '../src/realtime/operator_voice_config.ts'
+export {VOICE_POLICY_KEY,voicePolicySchema} from '../src/realtime/operator_voice_config.ts'
+export type {VoicePolicy} from '../src/realtime/operator_voice_config.ts'
 
 export type PolicyReader = () => Promise<VoicePolicy>
 

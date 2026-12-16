@@ -28,7 +28,7 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 ARG CODEX_CLI_VERSION
 ARG CODEX_THINKING_LEVELS=xhigh,max,ultra
 COPY config/codex-cli.json /opt/alloyium/codex-cli/config/codex-cli.json
-COPY codex_cli_version.ts /opt/alloyium/codex-cli/codex_cli_version.ts
+COPY src/codex/codex_cli_version.ts /opt/alloyium/codex-cli/src/codex/codex_cli_version.ts
 COPY scripts/codex-cli-version.ts scripts/install-npm-parser.sh scripts/install-codex-cli.sh /opt/alloyium/codex-cli/scripts/
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \

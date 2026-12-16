@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { bindPortalTargetCwdRef, buildPortalDefaultCwd, buildPortalRealtimeStreamTopic, buildPortalSendArgs, buildPortalThreadKey, formatPortalRenderedBody, isCodexJobRecipient, isCodexSessionRecipient, isDirectPortalRequest, isSelfPortalRecipient, normalizePortalRecipient, routePortalCodexTarget, wrapPlainCodexRealtimeInput, wrapPlainCodexRequest } from '../a2a_portal_send.ts'
+import { bindPortalTargetCwdRef, buildPortalDefaultCwd, buildPortalRealtimeStreamTopic, buildPortalSendArgs, buildPortalThreadKey, formatPortalRenderedBody, isCodexJobRecipient, isCodexSessionRecipient, isDirectPortalRequest, isSelfPortalRecipient, normalizePortalRecipient, routePortalCodexTarget, wrapPlainCodexRealtimeInput, wrapPlainCodexRequest } from '../src/portal/a2a_portal_send.ts'
 
 describe('a2a portal send helpers', () => {
   test('routes plain requests directly to an enrolled host peer in auto and one-off mode', () => {

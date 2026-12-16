@@ -1,5 +1,5 @@
-import { openLiveConfig } from '../live_config_bootstrap.ts'
-import { readReviewerDeployment } from '../quant_reviewer_deployment.ts'
+import { openLiveConfig } from '../src/runtime/live_config_bootstrap.ts'
+import { readReviewerDeployment } from '../src/research/quant_reviewer_deployment.ts'
 const args = process.argv.slice(2)
 if (args.length !== 2 || args[0] !== '--bootstrap') throw new Error('reviewer_deployment_bootstrap_required')
 const consumer = openLiveConfig(args[1]!, { requireLiveSourceObservation: true })

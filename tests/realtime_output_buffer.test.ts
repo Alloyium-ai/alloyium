@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { accumulateRealtimeOutput, appendRealtimeText, createRealtimeOutputBuffer, parseRealtimeOutputLimit, REALTIME_OUTPUT_BYTES_CEILING, DEFAULT_REALTIME_OUTPUT_BYTES } from '../realtime_output_buffer.ts'
-import { utf8ByteLength } from '../output_transport.ts'
+import { accumulateRealtimeOutput, appendRealtimeText, createRealtimeOutputBuffer, parseRealtimeOutputLimit, REALTIME_OUTPUT_BYTES_CEILING, DEFAULT_REALTIME_OUTPUT_BYTES } from '../src/realtime/realtime_output_buffer.ts'
+import { utf8ByteLength } from '../src/transport/output_transport.ts'
 
 describe('bounded realtime accumulation', () => {
   test('limits validate integers and enforce the hard ceiling', () => {

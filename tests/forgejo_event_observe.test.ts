@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import type { ApiPull, ApiRelease, ApiReview, ForgejoReader } from '../forgejo_event_api.ts'
-import { diffPull, diffRef, diffRelease, observeHint, observedPull } from '../forgejo_event_observe.ts'
-import type { Hint } from '../forgejo_event_webhook.ts'
+import type { ApiPull, ApiRelease, ApiReview, ForgejoReader } from '../src/forgejo/forgejo_event_api.ts'
+import { diffPull, diffRef, diffRelease, observeHint, observedPull } from '../src/forgejo/forgejo_event_observe.ts'
+import type { Hint } from '../src/forgejo/forgejo_event_webhook.ts'
 
 const AT = '2026-11-10T04:00:00Z'
 

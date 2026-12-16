@@ -1,4 +1,4 @@
-import { bindPortalTargetCwdRef } from '../a2a_portal_send.ts'
+import { bindPortalTargetCwdRef } from '../src/portal/a2a_portal_send.ts'
 import { callbackWindow, operatorPolicy, VoiceError, type PolicyReader } from './policy.ts'
 import { VoiceStore,CALLBACK_BUDGET_WINDOW_MS, type FleetRequest, type RequestState } from './store.ts'
 

@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from 'bun:test'
 import { setup } from './_brain_setup.ts'
-import { matchedSecretClass } from '../secret_patterns.ts'
+import { matchedSecretClass } from '../src/access/secret_patterns.ts'
 
 const CALLER = { agentId: 'agent-a' }
 const STAMPED = 'example-brain-skill-secret-check-20261215T1610Z'

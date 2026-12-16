@@ -7,8 +7,8 @@ import { join } from 'node:path'
 
 const root = join(import.meta.dir, '..', '..')
 const [scenario, file, pid] = process.argv.slice(2) as [string, string, string | undefined]
-const realPackage = await import(join(root, 'companion_package.ts'))
-const realSecret = await import(join(root, 'tunnel_secret_file.ts'))
+const realPackage = await import(join(root, 'src/companion/companion_package.ts'))
+const realSecret = await import(join(root, 'src/companion/tunnel_secret_file.ts'))
 // Keep the real functions. The mock replaces the bindings of both modules.
 const realInstall = realPackage.installCommand, realRead = realSecret.readTunnelSecretFile
 let afterFlock: ((mode: string, count: number) => Promise<void>) | undefined, flocks = 0
@@ -17,7 +17,7 @@ let flockResult: (() => number | 'no-start' | undefined) | undefined
 // The arguments of each lock command, before it runs.
 let flockSeen: ((args: string[]) => void) | undefined
 let afterMarkerRead: ((count: number) => Promise<void>) | undefined, reads = 0
-mock.module(join(root, 'companion_package.ts'), () => ({ ...realPackage, installCommand: async (command: string, args: string[], fd?: number) => {
+mock.module(join(root, 'src/companion/companion_package.ts'), () => ({ ...realPackage, installCommand: async (command: string, args: string[], fd?: number) => {
   if (command === '/usr/bin/flock') flockSeen?.(args)
   const forced = command === '/usr/bin/flock' ? flockResult?.() : undefined
   if (forced === 'no-start') throw Object.assign(new Error('spawn /usr/bin/flock'), { code: 'ENOENT' })
@@ -29,7 +29,7 @@ mock.module(join(root, 'companion_package.ts'), () => ({ ...realPackage, install
 // A forced failure of the open of one file, before the real open.
 let openFails: ((path: string) => void) | undefined
 const realOpen = realSecret.openTunnelSecretFile
-mock.module(join(root, 'tunnel_secret_file.ts'), () => ({ ...realSecret, openTunnelSecretFile: async (path: string, maxBytes: number) => {
+mock.module(join(root, 'src/companion/tunnel_secret_file.ts'), () => ({ ...realSecret, openTunnelSecretFile: async (path: string, maxBytes: number) => {
   openFails?.(path)
   return realOpen(path, maxBytes)
 }, readTunnelSecretFile: async (path: string, maxBytes?: number) => {
@@ -54,7 +54,7 @@ mock.module('node:fs/promises', () => ({ ...fs,
   lstat: async (path: string, options: any) => { await beforeLstat?.(String(path)); const info = await realLstat(path, options); if (scenario === 'step-lock-open-directory' && String(path) === `${file}.lock`) return { ...info, isSymbolicLink: () => false, isFile: () => true }; return evidenceSize !== undefined && String(path).includes('.stale.') ? { ...info, isFile: () => true, size: evidenceSize } : info },
   rename: async (from: string, to: string) => { await beforeRename?.(String(from), String(to)); return realRename(from, to) },
   link: async (from: string, to: string) => { await beforeLink?.(String(from), String(to)); return realLink(from, to) } }))
-const lifecycle = await import(join(root, 'companion_lifecycle.ts'))
+const lifecycle = await import(join(root, 'src/companion/companion_lifecycle.ts'))
 
 /** Another file takes the place of the path. The first inode keeps its locks. */
 const replace = async (path: string) => { await realRename(path, `${path}.moved`); await writeFile(path, '', { mode: 0o600 }) }

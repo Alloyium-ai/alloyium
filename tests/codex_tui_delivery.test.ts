@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { A2A_THREAD_MAX_LENGTH } from '../a2a_inbox_store.ts'
-import { readCodexTuiLimits } from '../codex_tui_limits.ts'
-import { CodexTuiDelivery } from '../codex_tui_delivery.ts'
+import { A2A_THREAD_MAX_LENGTH } from '../src/transport/a2a_inbox_store.ts'
+import { readCodexTuiLimits } from '../src/codex/codex_tui_limits.ts'
+import { CodexTuiDelivery } from '../src/codex/codex_tui_delivery.ts'
 
 const peer = 'test-operator'
 const root = 'operator-thread'

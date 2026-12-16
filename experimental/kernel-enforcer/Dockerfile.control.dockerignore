@@ -1,6 +1,8 @@
 # Only files required by the runtime images enter the build context.
 **
 !/*.ts
+!/src/
+!/src/**/*.ts
 !/package.json
 !/bun.lock
 !/docker/

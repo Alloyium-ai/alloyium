@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { emitBeat, type AgentBeatState } from '../agent_beat.ts'
+import { emitBeat, type AgentBeatState } from '../src/heartbeat/agent_beat.ts'
 
 /** Optional JSON payload accepted on stdin from a Claude hook wrapper. */
 type HookInput = {

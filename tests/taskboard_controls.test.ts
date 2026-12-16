@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { TaskboardTools } from '../taskboard_tools.ts'
-import { isAllowedAccessScope, scopeMatchesPolicy } from '../access_token_issuer.ts'
-import { oneshotTaskProfile, oneshotTaskPersonaIssue } from '../taskboard_oneshot_queue.ts'
+import { TaskboardTools } from '../src/taskboard/taskboard_tools.ts'
+import { isAllowedAccessScope, scopeMatchesPolicy } from '../src/access/access_token_issuer.ts'
+import { oneshotTaskProfile, oneshotTaskPersonaIssue } from '../src/taskboard/taskboard_oneshot_queue.ts'
 
 const NOW = Date.parse('2026-06-28T22:00:00.000Z')
 const originalFetch = globalThis.fetch

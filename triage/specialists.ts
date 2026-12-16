@@ -18,8 +18,8 @@ import {
   type SliceSource, type CodexMeta,
 } from './schemas.ts'
 import type { RedisClient } from 'bun'
-import { createResilientRedis } from '../redis_client.ts'
-import { getBlob } from '../output_transport.ts'
+import { createResilientRedis } from '../src/transport/redis_client.ts'
+import { getBlob } from '../src/transport/output_transport.ts'
 
 export const DEFAULT_CODEX_GATEWAY = 'codex-gw'
 

@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SettingsFile, type ConsumerSettings } from '../forgejo_event_consumer_config.ts'
-import { consumerValuesDiffer, SettingsReloader, watchSettings } from '../forgejo_event_consumer_reload.ts'
+import { SettingsFile, type ConsumerSettings } from '../src/forgejo/forgejo_event_consumer_config.ts'
+import { consumerValuesDiffer, SettingsReloader, watchSettings } from '../src/forgejo/forgejo_event_consumer_reload.ts'
 
 const ROOT = join(import.meta.dir, '..')
 const DEV_TEXT = readFileSync(join(ROOT, 'tests/fixtures/forgejo_event_consumer_settings.json'), 'utf8')

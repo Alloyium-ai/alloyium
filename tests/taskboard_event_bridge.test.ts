@@ -7,7 +7,7 @@ import {
   computeTaskboardWebhookSignature,
   normalizeTaskboardPayload,
   resolveTaskboardEventBridgeSecret,
-} from '../taskboard_event_core.ts'
+} from '../src/taskboard/taskboard_event_core.ts'
 import {
   LazyNatsTaskboardEventPublisher,
   TASKBOARD_EVENT_BRIDGE_COMPONENT,
@@ -19,9 +19,9 @@ import {
   warmTaskboardEventStream,
   type TaskboardEventPublisher,
   type TaskboardPublishAck,
-} from '../taskboard_event_bridge.ts'
-import { DEFAULT_BUS_RETRY_POLICY, type BusRetryDeps } from '../bus_startup_retry.ts'
-import { RuntimeConfigResolver, emptyRuntimeConfigSnapshot, type RuntimeConfigEntry, type RuntimeConfigSnapshot } from '../runtime_config_plane.ts'
+} from '../src/taskboard/taskboard_event_bridge.ts'
+import { DEFAULT_BUS_RETRY_POLICY, type BusRetryDeps } from '../src/transport/bus_startup_retry.ts'
+import { RuntimeConfigResolver, emptyRuntimeConfigSnapshot, type RuntimeConfigEntry, type RuntimeConfigSnapshot } from '../src/runtime/runtime_config_plane.ts'
 
 const NOW_MS = Date.parse('2026-06-19T15:00:00.000Z')
 const SECRET = 'bridge-secret'

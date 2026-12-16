@@ -1,10 +1,10 @@
 // Review 8866 (PR 832 round 2): deploy guard for the eval harness id, docs, and two name-cut defects.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { BrainTools, type SkillCaller } from '../brain_tools.ts'
-import { markdownSections, saveReceipt, viewMarkdown } from '../brain_view.ts'
-import { renderRecallText, snippetSummary, type RecallItem } from '../recall_text.ts'
-import { skillSummaryLine } from '../skill_tools.ts'
+import { BrainTools, type SkillCaller } from '../src/knowledge/brain_tools.ts'
+import { markdownSections, saveReceipt, viewMarkdown } from '../src/knowledge/brain_view.ts'
+import { renderRecallText, snippetSummary, type RecallItem } from '../src/knowledge/recall_text.ts'
+import { skillSummaryLine } from '../src/knowledge/skill_tools.ts'
 import { NOTES, setup } from './_brain_setup.ts'
 
 const A: SkillCaller = { agentId: 'agent-a' }

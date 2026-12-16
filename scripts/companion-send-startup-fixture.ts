@@ -2,13 +2,13 @@ import { fixtureInboxPublications } from '../tests/fixtures/companion_bus_eviden
 import type { RedisClient } from 'bun'
 import { randomUUID } from 'node:crypto'
 import { connect } from 'nats'
-import { buildPeerProtocolDescriptor } from '../peer_protocol.ts'
-import { verifyEnvelope, importEd25519Pub } from '../a2a-channel.ts'
+import { buildPeerProtocolDescriptor } from '../src/transport/peer_protocol.ts'
+import { verifyEnvelope, importEd25519Pub } from '../src/transport/a2a-channel.ts'
 import { DEPLOYMENT_DEFINITIONS } from '../deployment_contract.ts'
-import { COMPANION_SEND_SCHEMA } from '../companion_send.ts'
+import { COMPANION_SEND_SCHEMA } from '../src/companion/companion_send.ts'
 import { COMPANION_INITIAL_SEND_RECIPIENTS } from '../tests/fixtures/companion_send_targets.ts'
-import type { TunnelPolicy } from '../tunnel_policy.ts'
-import type { ClientSettings } from '../companion_runtime_config.ts'
+import type { TunnelPolicy } from '../src/companion/tunnel_policy.ts'
+import type { ClientSettings } from '../src/companion/companion_runtime_config.ts'
 import { checkDedicatedTransport } from './companion-transport-startup-fixture.ts'
 
 const assert = (value: unknown, code: string) => { if (!value) throw new Error(code) }

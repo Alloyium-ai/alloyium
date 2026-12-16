@@ -4,7 +4,7 @@
 # scripts/install-codex-cli.sh.
 #
 # config/codex-cli.json `npm_parser` is the ONE source: an npm release and the npm-package-arg and
-# semver releases that it bundles. codex_cli_version.ts and tests/helpers/npm_spec_type.ts copy their
+# semver releases that it bundles. src/codex/codex_cli_version.ts and tests/helpers/npm_spec_type.ts copy their
 # version rules from these releases, and a unit test checks that every citation agrees with the field.
 # This script installs that npm from the configured registry with the bootstrap npm from the base
 # packages (npm checks the tarball integrity from the registry metadata), then checks the npm on PATH

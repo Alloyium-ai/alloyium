@@ -19,7 +19,7 @@ function probe(local: string, checks: string) {
 
 test('Compose authority and isolated Companion use the local fleet with a distinct sentinel', () => {
   probe('1', `
-    import { containerCoreEnv } from './companion_container.ts'
+    import { containerCoreEnv } from './src/companion/companion_container.ts'
     assert.equal(LOCAL_COMPANION, true)
     assert.equal(resolved.busId, 'alloyium-compose-v1')
     assert.equal(resolved.effectiveRedisUrl, 'redis://redis:6379')
@@ -42,7 +42,7 @@ test('Compose authority and isolated Companion use the local fleet with a distin
 
 test('Local Companion refuses split endpoints, misplaced bootstraps and managed identities', () => {
   probe('1', `
-    import { openTunnelBootstrapValue } from './tunnel_bootstrap.ts'
+    import { openTunnelBootstrapValue } from './src/companion/tunnel_bootstrap.ts'
     for (const override of [{NATS_URL:'nats://elsewhere:4222'}, {REDIS_URL:'redis://elsewhere:6379'},
       {ALLOYIUM_BUS_ID:'sample-bus-v1'}, {A2A_STREAM:'other'}]) {
       assert.throws(() => resolveDeploymentContract({...core, ...override}), /mismatch/)

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import contract from '../config/pm-access-parity.dev.json'
-import { parseSecurityReviewPolicy } from '../codex_security_review.ts'
+import { parseSecurityReviewPolicy } from '../src/codex/codex_security_review.ts'
 
 /** Prepare a reviewed policy document; installation stays with the runtime owner. */
 export function materializePmReviewPolicy(value: unknown): Record<string, unknown> {

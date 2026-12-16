@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AckPolicy, DeliverPolicy, nanos, type ConsumerConfig, type ConsumerInfo } from 'nats'
-import { forgejoEventSubject } from '../forgejo_event_envelope.ts'
-import { ConsumerIdentityConflict, consumerPlan, ensureConsumer, filterSubjects, identityMismatch, tunableUpdate, type ConsumerApi } from '../forgejo_event_consumer_jetstream.ts'
+import { forgejoEventSubject } from '../src/forgejo/forgejo_event_envelope.ts'
+import { ConsumerIdentityConflict, consumerPlan, ensureConsumer, filterSubjects, identityMismatch, tunableUpdate, type ConsumerApi } from '../src/forgejo/forgejo_event_consumer_jetstream.ts'
 
 const SETTINGS = {
   nats: { url: 'nats://bus.test:4222', stream: 'FORGEJO_EVENTS', subjectPrefix: 'forgejo.v1', durable: 'forgejo-event-consumer-dev', connectTimeoutMs: 5000 },

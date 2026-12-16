@@ -1,8 +1,8 @@
 # Companion build inputs only. No deployment state, Git history, test fixtures or credentials.
 **
 !/*.ts
-/selftest.ts
-/l2-test-stub.ts
+!/src/
+!/src/**/*.ts
 !/package.json
 !/bun.lock
 !/LICENSE

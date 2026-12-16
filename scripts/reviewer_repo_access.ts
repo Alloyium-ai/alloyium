@@ -15,7 +15,7 @@
 // rejects today still fails, so a later grammar change cannot turn it into a grant unnoticed.
 // The issuer decision for each reviewer identity is checked as well.
 import { readFileSync } from 'node:fs'
-import { evaluatePolicy, policyPatternRegExp, type AccessPolicy, type AccessPolicyAgentEntry } from '../access_token_issuer.ts'
+import { evaluatePolicy, policyPatternRegExp, type AccessPolicy, type AccessPolicyAgentEntry } from '../src/access/access_token_issuer.ts'
 
 export type ReviewerRepoContract = {
   repositories: string[]

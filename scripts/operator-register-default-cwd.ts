@@ -4,11 +4,11 @@
 import { constants } from 'node:fs'
 import { open, readFile, stat } from 'node:fs/promises'
 import { RedisClient } from 'bun'
-import { parseDotenvEntries } from '../runtime_config_import.ts'
+import { parseDotenvEntries } from '../src/runtime/runtime_config_import.ts'
 import { codexStartupRedisOptions, loadCodexStartupFromRedis } from '../codex_gateway_boot.ts'
-import { operatorDeploymentContract } from '../operator_deployment.ts'
-import { repairSignedDefaultCwd } from '../cwd_registration_repair.ts'
-import { readRuntimeConfigUrlFile } from '../runtime_config_connection_urls.ts'
+import { operatorDeploymentContract } from '../src/runtime/operator_deployment.ts'
+import { repairSignedDefaultCwd } from '../src/workers/cwd_registration_repair.ts'
+import { readRuntimeConfigUrlFile } from '../src/runtime/runtime_config_connection_urls.ts'
 
 function flag(name: string): string {
   const index = process.argv.indexOf(name), value = process.argv[index + 1]

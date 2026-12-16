@@ -1,31 +1,31 @@
 #!/usr/bin/env bun
-import { installPackage, readClientManifest, readInstallManifest, safePath, verifyPackage } from '../companion_package.ts'
-import { serviceMain } from '../companion_service.ts'
-import { containerCoreBootstrap, renderContainerCompose, runContainerClient } from '../companion_container.ts'
-import { openService } from '../companion_service.ts'
-import { composeCompletionSchema } from '../companion_container_release.ts'
+import { installPackage, readClientManifest, readInstallManifest, safePath, verifyPackage } from '../src/companion/companion_package.ts'
+import { serviceMain } from '../src/companion/companion_service.ts'
+import { containerCoreBootstrap, renderContainerCompose, runContainerClient } from '../src/companion/companion_container.ts'
+import { openService } from '../src/companion/companion_service.ts'
+import { composeCompletionSchema } from '../src/companion/companion_container_release.ts'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { requestDrain } from '../companion_lifecycle.ts'
-import { exitServiceFailure } from '../companion_failure.ts'
+import { requestDrain } from '../src/companion/companion_lifecycle.ts'
+import { exitServiceFailure } from '../src/companion/companion_failure.ts'
 
 export async function main(args: string[]): Promise<void> {
   if (args[0] === 'fetch' && args.length === 3) {
-    const { fetchConfiguredPackage } = await import('../companion_package_fetch.ts')
+    const { fetchConfiguredPackage } = await import('../src/companion/companion_package_fetch.ts')
     process.stdout.write(`${JSON.stringify(await fetchConfiguredPackage(args[1]!, args[2]!))}\n`)
   } else if (args[0] === 'container-health' && (args.length === 5 || args.length === 6 || args.length === 8)) {
-    const { checkCompanionClientHealth } = await import('../companion_health.ts')
+    const { checkCompanionClientHealth } = await import('../src/companion/companion_health.ts')
     // The marker form reads signed bounds for each check. Numeric bounds support isolated health fixtures.
     if (args.length === 6 || args.length === 8) {
-      const { evidenceHealth } = await import('../companion_evidence.ts')
-      const { lifecycleStalePrefix } = await import('../companion_lifecycle.ts')
+      const { evidenceHealth } = await import('../src/companion/companion_evidence.ts')
+      const { lifecycleStalePrefix } = await import('../src/companion/companion_lifecycle.ts')
       const { dirname } = await import('node:path')
       // A failed settings or evidence read fails health.
       let bounds: { warn_bytes: number; max_bytes: number }
       if (args.length === 6) {
-        const { openTunnelBootstrap } = await import('../tunnel_bootstrap.ts')
-        const { readClientSettings } = await import('../companion_runtime_config.ts')
-        const { lifecycleEvidence } = await import('../companion_evidence.ts')
+        const { openTunnelBootstrap } = await import('../src/companion/tunnel_bootstrap.ts')
+        const { readClientSettings } = await import('../src/companion/companion_runtime_config.ts')
+        const { lifecycleEvidence } = await import('../src/companion/companion_evidence.ts')
         const { hostname } = await import('node:os')
         const { canonicalAlloyiumHostId } = await import('../deployment_contract.ts')
         const context = await openTunnelBootstrap(args[1]!, undefined, { requireLiveSourceObservation: true })
@@ -42,18 +42,18 @@ export async function main(args: string[]): Promise<void> {
   } else if (args[0] === 'verify-payload' && args.length === 3) {
     await verifyPackage(args[1]!, await readClientManifest(args[1]!, args[2]!))
   } else if (args[0] === 'render-source-observer' && args.length === 7) {
-    const { sourceObserverBootstrapSchema } = await import('../runtime_config_source_bootstrap.ts')
-    const { renderSourceObserverCompose } = await import('../runtime_config_source_compose.ts')
-    const { sha256 } = await import('../tunnel_policy.ts')
+    const { sourceObserverBootstrapSchema } = await import('../src/runtime/runtime_config_source_bootstrap.ts')
+    const { renderSourceObserverCompose } = await import('../src/runtime/runtime_config_source_compose.ts')
+    const { sha256 } = await import('../src/companion/tunnel_policy.ts')
     await safePath(args[1]!)
-    const { readTunnelSecretFile } = await import('../tunnel_secret_file.ts')
+    const { readTunnelSecretFile } = await import('../src/companion/tunnel_secret_file.ts')
     const config = sourceObserverBootstrapSchema.parse(JSON.parse(await readTunnelSecretFile(args[1]!)))
     const manifest = await readInstallManifest(args[2]!, args[3]!)
     await verifyPackage(args[2]!, manifest)
     const raw = await readFile(args[4]!)
     if (sha256(raw) !== args[5]) throw new Error('companion_compose_completion_digest')
     const completion = composeCompletionSchema.parse(JSON.parse(raw.toString('utf8')))
-    const { verifySourceObserverHostMounts } = await import('../runtime_config_source_paths.ts')
+    const { verifySourceObserverHostMounts } = await import('../src/runtime/runtime_config_source_paths.ts')
     await verifySourceObserverHostMounts(config, args[1]!)
     const rendered = renderSourceObserverCompose(config, args[1]!, manifest, completion, args[3]!)
     await safePath(args[6]!); await writeFile(args[6]!, rendered, { flag: 'wx', mode: 0o600 })
@@ -65,7 +65,7 @@ export async function main(args: string[]): Promise<void> {
   } else if (args[0] === 'render-compose' && args.length === 5) {
     const service = await openService(args[1]!, true, 'client')
     const completion = composeCompletionSchema.parse(JSON.parse(await readFile(args[2]!, 'utf8')))
-    const { sha256 } = await import('../tunnel_policy.ts')
+    const { sha256 } = await import('../src/companion/tunnel_policy.ts')
     if (sha256(await readFile(args[2]!)) !== args[3]) throw new Error('companion_compose_completion_digest')
     const manifestSha = sha256(await readFile(join(service.selection.settings.package_dir, 'install-manifest.json')))
     if (service.manifest.schema !== 'alloyium.companion.install.v1') throw new Error('companion_registry_required')

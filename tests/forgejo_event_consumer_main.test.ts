@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as realNats from 'nats'
 import type { JsMsg } from 'nats'
-import { SettingsFile } from '../forgejo_event_consumer_config.ts'
-import * as realHandlerModule from '../forgejo_event_consumer_handler.ts'
-import { SettingsReloader } from '../forgejo_event_consumer_reload.ts'
+import { SettingsFile } from '../src/forgejo/forgejo_event_consumer_config.ts'
+import * as realHandlerModule from '../src/forgejo/forgejo_event_consumer_handler.ts'
+import { SettingsReloader } from '../src/forgejo/forgejo_event_consumer_reload.ts'
 import { applyOutcome, backoffSleep, createVerdictSender, handlerSettings, healthStatus, main, makeLog, reloadNotifier, runRound, verdictHandlerSettings, watchFailed, type FetchRound } from '../scripts/forgejo-event-consumer.ts'
 import { changesRequestedEnvelope, handlerHarness, prEnvelope, verdictHarness } from './_forgejo_event_consumer_fixtures.ts'
 
@@ -331,7 +331,7 @@ describe('main', () => {
     const realWrite = process.stderr.write
     process.stderr.write = ((chunk: string | Uint8Array): boolean => { logLines.push(String(chunk)); return true }) as typeof process.stderr.write
     mock.module('nats', () => ({ ...realNatsExports, connect: fakeConnect }))
-    mock.module('../forgejo_event_consumer_handler.ts', () => ({ ...realHandlerExports, handleEvent: fakeHandleEvent }))
+    mock.module('../src/forgejo/forgejo_event_consumer_handler.ts', () => ({ ...realHandlerExports, handleEvent: fakeHandleEvent }))
     const script = await import('../scripts/forgejo-event-consumer.ts')
     const exited = script.main([], { FORGEJO_EVENT_CONSUMER_SETTINGS: settingsPath })
     try {
@@ -356,7 +356,7 @@ describe('main', () => {
       process.stderr.write = realWrite
       Date.now = realDateNow
       mock.module('nats', () => ({ ...realNatsExports }))
-      mock.module('../forgejo_event_consumer_handler.ts', () => ({ ...realHandlerExports }))
+      mock.module('../src/forgejo/forgejo_event_consumer_handler.ts', () => ({ ...realHandlerExports }))
       rmSync(directory, { recursive: true, force: true })
     }
   })

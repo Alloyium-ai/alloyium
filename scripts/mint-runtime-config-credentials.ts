@@ -21,10 +21,10 @@
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { holdEventLoopWhile } from '../event_loop_hold.ts'
-import { canonicalJson } from '../runtime_config_plane.ts'
-import { RUNTIME_CONFIG_ADMIN_CREDENTIAL_SCHEMA, type RuntimeConfigAdminClaims } from '../runtime_config_admin_auth.ts'
-import { RUNTIME_CONFIG_TRUST_SCHEMA, runtimeConfigCryptoHoldTimeoutMs } from '../runtime_config_trust.ts'
+import { holdEventLoopWhile } from '../src/runtime/event_loop_hold.ts'
+import { canonicalJson } from '../src/runtime/runtime_config_plane.ts'
+import { RUNTIME_CONFIG_ADMIN_CREDENTIAL_SCHEMA, type RuntimeConfigAdminClaims } from '../src/runtime/runtime_config_admin_auth.ts'
+import { RUNTIME_CONFIG_TRUST_SCHEMA, runtimeConfigCryptoHoldTimeoutMs } from '../src/runtime/runtime_config_trust.ts'
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 

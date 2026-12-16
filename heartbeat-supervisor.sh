@@ -6,7 +6,7 @@
 #   Phase C: flip SUPERVISOR_MODE=active (also starts the Layer-2 actuator; opt-in/safety-gated recovery).
 #
 # Authored by codex/GPT-5.5 (Model-B) for Operator Directive #32 Phase A; integrated + cadence-policy
-# (task-32 decision X) + reviewed by launcher-pm. wedge_detector.ts + layer2_supervisor.ts are #3 (merged).
+# (task-32 decision X) + reviewed by launcher-pm. src/heartbeat/wedge_detector.ts + src/heartbeat/layer2_supervisor.ts are #3 (merged).
 set -euo pipefail
 
 CHANNELS="${CHANNELS:-/workspaces}"
@@ -143,7 +143,7 @@ echo
 
 # Detector ALWAYS runs (pure-advisory: classify + alert; safe in both modes).
 if onboard_if_missing "wedge-detector"; then
-  start_component "wedge-detector" "a2a-wedge-detector" "$CHANNELS/wedge_detector.ts"
+  start_component "wedge-detector" "a2a-wedge-detector" "$CHANNELS/src/heartbeat/wedge_detector.ts"
 else
   skipped+=("wedge-detector:onboard-or-env-failed")
 fi
@@ -152,7 +152,7 @@ fi
 # started → hard zero-actuation (no recovery can fire even if a per-agent opt-in exists).
 if [ "$SUPERVISOR_MODE" = active ]; then
   if onboard_if_missing "layer2-supervisor"; then
-    start_component "layer2-supervisor" "a2a-layer2-supervisor" "$CHANNELS/layer2_supervisor.ts"
+    start_component "layer2-supervisor" "a2a-layer2-supervisor" "$CHANNELS/src/heartbeat/layer2_supervisor.ts"
   else
     skipped+=("layer2-supervisor:onboard-or-env-failed")
   fi

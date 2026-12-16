@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { RedisClient } from 'bun'
 import { A2ACore } from '../../../a2a_core.ts'
-import { startUdsAcceptor } from '../../../uds_acceptor.ts'
+import { startUdsAcceptor } from '../../../src/transport/uds_acceptor.ts'
 import { onboard } from '../../../onboard.ts'
 import { connect } from 'nats'
 

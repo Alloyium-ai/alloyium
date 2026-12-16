@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { RedisClient } from 'bun'
-import { VerdictBindings, bindingKey, ownerClaimKey } from '../forgejo_verdict_delivery.ts'
+import { VerdictBindings, bindingKey, ownerClaimKey } from '../src/forgejo/forgejo_verdict_delivery.ts'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { RedisOneshotIntakeLedger } from '../taskboard_oneshot_receipts.ts'
+import { RedisOneshotIntakeLedger } from '../src/taskboard/taskboard_oneshot_receipts.ts'
 import { ONESHOT_ENDPOINTS, OneshotIntakeClient, OneshotResultsConsumer, buildOneshotIntakeSpec, oneshotIdempotencyKey,
-  type OneshotRedis } from '../taskboard_oneshot_queue.ts'
-import type { OneshotExecutionSelection } from '../taskboard_oneshot_routing.ts'
+  type OneshotRedis } from '../src/taskboard/taskboard_oneshot_queue.ts'
+import type { OneshotExecutionSelection } from '../src/taskboard/taskboard_oneshot_routing.ts'
 
 // A private redis-server on a free loopback port. CI installs redis-server; without it the suite
 // skips. No Redis URL comes from the ambient environment.

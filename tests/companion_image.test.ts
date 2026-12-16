@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import pin from '../config/companion-upstream-pin.json'
-import { imageManifestSchema, installManifestSchema, packageRegistry } from '../companion_package.ts'
-import { composeCompletionSchema } from '../companion_container_release.ts'
+import { imageManifestSchema, installManifestSchema, packageRegistry } from '../src/companion/companion_package.ts'
+import { composeCompletionSchema } from '../src/companion/companion_container_release.ts'
 
 function localManifest() {
   return {

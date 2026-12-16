@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { FileProjectionConsumerStateStore } from '../runtime_config_consumer.ts'
+import { FileProjectionConsumerStateStore } from '../src/runtime/runtime_config_consumer.ts'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'

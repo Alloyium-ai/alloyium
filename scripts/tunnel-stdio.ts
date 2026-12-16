@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 import { hostname } from 'node:os'
-import { exitServiceFailure } from '../companion_failure.ts'
-import { openTunnelBootstrap } from '../tunnel_bootstrap.ts'
+import { exitServiceFailure } from '../src/companion/companion_failure.ts'
+import { openTunnelBootstrap } from '../src/companion/tunnel_bootstrap.ts'
 import { canonicalAlloyiumHostId } from '../deployment_contract.ts'
-import { readTunnelShimConfig, verifyTunnelShimArtifact, writeTunnelShimCapsule } from '../tunnel_shim_config.ts'
-import { readLifecycle, requireRestartSafe, writeLifecycle } from '../companion_lifecycle.ts'
+import { readTunnelShimConfig, verifyTunnelShimArtifact, writeTunnelShimCapsule } from '../src/companion/tunnel_shim_config.ts'
+import { readLifecycle, requireRestartSafe, writeLifecycle } from '../src/companion/companion_lifecycle.ts'
 
 /** Registry package entrypoint: verified config to private live IPC to existing Rust shim. */
 export async function tunnelStdioMain(args: string[]): Promise<void> {

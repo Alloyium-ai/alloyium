@@ -1,5 +1,5 @@
-import { retrievePublishedPayload, publishComposeCompletion } from '../companion_container_release.ts'
-import { packageWriterAuthFromEnv } from '../companion_registry_auth.ts'
+import { retrievePublishedPayload, publishComposeCompletion } from '../src/companion/companion_container_release.ts'
+import { packageWriterAuthFromEnv } from '../src/companion/companion_registry_auth.ts'
 
 if (import.meta.main) {
   const writer = packageWriterAuthFromEnv(process.env)

@@ -12,7 +12,7 @@ import {
   ONESHOT_INTAKE_STREAM,
   type OneshotIntakeSpec,
   type OneshotRedis,
-} from '../taskboard_oneshot_queue.ts'
+} from '../src/taskboard/taskboard_oneshot_queue.ts'
 
 /**
  * In-memory Redis with real stream semantics for the commands this feature uses.
