@@ -20,9 +20,9 @@ const run = (...args: string[]) => Bun.spawnSync(['bash', 'bin/alloyium', 'harne
   cwd: repoRoot, env: { PATH: dirname(process.execPath) + ':' + process.env.PATH, HOME: temp() }
 })
 
-test('only the two reviewed, self-contained profiles can be launched', () => {
+test('only reviewed, self-contained profiles can be launched', () => {
   const list = inventory()
-  expect(list.filter(b => b.use === 'opt-in').map(b => b.id)).toEqual(['catalog-v1', 'portable-v1'])
+  expect(list.filter(b => b.use === 'opt-in').map(b => b.id)).toEqual(['catalog-v1', 'portable-v1', 'portable-report-v1'])
   for (const entry of list.filter(b => b.use === 'reference'))
     expect(() => resolveProfile(entry.id, 'claude')).toThrow()
   expect(() => resolveProfile('../learn-v1', 'claude')).toThrow()
@@ -150,7 +150,7 @@ test('generated Claude script passes the exact block to a stand-in and refuses c
 })
 
 test('generated Codex script requests a checked native layer, with no prompt body in the script', async () => {
-  for (const name of ['catalog-v1', 'portable-v1']) {
+  for (const name of ['catalog-v1', 'portable-v1', 'portable-report-v1']) {
     const { receipt, script } = await fixture('codex', name)
     const plan = harnessPlan('codex', name, 'shim')
     expect(receipt.harness_digest).toBe(plan.plan.harness_digest)

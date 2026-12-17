@@ -41,7 +41,7 @@ CODEX_AGENT_ROLE=developer bin/alloyium doctor prompts
 
 The first command validates a [reviewed portable selection](fleet-prompts/self-learning/README.md). An unset selection checks the bundled catalog guide. `off` opts out. Neither command launches a peer. Use an absolute path for `CLAUDE_APPEND_SYSTEM_PROMPT_FILE`. An empty setting disables the append. Doctor leaves implicit home-directory prompt files alone.
 
-To check a previously prepared portable launch, also set `ALLOYIUM_DOCTOR_LAUNCH_DIR` to its absolute private directory and set the same explicit profile. Doctor compares local plan, script and block digests with `learning-receipt.json`. For Claude it also verifies the prepared append file. A dry run can pass this check. The receipt detects drift and cannot authenticate a writer or prove what a model received.
+To check a previously prepared portable launch, also set `ALLOYIUM_DOCTOR_LAUNCH_DIR` to its absolute private directory and set the same explicit profile. Doctor compares local plan, script and block digests with `learning-receipt.json`. For Claude it also verifies the prepared append file and MCP configuration. A dry run can pass this check. The receipt detects drift and cannot authenticate a writer or prove what a model received.
 
 ## CI and safety
 

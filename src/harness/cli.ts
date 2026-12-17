@@ -2,13 +2,15 @@ import { basename, dirname, resolve } from 'node:path'
 import { inventory, type Provider } from './registry.ts'
 import { diffPlans, harnessPlan } from './plan.ts'
 import { verifyLock, verifySources } from './verify.ts'
+import { metrics } from './metrics.ts'
 import { runEvaluation } from './eval.ts'
 
 const help = `Usage: bin/alloyium harness COMMAND
   inventory
+  metrics --input FILE
   verify --file FILE --sha256 HEX
   verify --root DIR --lock FILE
-  inspect --provider claude|codex --profile catalog-v1|portable-v1 [--mode shim|webhook]
+  inspect --provider claude|codex --profile catalog-v1|portable-v1|portable-report-v1 [--mode shim|webhook]
   diff --provider claude|codex --baseline PROFILE --candidate PROFILE [--mode shim|webhook]
   eval plan|template|compare [FILE] --baseline DIGEST --candidate DIGEST
 Use absolute paths outside the checkout. See docs/harness.md and docs/harness-evaluation.md.`
@@ -27,6 +29,10 @@ function parse(args: string[], required: string[], optional: string[] = []) {
 
 function run([command, ...args]: string[]): number {
   const emit = (result: unknown) => console.log(JSON.stringify(result, null, 2))
+  if (command === 'metrics') {
+    emit(metrics(parse(args, ['input']).input))
+    return 0
+  }
   if (command === 'eval') return runEvaluation(args)
   if (command === 'inventory' && !args.length) {
     emit(inventory())

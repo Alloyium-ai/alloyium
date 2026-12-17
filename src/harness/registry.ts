@@ -5,8 +5,8 @@ import { resolve } from 'node:path'
 export type Provider = 'claude' | 'codex'
 export const repoRoot = resolve(import.meta.dir, '../..')
 export const sha = (bytes: Buffer | string) => 'sha256:' + createHash('sha256').update(bytes).digest('hex')
-const manifestHash = 'sha256:5ec21642526ada8c72028428fcad3b5ae3dcb27eef79c6fb60c4a1b674c0ca0d'
-type Block = { id: string, file: string, sha256: string, use: 'reference' | 'opt-in' }
+const manifestHash = 'sha256:7cdc7375b3cfebc2b12211e0df17ea96332c0eebc55c1ca973259740e89cf01e'
+type Block = { id: string, file: string, sha256: string, use: 'reference' | 'opt-in', base?: string }
 
 // Read once from the checked descriptor. No normalization of whitespace, BOM or line endings.
 export function readSource(path: string, max = 65536): Buffer {
@@ -45,18 +45,21 @@ function readBlock(entry: Block, root: string) {
 export function inventory(root = repoRoot) {
   return blocks(root).map(entry => {
     const { digest, bytes } = readBlock(entry, root)
-    return { id: entry.id, use: entry.use, file: entry.file, digest, size: bytes.length }
+    return { id: entry.id, use: entry.use, file: entry.file, digest, size: bytes.length, base: entry.base }
   })
 }
 
-export function resolveProfile(name: string, provider: Provider, root = repoRoot) {
+export function resolveProfile(name: string, provider: Provider, root = repoRoot): {id: string, text: string, digest: string} {
   if (provider !== 'claude' && provider !== 'codex') throw new Error('Unknown provider')
   const entry = blocks(root).find(x => x.id === name && x.use === 'opt-in')
   if (!entry) throw new Error('Unknown or reference-only learning profile')
   const { id, digest, bytes } = readBlock(entry, root)
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
   if (!text.trim() || text.includes('\0')) throw new Error('Invalid learning profile')
-  return { id, text, digest }
+  if (!entry.base) return { id, text, digest }
+  const base = resolveProfile(entry.base, provider, root)
+  const combined = base.text + '\n' + text
+  return { id, text: combined, digest: sha(combined) }
 }
 
 // Only the portable launcher may request a pinned append. Never accept arbitrary text or paths.

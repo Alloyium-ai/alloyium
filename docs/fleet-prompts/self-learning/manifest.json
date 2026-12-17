@@ -14,21 +14,28 @@
       "use": "opt-in"
     },
     {
-      "id": "claude-self-learning-claude-i2",
+      "id": "portable-report-v1",
+      "file": "docs/fleet-prompts/self-learning/portable/report-v1.md",
+      "sha256": "38e59b7292f93d0e4bc87839539a11015a5fc4b892b1bfe235036d6298ee42fd",
+      "use": "opt-in",
+      "base": "portable-v1"
+    },
+    {
+      "id": "claude-self-learning-claude-i2-public-r2",
       "file": "docs/fleet-prompts/self-learning/claude/self-learning-claude-i2.md",
-      "sha256": "bfb6873a96156b49393d08f3f43e7a65ede3d847c17f35f580e51c04e8bce330",
+      "sha256": "f44b7ab972cb83ed5f0b9bcf8a16d8ebc2b49f83ce908db4177eed12f681d841",
       "use": "reference"
     },
     {
-      "id": "claude-subagent-self-learning-claude-subagent-i1",
+      "id": "claude-subagent-self-learning-claude-subagent-i1-public-r2",
       "file": "docs/fleet-prompts/self-learning/claude-subagent/self-learning-claude-subagent-i1.md",
-      "sha256": "34d5ce81a4560520371280deb4d0e17771fb4caafd387e344c29d8b39d39ad87",
+      "sha256": "5c34f41253d88b105545a9ff26a099710d2967c00fa5ed8527e2e0204bd45793",
       "use": "reference"
     },
     {
-      "id": "claude-subagent-self-learning-claude-subagent-i2",
+      "id": "claude-subagent-self-learning-claude-subagent-i2-public-r2",
       "file": "docs/fleet-prompts/self-learning/claude-subagent/self-learning-claude-subagent-i2.md",
-      "sha256": "bfb6873a96156b49393d08f3f43e7a65ede3d847c17f35f580e51c04e8bce330",
+      "sha256": "f44b7ab972cb83ed5f0b9bcf8a16d8ebc2b49f83ce908db4177eed12f681d841",
       "use": "reference"
     },
     {
@@ -44,9 +51,9 @@
       "use": "reference"
     },
     {
-      "id": "codex-self-learning-c3",
+      "id": "codex-self-learning-c3-public-r2",
       "file": "docs/fleet-prompts/self-learning/codex/self-learning-c3.md",
-      "sha256": "f4c787062260450e48af9e2975aeafb901d2ca3c40f6be433870f76543bdf25a",
+      "sha256": "79af666e30dd31f24c41d384325d4d5339936082b98bdc56ad739806ec68ae73",
       "use": "reference"
     },
     {
@@ -68,9 +75,9 @@
       "use": "reference"
     },
     {
-      "id": "pi-self-learning-operator-pi-i1",
+      "id": "pi-self-learning-operator-pi-i1-public-r2",
       "file": "docs/fleet-prompts/self-learning/pi/self-learning-operator-pi-i1.md",
-      "sha256": "a5e1edfa2e474d7eeba94d73dddb815df440adc0e0ef16347f2db55296b971c7",
+      "sha256": "8642a673b171b9118f97795fc83c30824ef1701b9f3a7f868af3837d2c85cd74",
       "use": "reference"
     },
     {

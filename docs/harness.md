@@ -12,7 +12,8 @@ bin/alloyium harness diff --provider claude --baseline catalog-v1 --candidate po
 
 * **catalog-v1** pins the short [bundled guide](../knowledge/docs/self-learning.md).
 * **portable-v1** pins the [standalone candidate](fleet-prompts/self-learning/portable/learn-v1.md). It needs no external base prompt. It asks for verified reuse, distinguishes incomplete retrieval from empty results and requires separate authorization before saving.
-* **Reference files** include the historical Claude, Codex and Pi examples and installation helpers. Inventory verifies these files by content. They are unavailable as automatic profiles. Some depend on missing layers or would modify explicit tool lists if installed manually. The legacy Codex c3 example assumes prior c2 rules.
+* **portable-report-v1** appends one newline and the [four-field report instructions](fleet-prompts/self-learning/portable/report-v1.md) to the exact bytes of portable-v1. Inventory lists the source file digest and base ID. Inspect shows the combined digest. Use the two profiles together to isolate the change in report format.
+* **Reference files** include the historical Claude, Codex and Pi examples and installation helpers. Inventory verifies these files by content. They are unavailable as automatic profiles. Some depend on missing layers or would modify explicit tool lists if installed manually. The legacy Codex c3 example assumes prior c2 rules. Entries ending in `-public-r2` revise public examples to remove site assumptions. For a historical comparison use the immutable source revision actually tested.
 
 The [manifest](fleet-prompts/self-learning/manifest.json) records SHA-256 over exact bytes. The registry pins the entire manifest, including which blocks may be selected. A reviewed change needs a new ID, the new source, manifest and registry pin, tests, and refreshed source checksums. Preserve old IDs for rollback. Review commits on a trusted branch. Checksums alone cannot establish authorship.
 
@@ -38,7 +39,7 @@ To use a profile with an authorized peer, set `ALLOYIUM_LEARNING_PROFILE` for th
 | --- | --- | --- |
 | Unset or empty | Existing verified host catalog guide, when present | Existing gateway instructions. The host catalog file is materialized separately. |
 | `off` | Skip the guide | Skip the guide. Native instructions remain active. |
-| `catalog-v1` or `portable-v1` | Pin an append file, verify it and the MCP configuration before launch | Request the pinned block in native developer instructions and include the combined bytes in the existing thread revision. |
+| Any of the three explicit IDs | Pin an append file, verify it and the MCP configuration before launch | Request the pinned block in native developer instructions and include the combined bytes in the existing thread revision. |
 
 An explicit selection uses the bundled registry instead of the host catalog. Unknown IDs and changed source files fail closed. Selection does not disable any operator-installed memory or hook. The gateway preserves operator instructions and skips an already present block, tools-off jobs, research-only workers and restricted research roles. Existing conditional guidance and job constraints remain in force. The separate Claude channel wrapper, Pi, external queues, containers and other launchers do not inherit this opt-in automatically.
 
