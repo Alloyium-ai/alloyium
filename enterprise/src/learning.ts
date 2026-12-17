@@ -6,6 +6,7 @@ import {
   label,
   must,
   safeBody,
+  token,
   type Actor,
   type Draft,
   type Learning,
@@ -60,24 +61,28 @@ function propose(
     body,
     refs: dependency ? [dependency] : [],
   }
-  const learning = {
-    source,
-    checkpoints: steps.map((x) => digest(normalize(x))),
-    dependency,
-  }
+  const checkpoints = steps.map((x) => digest(normalize(x)))
   // Repeat runs and repeated completions of the same procedure should not
-  // reset a correction that the author is already working on.
-  const pattern = digest(learning)
+  // reset a correction or replace the original source. Forks have their own
+  // lineage and do not suppress an owner's first capture.
+  const pattern = digest(checkpoints)
   if (
     s.drafts.some(
       (d) =>
-        d.owner === a.member && d.learning && digest(d.learning) === pattern,
+        d.owner === a.member &&
+        d.learning?.source === source &&
+        !d.learning.forkOf &&
+        d.learning.dependency === dependency &&
+        digest(d.learning.checkpoints) === pattern,
     )
   )
     return
+  const sourceSalt = token()
+  const sourceDigest = digest([source, ref, sourceSalt])
   const draft: Draft = {
     ...content,
-    learning,
+    learning: { source, checkpoints, dependency, sourceDigest },
+    sourceSalt,
     owner: a.member,
     id: id(),
     logical: id(),
@@ -87,6 +92,8 @@ function propose(
   }
   s.drafts.push(draft)
   audit(s, a, "learning.proposed." + source, draft.id, unit)
+  // The predecessor hash binds the opaque reference to this draft's event.
+  audit(s, a, "learning.source." + source, sourceDigest, unit)
 }
 
 // Called within the task completion transaction, before closing the delegated

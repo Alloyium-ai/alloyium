@@ -315,3 +315,162 @@ test("cannot finish an assignment that is no longer visible under current member
   )
   assert.equal(get(s.tasks, t.id).state, "open")
 })
+
+test("a submitted procedure is traceable without revealing its source ID or salt", () => {
+  const { s, q, draft } = setup()
+  const r = get(s.releases, q.id)
+  const source = draft.learning?.sourceDigest
+  assert.ok(source && draft.sourceSalt && draft.origin)
+  assert.equal(r.learning?.sourceDigest, source)
+  assert.ok(!JSON.stringify(r).includes(draft.sourceSalt))
+  assert.ok(!JSON.stringify(r).includes(draft.origin.split("/")[1]))
+  const event = s.events.find(
+    (x) => x.action === "learning.submitted" && x.ref === source,
+  )
+  assert.ok(event)
+  assert.equal(s.events.find((x) => x.hash === event.prev)?.ref, r.id)
+})
+
+test("restore after withdrawal keeps the latest requirements, audience and access checks", async () => {
+  const { s, a, b, q, scope, checks, accept } = setup()
+  accept(q, (await checks(q, ["Check the backup"])).id)
+  const v1 = get(s.releases, q.id)
+  const d = save(s, a, {
+    parent: q.id,
+    title: v1.title,
+    body: v1.body + "\nCheck other targets",
+    kind: "skill",
+    refs: [],
+  })
+  const narrowed = { ...scope, groups: ["ops"] }
+  for (const m of [a, b]) get(s.members, m.member).seats[0].groups.push("ops")
+  const v2 = submit(s, a, {
+    draft: d.id,
+    etag: d.etag,
+    scope: narrowed,
+    reviewer: b.member,
+    evidence: "Add check for all targets",
+  })
+  accept(v2, (await checks(v2, ["Compare row counts"])).id)
+  withdraw(s, a, { ...v2, reason: "Remove incorrect instructions" })
+  const args = {
+    ...q,
+    reviewer: b.member,
+    reason: "Restore the previous procedure",
+  }
+  const reviewer = get(s.members, b.member)
+  reviewer.denies.push(v2.id)
+  assert.throws(() => rollback(structuredClone(s), a, args))
+  reviewer.denies = []
+  const restored = rollback(s, a, args)
+  const r = get(s.releases, restored.id)
+  assert.deepEqual(r.scope, narrowed)
+  assert.equal(r.parent, v2.id)
+  assert.equal(r.restoredFrom, v1.id)
+  assert.throws(() => accept(restored))
+  const trial = await checks(restored)
+  assert.deepEqual(trial.automation?.inherited, [
+    "Check the backup",
+    "Compare row counts",
+  ])
+  reviewer.denies.push(v1.id)
+  assert.throws(() => accept(restored, trial.id))
+  reviewer.denies = []
+  accept(restored, trial.id)
+  assert.ok(canRead(s, b, r))
+  assert.ok(!canRead(s, b, v1) && !canRead(s, b, get(s.releases, v2.id)))
+})
+
+test("source replacement lets the fork owner update in place through private review", async () => {
+  const { s, a, b, other, q, scope, unit, checks, accept, propose } = setup()
+  accept(q, (await checks(q, ["Check the backup"])).id)
+  const finance = get(s.members, other.member)
+  finance.seats.push({ unit, groups: [], jobs: [] })
+  s.grants.push({
+    id: id(),
+    member: other.member,
+    unit,
+    role: "contributor",
+    expires: Date.now() + 60000,
+    approved: "yes",
+    source: "bootstrap",
+    by: "admin",
+  })
+  const initial = {
+    parent: q.id,
+    title: "Copy for finance",
+    kind: "skill" as const,
+    body: get(s.releases, q.id).body + "\nNotify finance",
+    refs: [],
+  }
+  function submitCopy(d: Draft) {
+    return submit(s, other, {
+      draft: d.id,
+      etag: d.etag,
+      scope,
+      reviewer: b.member,
+      evidence: "Review finance copy",
+    })
+  }
+  const copy = submitCopy(save(s, other, initial))
+  accept(copy, (await checks(copy, ["Notify finance"])).id)
+  const fork = get(s.releases, copy.id)
+  const stale = save(s, other, { ...initial, parent: copy.id })
+  const v2 = propose(
+    save(s, a, {
+      ...initial,
+      title: procedure.title,
+      body: procedure.steps.join("\n") + "\nReview every import",
+    }),
+  )
+  accept(v2, (await checks(v2, ["Review every import"])).id)
+  assert.equal(fork.status, "withdrawn")
+  assert.ok(!canRead(s, other, fork))
+  assert.throws(() => submitCopy(stale))
+  const request = { ...initial, parent: copy.id, source: v2.id, refs: [q.id] }
+  assert.throws(() => save(s, other, { ...request, source: q.id }))
+  assert.throws(() => save(s, a, request))
+  function updateId() {
+    const projection = dispatch(s, other, "query", {}) as {
+      candidates: { id: string; sourceUpdate?: string }[]
+    }
+    return get(projection.candidates, copy.id).sourceUpdate
+  }
+  for (const denied of [q.id, copy.id, v2.id]) {
+    finance.denies.push(denied)
+    assert.equal(updateId(), undefined)
+    assert.throws(() => save(s, other, request))
+    finance.denies = []
+  }
+  assert.equal(updateId(), v2.id)
+  finance.denies.push("knowledge.discover")
+  assert.equal(updateId(), undefined)
+  finance.denies = []
+  const revised = save(s, other, request)
+  assert.deepEqual(revised.refs, [v2.id])
+  assert.equal(revised.logical, fork.logical)
+  assert.equal(revised.learning?.forkOf, v2.id)
+  const edit = save(s, other, {
+    ...initial,
+    parent: copy.id,
+    id: revised.id,
+    expected_body_etag: revised.etag,
+    body: revised.body + "\nReview every import",
+  })
+  assert.deepEqual(edit.refs, [v2.id])
+  const latest = submitCopy(edit)
+  const r = get(s.releases, latest.id)
+  assert.throws(() => accept(latest))
+  const trial = await checks(latest)
+  assert.deepEqual(trial.automation?.inherited, ["Notify finance"])
+  get(s.members, b.member).denies.push(q.id)
+  assert.throws(() => accept(latest, trial.id))
+  get(s.members, b.member).denies = []
+  accept(latest, trial.id)
+  assert.equal(r.parent, copy.id)
+  assert.ok(canRead(s, other, r))
+  assert.equal(updateId(), undefined)
+  withdraw(s, a, { ...v2, reason: "Remove original procedure" })
+  assert.equal(r.status, "withdrawn")
+  assert.throws(() => save(s, other, { ...request, parent: r.id }))
+})

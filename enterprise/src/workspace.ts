@@ -33,6 +33,7 @@ import {
   publishable,
   reviewable,
   root,
+  sourceUpdate,
   teammate,
   under,
 } from "./policy.ts"
@@ -397,14 +398,19 @@ export function projection(s: Space, a: Actor, text = "") {
         (r.status === "verified" &&
           canCheck(s, a, r) &&
           !checksCurrent(s, r)) ||
-        publishable(s,a,r),
+        publishable(s, a, r),
     )
-    .map((r) => ({
-      ...r,
-      trial: s.trials.findLast((t) => t.candidate === r.id),
-      automatic: automatic(r),
-      checksCurrent: checksCurrent(s, r),
-    }))
+    .map((r) => {
+      const update = r.owner === m.id ? sourceUpdate(s, a, r) : undefined
+      return {
+        ...r,
+        trial: s.trials.findLast((t) => t.candidate === r.id),
+        sourceUpdate:
+          update && releases.some((x) => x.id === update) ? update : undefined,
+        automatic: automatic(r),
+        checksCurrent: checksCurrent(s, r),
+      }
+    })
   const reviewUnits = (member: Space["members"][number]) => {
     if (
       !grantsByMember

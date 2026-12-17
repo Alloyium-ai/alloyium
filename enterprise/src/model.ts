@@ -115,6 +115,8 @@ export interface Actor {
 // execution inputs stay out of the submitted snapshot.
 export interface Learning {
   source: "task" | "report"
+  // Captures made before source commitments were introduced have no digest.
+  sourceDigest?: string
   checkpoints: string[]
   dependency?: string
   forkOf?: string
@@ -135,6 +137,8 @@ export interface Draft extends Content {
   updated: number
   parent?: string
   origin?: string
+  // Only the original private draft can open the learning source commitment.
+  sourceSalt?: string
 }
 export interface Snapshot extends Content {
   restoredFrom?: string
@@ -228,7 +232,7 @@ export interface Trial {
     suite: string
     required: string[]
     inherited: string[]
-    proof: string
+    checksum: string
   }
   id: string
   by: string

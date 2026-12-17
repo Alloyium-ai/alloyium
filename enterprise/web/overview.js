@@ -258,7 +258,7 @@ export function learningSummary(chart) {
     <dl>
       ${cell("Discovered skills", number(m.discoveredSkills), "First submissions from completed work")}
       ${cell("Published improvements", number(m.improvements), "Revised skills shared after review")}
-      ${cell("Automated coverage", rate(m.coverage), `${count(m.checked)} of ${count(m.submissions)} skill and script submission${m.submissions === 1 ? "" : "s"}`)}
+      ${cell("Automated coverage", rate(m.coverage), `${count(m.checked)} of ${count(m.submissions)} eligible submission${m.submissions === 1 ? "" : "s"}`)}
       ${cell("Regressions blocked", number(m.regressionsBlocked), "Revisions that lost a passing check")}
       ${reuse}
     </dl>

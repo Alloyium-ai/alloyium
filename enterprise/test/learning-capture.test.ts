@@ -13,6 +13,7 @@ import {
 import { review, save, submit } from "../src/knowledge.ts"
 import { learnReport } from "../src/learning.ts"
 import { digest, get, id, type Draft, type Trial } from "../src/model.ts"
+import { fingerprint } from "../src/policy.ts"
 import { recipeCaseNames } from "../src/recipe-checks.ts"
 import { example } from "../src/seed.ts"
 import { projection } from "../src/workspace.ts"
@@ -110,14 +111,23 @@ test("a signed completion proposes a private skill without copying the task or i
   assert.equal(draft.owner, owner.member)
   assert.equal(draft.body, procedure.steps.join("\n"))
   assert.deepEqual(draft.refs, [concept.id])
-  assert.ok(
-    s.events.some(
-      (e) =>
-        e.ref === draft.id &&
-        e.agent === agent.id &&
-        e.action === "learning.proposed.task",
-    ),
+  assert.ok(draft.sourceSalt)
+  assert.equal(Buffer.from(draft.sourceSalt, "base64url").length, 32)
+  const sourceDigest = digest(["task", task.id, draft.sourceSalt])
+  assert.equal(draft.learning?.sourceDigest, sourceDigest)
+  assert.notEqual(sourceDigest, digest(["report", task.id, draft.sourceSalt]))
+  const capture = s.events.find(
+    (e) =>
+      e.ref === draft.id &&
+      e.agent === agent.id &&
+      e.action === "learning.proposed.task",
   )
+  assert.ok(capture)
+  const link = s.events.find((e) => e.prev === capture.hash)
+  assert.equal(link?.action, "learning.source.task")
+  assert.equal(link?.agent, agent.id)
+  assert.equal(link?.ref, sourceDigest)
+  assert.ok(!JSON.stringify(s.events).includes(draft.sourceSalt))
   assert.ok(!JSON.stringify(reply).includes(draft.id))
   assert.doesNotMatch(
     JSON.stringify(draft),
@@ -131,7 +141,13 @@ test("a signed completion proposes a private skill without copying the task or i
   const candidate = get(s.releases, propose(draft).id)
   assert.equal(candidate.status, "review")
   assert.equal(candidate.learning?.source, "task")
+  assert.equal(candidate.learning?.sourceDigest, sourceDigest)
+  const changed = structuredClone(candidate)
+  changed.learning!.sourceDigest = digest(["task", id(), draft.sourceSalt])
+  assert.notEqual(fingerprint(changed), candidate.digest)
   assert.ok(!JSON.stringify(candidate).includes(task.id))
+  assert.ok(!JSON.stringify(candidate).includes(draft.sourceSalt))
+  assert.ok(!JSON.stringify(projection(s, reviewer)).includes(draft.sourceSalt))
   assert.doesNotMatch(
     JSON.stringify(candidate),
     /Private task title|Private outcome/,
@@ -164,6 +180,9 @@ test("invalid or cancelled procedures never save a draft or silently complete th
   ])
     assert.throws(() => finish({ procedure: { ...procedure, steps } }))
   assert.throws(() => finish({ procedure: { ...procedure, origin: "forged" } }))
+  assert.throws(() =>
+    finish({ procedure: { ...procedure, sourceDigest: digest("forged") } }),
+  )
   assert.throws(() => finish({ procedure, cancel: true }), /Cancelled tasks/)
   assert.equal(task.state, "running")
   finish({ cancel: true })
@@ -186,6 +205,8 @@ test("repeated procedures preserve edits and deduplicate only within each owner"
   }
   complete(owner, procedure.steps)
   const draft = s.drafts.find((d) => d.learning)!
+  const { sourceSalt, origin } = draft
+  const original = draft.learning?.sourceDigest
   const edit = draft.body + "\nCheck the audit trail"
   save(s, owner, {
     id: draft.id,
@@ -201,8 +222,15 @@ test("repeated procedures preserve edits and deduplicate only within each owner"
   )
   assert.equal(s.drafts.filter((d) => d.learning).length, 1)
   assert.equal(draft.body, edit)
+  assert.equal(draft.sourceSalt, sourceSalt)
+  assert.equal(draft.origin, origin)
+  assert.equal(draft.learning?.sourceDigest, original)
+  assert.equal(s.events.filter((e) => e.ref === original).length, 1)
   complete(reviewer, procedure.steps)
   assert.equal(s.drafts.filter((d) => d.learning).length, 2)
+  const separate = s.drafts.find((d) => d.owner === reviewer.member)!
+  assert.notEqual(separate.sourceSalt, sourceSalt)
+  assert.notEqual(separate.learning?.sourceDigest, original)
   assert.equal(
     s.drafts.find((d) => d.owner === reviewer.member)?.body,
     procedure.steps.join("\n"),
@@ -247,6 +275,17 @@ test("a completed report yields a private procedure bound to the checked recipe,
   assert.equal(learned.length, 1)
   const draft = learned[0]
   assert.equal(draft.learning?.source, "report")
+  assert.ok(draft.sourceSalt)
+  const sourceDigest = digest(["report", run.id, draft.sourceSalt])
+  assert.equal(draft.learning?.sourceDigest, sourceDigest)
+  const capture = s.events.find(
+    (e) => e.ref === draft.id && e.action === "learning.proposed.report",
+  )
+  assert.ok(capture)
+  const links = s.events.filter((e) => e.action === "learning.source.report")
+  assert.equal(links.length, 1)
+  assert.equal(links[0].prev, capture.hash)
+  assert.equal(links[0].ref, sourceDigest)
   assert.deepEqual(draft.refs, [release.id])
   assert.doesNotMatch(
     JSON.stringify(draft),
@@ -264,7 +303,10 @@ test("a completed report yields a private procedure bound to the checked recipe,
     })
   assert.throws(() => propose(edit([])), /Keep the release/)
   const candidate = propose(edit([release.id]))
-  assert.ok(!JSON.stringify(get(s.releases, candidate.id)).includes(run.id))
+  const submitted = get(s.releases, candidate.id)
+  assert.equal(submitted.learning?.sourceDigest, sourceDigest)
+  assert.ok(!JSON.stringify(submitted).includes(run.id))
+  assert.ok(!JSON.stringify(submitted).includes(draft.sourceSalt))
   const checks = (await dispatch(s, reviewer, "runChecks", candidate)) as Trial
   assert.ok(checks.passed)
   assert.deepEqual(

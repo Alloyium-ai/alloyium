@@ -1,6 +1,7 @@
 import { must, type Actor, type Release, type Space } from "./model.ts"
 import { has, under } from "./policy.ts"
 import { normalize } from "./learning.ts"
+import { automatic } from "./skill-checks.ts"
 
 // Attribute a skill to its responsible unit, even when another unit uses it.
 // Check both sides of each receipt before counting the attempt or its duration.
@@ -74,7 +75,7 @@ export function learningMetrics(
     )
       continue
     revisions.set(r.id, r)
-    if (r.submitted >= start) submissions++
+    if (r.submitted >= start && automatic(r)) submissions++
     // Forks inherit their source's checkpoints but are not new discoveries.
     if (
       r.kind === "skill" &&
@@ -121,7 +122,7 @@ export function learningMetrics(
       t.at < r.submitted
     )
       continue
-    if (r.submitted >= start) checked.add(r.id)
+    if (r.submitted >= start && automatic(r)) checked.add(r.id)
     // A repeated check of one unchanged candidate cannot inflate this count.
     if (
       r.parent &&

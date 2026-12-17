@@ -31,9 +31,11 @@ import {
   has,
   human,
   person,
+  priorReadable,
   privateRead,
   publishable,
   reviewable,
+  sourceUpdate,
   under,
 } from "./policy.ts"
 export { recipe }
@@ -48,6 +50,7 @@ export const knowledge = {
     refs: keys,
     project: z.int().positive().optional(),
     parent: key.optional(),
+    source: key.optional(),
   }),
   submit: z.strictObject({
     draft: key,
@@ -105,16 +108,28 @@ export function save(s: Space, a: Actor, q: z.infer<typeof knowledge.save>) {
   )
   safeBody(q.title + "\n" + q.body)
   const parent = q.parent ? get(s.releases, q.parent) : undefined
-  if (parent) must(canRead(s, a, parent) && q.kind === parent.kind)
+  const replacement = q.source ?? old?.learning?.forkOf
+  const refreshing = parent?.status === "withdrawn" && replacement
+  if (refreshing) {
+    must(!a.delegation && parent.owner === m.id && q.kind === "skill")
+    conflict(sourceUpdate(s, a, parent) === replacement)
+  } else {
+    must(!q.source)
+    if (parent) must(canRead(s, a, parent) && q.kind === parent.kind)
+  }
   must(q.kind === "script" || !q.project)
-  for (const ref of q.refs) must(canRead(s, a, get(s.releases, ref)))
   const { title, body, kind, project } = q
-  const refs = [...q.refs]
+  const refs = q.refs.filter(
+    (ref) => !refreshing || ref !== parent.learning?.forkOf,
+  )
+  for (const ref of refs) must(canRead(s, a, get(s.releases, ref)))
   const learning =
-    old?.learning ??
-    (parent?.learning && parent.owner !== m.id
-      ? { ...parent.learning, forkOf: parent.id }
-      : parent?.learning)
+    refreshing && parent.learning
+      ? { ...parent.learning, forkOf: replacement }
+      : (old?.learning ??
+        (parent?.learning && parent.owner !== m.id
+          ? { ...parent.learning, forkOf: parent.id }
+          : parent?.learning))
   if (learning?.forkOf && !refs.includes(learning.forkOf)) {
     must(refs.length < 32, "Leave room for the original procedure", 422)
     // Preserve the external source across edits, corrections and revisions.
@@ -137,6 +152,8 @@ export function save(s: Space, a: Actor, q: z.infer<typeof knowledge.save>) {
   if (old) Object.assign(old, d)
   else s.drafts.push(d)
   audit(s, a, "draft.saved", d.id, m.seats[0].unit)
+  if (q.source && parent)
+    audit(s, a, "learning.source_updated", d.id, parent.scope.responsible)
   return d
 }
 function requireCorrection(
@@ -207,8 +224,8 @@ export function submit(
       const prior = get(s.releases, d.parent)
       must(
         (prior.logical === d.logical || d.refs.includes(prior.id)) &&
-          canRead(s, a, prior) &&
-          canRead(s, { member: q.reviewer }, prior) &&
+          priorReadable(s, a, { ...d, restoredFrom }) &&
+          priorReadable(s, { member: q.reviewer }, { ...d, restoredFrom }) &&
           covers(s, prior.scope, p),
         "Keep the previous procedure accessible to the author, verifier and audience",
         422,
@@ -224,8 +241,8 @@ export function submit(
   if (d.origin?.startsWith("feedback/") && d.parent) {
     const previous = get(s.releases, d.parent)
     must(
-      previous.status === "active" &&
-        canRead(s, a, previous) &&
+      priorReadable(s, a, d) &&
+        (d.learning || canRead(s, a, previous)) &&
         (previous.body !== d.body ||
           previous.title !== d.title ||
           digest(previous.refs) !== digest(d.refs)),
@@ -276,6 +293,8 @@ export function submit(
   }
   s.releases.push(r)
   audit(s, a, "candidate.submitted", r.id, p.responsible)
+  if (d.learning?.sourceDigest)
+    audit(s, a, "learning.submitted", d.learning.sourceDigest, p.responsible)
   return { id: r.id, digest: r.digest }
 }
 export function evaluate(
@@ -443,6 +462,8 @@ export function rollback(
       r.digest === q.digest &&
       complete(s, r),
   )
+  const latest =
+    s.releases.findLast((x) => x.logical === r.logical && x.published) ?? r
   const d = {
     id: id(),
     learning: r.learning,
@@ -457,9 +478,7 @@ export function rollback(
     updated: Date.now(),
     // Compare the restoration to the latest release, not the older content
     // being restored. It must still pass checks added since that revision.
-    parent:
-      s.releases.findLast((x) => x.logical === r.logical && x.published)?.id ??
-      r.id,
+    parent: latest.id,
   }
   s.drafts.push(d)
   return submit(
@@ -468,7 +487,7 @@ export function rollback(
     {
       draft: d.id,
       etag: d.etag,
-      scope: r.scope,
+      scope: r.learning ? latest.scope : r.scope,
       reviewer: q.reviewer,
       evidence: q.reason,
     },

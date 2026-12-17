@@ -104,8 +104,9 @@ function suite(r: Release, phrases: string[]) {
     recipe: usesRecipe(r) ? recipeSuiteDigest : undefined,
   })
 }
-function proof(t: Trial) {
-  return digest({ ...t, automation: { ...t.automation, proof: undefined } })
+// Detect an inconsistent record, not a malicious database administrator.
+function checksum(t: Trial) {
+  return digest({ ...t, automation: { ...t.automation, checksum: undefined } })
 }
 export function checksCurrent(s: Space, r: Release) {
   const trial = latest(s, r.id),
@@ -118,11 +119,13 @@ export function checksCurrent(s: Space, r: Release) {
     trial.by !== r.reviewer ||
     trial.digest !== r.digest ||
     meta.runner !== version ||
-    meta.proof !== proof(trial)
+    meta.checksum !== checksum(trial)
   )
     return false
   const phrases = [...meta.inherited, ...meta.required]
-  const names = procedureChecks(r, phrases).map((c) => c.name)
+  const replay = procedureChecks(r, phrases)
+  if (!replay.every((c) => c.pass)) return false
+  const names = replay.map((c) => c.name)
   if (usesRecipe(r)) names.push(...recipeCaseNames)
   return (
     meta.suite === suite(r, phrases) &&
@@ -214,9 +217,9 @@ export function prepareChecks(s: Space, a: Actor, q: Request) {
           " of " +
           cases.length +
           " checks passed.",
-        automation: { ...meta, proof: "" },
+        automation: { ...meta, checksum: "" },
       }
-      trial.automation!.proof = proof(trial)
+      trial.automation!.checksum = checksum(trial)
       current.trials.push(trial)
       if (!passed && r.status === "verified") {
         r.status = "review"

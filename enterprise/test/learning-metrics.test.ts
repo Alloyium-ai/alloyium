@@ -61,7 +61,7 @@ function setup() {
       automation: {
         suite: "suite",
         runner: "runner",
-        proof: "proof",
+        checksum: "checksum",
         required: [],
         inherited: [],
       },
@@ -122,6 +122,22 @@ test("only submitted discoveries count and unchanged restorations add no improve
   assert.equal(report().coverage, 0)
   assert.equal(report(undefined, 120, 150).improvements, 0)
   assert.equal(report(undefined, 120, 150).discoveredSkills, 0)
+})
+
+test("automated coverage counts only eligible submissions without losing ordinary skill reuse", () => {
+  const { report, skill, check, use } = setup()
+  const ordinary = skill({ learning: undefined })
+  use(ordinary)
+  check(ordinary, { automation: undefined })
+  assert.equal(report().coverage, null)
+  assert.equal(report().skillReuse?.successes, 1)
+
+  check(skill())
+  skill({ kind: "script", learning: undefined })
+  const mixed = report()
+  assert.equal(mixed.submissions, 2)
+  assert.equal(mixed.checked, 1)
+  assert.equal(mixed.coverage, 0.5)
 })
 
 test("distinct independent machine checks count with a matching revision and time window", () => {

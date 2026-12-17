@@ -584,7 +584,10 @@ function library() {
                 )
               : row(
                   r.title,
-                  r.kind + " · " + r.status,
+                  r.kind +
+                    " · " +
+                    r.status +
+                    (r.sourceUpdate ? " · Source update available" : ""),
                   btn("Inspect", "candidate", r.id),
                 ),
         )
@@ -876,7 +879,10 @@ const post =
     api(op, { ...f, ...params })
 function editDraft(d, parent) {
   const learned = d?.learning || parent?.learning
-  const requiredRefs = [learned?.dependency, learned?.forkOf].filter(Boolean)
+  const source = parent?.sourceUpdate
+  const requiredRefs = [learned?.dependency, source ?? learned?.forkOf].filter(
+    Boolean,
+  )
   show(
     d ? "Edit private draft" : "New private draft",
     (d?.origin?.startsWith("feedback/")
@@ -884,6 +890,14 @@ function editDraft(d, parent) {
           "Correction requested · Revise the failed procedure before submitting it for another review.",
         )
       : "") +
+      (source
+        ? note(
+            "Compare your copy with the updated source. Save your changes privately, then submit them for fresh checks and review.",
+          ) +
+          "<details><summary>Updated source</summary><pre>" +
+          esc(lookup("releases", source)?.body ?? "Unavailable release") +
+          "</pre></details>"
+        : "") +
       (learned ? note(stepHelp) : "") +
       field("title", "Title", d?.title ?? parent?.title) +
       select(
@@ -924,6 +938,7 @@ function editDraft(d, parent) {
         id: d?.id,
         expected_body_etag: d?.etag,
         parent: parent?.id ?? d?.parent,
+        source,
         project: f.project ? Number(f.project) : undefined,
         refs: [...requiredRefs, ...form.getAll("refs")],
       }),
@@ -951,6 +966,7 @@ function candidate(r) {
  <div class="actions">${canDecide ? (r.automatic ? "" : btn("Evaluate", "evaluate", r.id)) + btn("Reject", "reject", r.id) + decision("Verify & share", "approve") : ""}
  ${r.status === "verified" && ![r.owner, r.reviewer].includes(data.me) ? decision("Activate", "publish") : ""}
  ${["review", "verified", "active"].includes(r.status) && r.owner === data.me ? btn("Withdraw", "withdraw", r.id, "danger") : ""}
+ ${r.sourceUpdate ? btn("Update source", "updateSource", r.id, "primary") : ""}
  ${r.status === "superseded" && r.owner === data.me ? btn("Restore for review", "rollback", r.id) : ""}</div></div>`
   show("Review snapshot", details)
 }
@@ -1170,6 +1186,8 @@ async function click(action, id) {
       return editDraft(d)
     case "revise":
       return editDraft(null, x)
+    case "updateSource":
+      return editDraft(null, r)
     case "recipe":
       $("[name=kind]").value = "script"
       $("[name=body]").value = data.recipe
@@ -1774,6 +1792,7 @@ async function refresh(background = false) {
         r.status,
         r.trial?.id,
         r.checksCurrent,
+        r.sourceUpdate,
       ]),
       next.rooms.map((r) => r.messages.length),
       next.charts,
