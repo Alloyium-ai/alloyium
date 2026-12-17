@@ -475,7 +475,7 @@ test("source replacement lets the fork owner update in place through private rev
   assert.throws(() => save(s, other, { ...request, parent: r.id }))
 })
 
-test("withdrawal during restoration invalidates old trials and preserves intervening safeguards", async () => {
+test("withdrawal during restoration invalidates old trials and rechecks access to the selected version", async () => {
   const { s, a, b, q, checks, accept, propose } = setup()
   accept(q, (await checks(q, ["Check the backup"])).id)
   const v1 = get(s.releases, q.id)
@@ -506,18 +506,59 @@ test("withdrawal during restoration invalidates old trials and preserves interve
   assert.throws(() => pending(s, b))
   assert.throws(() => accept(restore, before.id))
   const verifier = get(s.members, b.member)
-  verifier.denies.push(v2.id)
+  verifier.denies.push(v1.id)
   assert.throws(() => prepareChecks(s, b, restore))
   verifier.denies = []
   const after = await checks(restore)
-  assert.deepEqual(after.automation?.inherited, [
-    "Check the backup",
-    "Compare row counts",
-  ])
-  assert.equal(after.automation?.restorationBaseline, v2.id)
+  assert.deepEqual(after.automation?.inherited, ["Check the backup"])
+  assert.equal(after.automation?.restorationBaseline, v1.id)
   accept(restore, after.id)
   const restored = get(s.releases, restore.id)
   assert.ok(canRead(s, b, restored))
   assert.equal(restored.parent, v3.id)
   assert.equal(restored.restoredFrom, v1.id)
+})
+
+test("recovery to v1 excludes a harmful requirement introduced in v2 and carried into v3", async () => {
+  const { s, a, b, q, checks, accept, propose, unit } = setup()
+  const v1 = get(s.releases, q.id)
+  accept(q, (await checks(q, ["Replay missing records"])).id)
+  const harmful = "Delete the staging table"
+  function extend(parent: string, step: string) {
+    return propose(
+      save(s, a, {
+        parent,
+        kind: "skill",
+        title: v1.title,
+        body: get(s.releases, parent).body + "\n" + step,
+        refs: [],
+      }),
+    )
+  }
+  const v2 = extend(q.id, harmful)
+  accept(v2, (await checks(v2, [harmful])).id)
+  const v3 = extend(v2.id, "Send the report")
+  accept(v3, (await checks(v3)).id)
+  withdraw(s, a, { ...v3, reason: "This procedure deletes the staging table" })
+  const restore = rollback(s, a, {
+    ...q,
+    reviewer: b.member,
+    reason: "Recover original import behavior",
+  })
+  const trial = await checks(restore)
+  assert.ok(trial.passed)
+  assert.deepEqual(trial.automation?.inherited, ["Replay missing records"])
+  assert.equal(trial.automation?.restorationBaseline, q.id)
+  assert.ok(!JSON.stringify(trial).includes(harmful))
+  assert.equal(report(s, a, unit).at(-1)?.learning.regressionsBlocked, 0)
+  accept(restore, trial.id)
+  const restored = get(s.releases, restore.id)
+  assert.ok(canRead(s, b, restored))
+  assert.equal(restored.body, v1.body)
+  assert.equal(restored.parent, v3.id)
+  assert.equal(restored.restoredFrom, v1.id)
+  const next = extend(restored.id, "Check totals")
+  assert.deepEqual((await checks(next)).automation?.inherited, [
+    "Replay missing records",
+  ])
 })

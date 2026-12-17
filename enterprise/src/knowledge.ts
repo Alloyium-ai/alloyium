@@ -477,7 +477,7 @@ export function rollback(
     etag: digest(r),
     updated: Date.now(),
     // Preserve the latest audience and publication history. The checks use
-    // the most recent non-withdrawn baseline even for older content.
+    // the selected revision's own suite after withdrawal.
     parent: latest.id,
   }
   s.drafts.push(d)

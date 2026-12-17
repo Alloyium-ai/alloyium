@@ -13,7 +13,7 @@ import {
   type Space,
   type Trial,
 } from "./model.ts"
-import { restorationBaseline, reviewable } from "./policy.ts"
+import { reviewable } from "./policy.ts"
 import { distinct, normalize } from "./learning.ts"
 import {
   checkRecipe,
@@ -107,6 +107,18 @@ function suite(r: Release, phrases: string[]) {
 // Detect an inconsistent record, not a malicious database administrator.
 function checksum(t: Trial) {
   return digest({ ...t, automation: { ...t.automation, checksum: undefined } })
+}
+// Only an explicit restoration following withdrawal can reset requirements.
+// The selected evidence was checked by priorReadable. A harmful instruction
+// can predate the withdrawn release by any number of revisions.
+function restorationBaseline(s: Space, r: Release) {
+  if (
+    r.learning &&
+    r.restoredFrom &&
+    r.parent &&
+    get(s.releases, r.parent).status === "withdrawn"
+  )
+    return get(s.releases, r.restoredFrom)
 }
 export function checksCurrent(s: Space, r: Release) {
   const trial = latest(s, r.id),
