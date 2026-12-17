@@ -111,6 +111,51 @@ test.afterEach(async ({ page }) => {
   expect(await page.pageErrors()).toEqual([])
 })
 
+test("My work opens report history on demand and clears it on access loss", async ({
+  page,
+}) => {
+  await visit(page, "/", "alex")
+  let revoked = false
+  await page.route("**/api/swarmHistory", async (route) => {
+    expect(route.request().method()).toBe("POST")
+    expect(route.request().postDataJSON()).toEqual({})
+    if (revoked)
+      return route.fulfill({ status: 404, json: { error: "Unavailable" } })
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            run_id: "run1",
+            state: "succeeded",
+            reads: 3,
+            coverage: "recorded",
+            attempt_id: "attempt1",
+            evidence_ref: "e".repeat(64),
+            events: ["queued", "started", "succeeded"].map((kind) => ({
+              kind,
+              occurred_at: "2026-11-16T14:05:00Z",
+            })),
+          },
+        ],
+        next_cursor: null,
+      },
+    })
+  })
+  await page.getByRole("button", { name: "Report history" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("listitem")).toHaveCount(3)
+  await expect(dialog).toContainText("3 board reads")
+  await dialog.getByText("Run references").click()
+  await expect(dialog).toContainText("Attempt attempt1")
+  await page.setViewportSize({ width: 360, height: 800 })
+  await fits(page)
+  await expect(dialog).toBeVisible()
+  revoked = true
+  await dialog.getByRole("button", { name: "Refresh" }).click()
+  await expect(dialog).toContainText("Report history unavailable.")
+  await expect(dialog).not.toContainText("attempt1")
+})
+
 test("My work search and review sources operate without contacting the service in sample mode", async ({
   page,
 }) => {

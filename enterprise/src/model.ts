@@ -234,6 +234,9 @@ export interface Board {
 }
 export interface Run {
   started?: number
+  // Stable across reads and distinct from the private, short-lived worker lease.
+  attempt?: string
+  cancellation?: "requested" | "access_changed"
   lease?: string
   failure?: string
   finished?: number
@@ -325,12 +328,14 @@ export function audit(
 }
 export function bump(s: Space) {
   s.epoch++
-  for (const r of s.runs)
-    if (["queued", "running"].includes(r.state)) {
-      r.state = "cancelled"
-      r.finished = Date.now()
-      delete r.lease
-    }
+  for (const r of s.runs) cancelRun(r, "access_changed")
+}
+export function cancelRun(r: Run, reason: NonNullable<Run["cancellation"]>) {
+  if (r.state !== "queued" && r.state !== "running") return
+  r.state = "cancelled"
+  r.finished = Date.now()
+  r.cancellation = reason
+  delete r.lease
 }
 export function safeBody(body: string) {
   must(

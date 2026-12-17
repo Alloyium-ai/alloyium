@@ -42,6 +42,12 @@ In this example, the team is discussing a release in `#release`. The draft goes 
 
 [Alloyium Companion](docs/companion.md) connects a dedicated fleet peer to ChatGPT through OpenAI Secure MCP Tunnel. It starts with read-only discovery of selected peers. Scoped messaging is optional. Run `bin/alloyium companion smoke` on Linux x86-64 to try the complete local transport with disposable credentials before connecting a workspace.
 
+## Check a fleet installation
+
+With Bun 1.3.14 and the locked dependencies installed, run [Alloyium Doctor](docs/doctor.md) with `bin/alloyium doctor source` to check a checkout offline. Inspect [versioned learning profiles](docs/harness.md) with `bin/alloyium harness inventory`. Compare two profiles using [paired evaluation cases](docs/harness-evaluation.md) before enabling them on a host peer.
+
+In a signed-in workspace, **My work → Report history** shows your authorized report attempts and evidence. A newly installed workspace with no configured board or executed reports has an empty history.
+
 ## First sign-in
 
 In a private terminal on the Docker host, retrieve the generated logins **once** after setup. This reads the credentials and removes the handoff file. Save them in a password manager and change them after signing in. It does not start or configure any services.
