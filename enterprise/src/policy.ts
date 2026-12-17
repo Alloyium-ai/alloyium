@@ -232,6 +232,16 @@ export function reviewable(s: Space, a: Actor, r: Release) {
     r.refs.every((ref) => canRead(s, a, get(s.releases, ref)))
   )
 }
+export function publishable(s: Space, a: Actor, r: Release) {
+  return (
+    !a.delegation &&
+    r.status === "verified" &&
+    ![r.owner, r.reviewer].includes(a.member) &&
+    has(s, a, "release.activate", r.scope.responsible, r.id) &&
+    (!r.learning || !r.parent || canRead(s, a, get(s.releases, r.parent))) &&
+    r.refs.every((ref) => canRead(s, a, get(s.releases, ref)))
+  )
+}
 export function executable(s: Space, a: Actor, r: Release) {
   return (
     r.kind === "script" &&

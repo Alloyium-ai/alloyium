@@ -117,6 +117,7 @@ export interface Learning {
   source: "task" | "report"
   checkpoints: string[]
   dependency?: string
+  forkOf?: string
 }
 export interface Content {
   learning?: Learning

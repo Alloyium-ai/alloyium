@@ -48,7 +48,7 @@ Select **Insights** and then **Detailed reports** to compare UTC month-end stock
 
 ## Verification and improvements
 
-A private draft has an owner and a whole-content revision. A submission freezes the content, dependency digests, responsible unit, audience and reviewer. The assigned reviewer cannot be the author. A script or follow-up revision requires an independent evaluation. Use Evaluate to record named checks and evidence. All checks must pass and a successor must include the prior regression suite. A failed independent use creates one private correction for the owner without copying the consumer's task text. A replacement stays private until reviewed. Withdrawing a revision disables its dependents. To roll back, request a new review of the earlier approved revision in Reviews.
+A private draft has an owner and a whole-content revision. A submission freezes the content, dependency digests, responsible unit, audience and reviewer. The assigned reviewer cannot be the author. Use **Run checks** for scripts and generated skills, or **Evaluate** to record evidence for other items. Revisions require independent evaluation and the preceding regression checks. Withdrawing a revision disables its dependents. To roll back, request a new review of the earlier approved revision in Reviews.
 
 Data access is re-evaluated on requests, tool calls and delivery. The portal refreshes every four seconds. Previously downloaded material cannot be recalled from an external recipient. The isolated source profile has no public exports of knowledge and no general-purpose shell.
 

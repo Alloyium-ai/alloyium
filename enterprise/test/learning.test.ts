@@ -155,6 +155,14 @@ test("corrections and rollbacks replay the last approved requirements, even afte
   const fix = s.drafts.find((d) => d.origin === "feedback/" + q.id)!
   assert.ok(!JSON.stringify(fix).includes("Private"))
   assert.throws(() => propose(fix))
+  const renamed = save(s, a, {
+    parent: q.id,
+    title: "Renamed import",
+    kind: "skill",
+    body: original.body.toUpperCase() + "  ",
+    refs: [],
+  })
+  assert.throws(() => propose(renamed), /Revise the failed procedure/)
   function change(steps: string[]) {
     save(s, a, {
       id: fix.id,
@@ -222,6 +230,13 @@ test("split publication requires fresh evidence and resource-specific reviewer a
   assert.throws(() => publish(s, publisher, { ...q, trialId: trial.id }))
   const renewed = await checks(q)
   assert.throws(() => publish(s, publisher, { ...q, trialId: trial.id }))
+  const principal = get(s.members, publisher.member)
+  principal.denies.push(r.id)
+  assert.ok(
+    !JSON.stringify(dispatch(s, publisher, "query", {})).includes(r.title),
+  )
+  assert.throws(() => publish(s, publisher, { ...q, trialId: renewed.id }))
+  principal.denies = []
   const reviewer = get(s.members, b.member)
   reviewer.denies.push(r.id)
   assert.throws(() => publish(s, publisher, { ...q, trialId: renewed.id }))
@@ -272,6 +287,23 @@ test("a fork cannot take a previous department's reviewer checks across an acces
   assert.throws(() => accept(copy, trial.id))
   assert.ok(!JSON.stringify(dispatch(s, b, "query", {})).includes(fork.title))
   assert.ok(canRead(s, a, parent))
+  get(s.members, b.member).denies = []
+  accept(copy, trial.id)
+  const edit = save(s, other, {
+    parent: copy.id,
+    title: "Amended guide",
+    kind: "skill",
+    body: fork.body,
+    refs: [],
+  })
+  assert.deepEqual(edit.refs, [parent.id])
+  const next = submit(s, other, { ...request, draft: edit.id, etag: edit.etag })
+  accept(next, (await checks(next)).id)
+  const revision = get(s.releases, next.id)
+  assert.ok(canRead(s, other, revision))
+  withdraw(s, a, { ...q, reason: "Retire original source" })
+  assert.equal(revision.status, "withdrawn")
+  assert.ok(!canRead(s, other, revision))
 })
 
 test("cannot finish an assignment that is no longer visible under current membership", () => {

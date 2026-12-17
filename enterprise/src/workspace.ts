@@ -30,6 +30,7 @@ import {
   live,
   person,
   privateRead,
+  publishable,
   reviewable,
   root,
   teammate,
@@ -352,6 +353,7 @@ export function projection(s: Space, a: Actor, text = "") {
       learning: r.learning && {
         source: r.learning.source,
         dependency: r.learning.dependency,
+        forkOf: r.learning.forkOf,
       },
     }))
   const drafts = s.drafts.filter((d) => privateRead(s, a, d) && match(d))
@@ -395,11 +397,7 @@ export function projection(s: Space, a: Actor, text = "") {
         (r.status === "verified" &&
           canCheck(s, a, r) &&
           !checksCurrent(s, r)) ||
-        (r.status === "verified" &&
-          (!r.learning ||
-            !r.parent ||
-            canRead(s, a, get(s.releases, r.parent))) &&
-          has(s, a, "release.activate", r.scope.responsible)),
+        publishable(s,a,r),
     )
     .map((r) => ({
       ...r,

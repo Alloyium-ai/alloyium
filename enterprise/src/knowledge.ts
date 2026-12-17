@@ -1,5 +1,6 @@
 import { outcomes } from "./metrics.ts"
 import { automatic, checksCurrent } from "./skill-checks.ts"
+import { normalize } from "./learning.ts"
 import { z } from "zod"
 import { recipe } from "./recipe-checks.ts"
 import {
@@ -31,6 +32,7 @@ import {
   human,
   person,
   privateRead,
+  publishable,
   reviewable,
   under,
 } from "./policy.ts"
@@ -108,15 +110,22 @@ export function save(s: Space, a: Actor, q: z.infer<typeof knowledge.save>) {
   for (const ref of q.refs) must(canRead(s, a, get(s.releases, ref)))
   const { title, body, kind, project } = q
   const refs = [...q.refs]
-  if (parent?.learning && parent.owner !== m.id && !refs.includes(parent.id)) {
+  const learning =
+    old?.learning ??
+    (parent?.learning && parent.owner !== m.id
+      ? { ...parent.learning, forkOf: parent.id }
+      : parent?.learning)
+  if (learning?.forkOf && !refs.includes(learning.forkOf)) {
     must(refs.length < 32, "Leave room for the original procedure", 422)
-    // A fork stays dependent on the release it was adapted from.
-    refs.push(parent.id)
+    // Preserve the external source across edits, corrections and revisions.
+    // Each fork's own dependency keeps earlier ancestors in the access chain.
+    must(canRead(s, a, get(s.releases, learning.forkOf)))
+    refs.push(learning.forkOf)
   }
   const content = { title, body, kind, refs, project }
   const d = {
     ...content,
-    learning: old?.learning ?? parent?.learning,
+    learning,
     origin: old?.origin,
     id: old?.id ?? id(),
     owner: m.id,
@@ -129,6 +138,24 @@ export function save(s: Space, a: Actor, q: z.infer<typeof knowledge.save>) {
   else s.drafts.push(d)
   audit(s, a, "draft.saved", d.id, m.seats[0].unit)
   return d
+}
+function requireCorrection(
+  s: Space,
+  value: Pick<Snapshot, "body" | "learning" | "logical" | "parent">,
+) {
+  if (!value.learning || !value.parent) return
+  const prior = get(s.releases, value.parent)
+  if (
+    prior.logical === value.logical &&
+    s.receipts.some(
+      (x) => x.release === prior.id && !x.ok && x.by !== prior.owner,
+    )
+  )
+    must(
+      normalize(prior.body) !== normalize(value.body),
+      "Revise the failed procedure before resubmitting",
+      422,
+    )
 }
 export function submit(
   s: Space,
@@ -164,6 +191,7 @@ export function submit(
       ),
   )
   safeBody(q.evidence)
+  requireCorrection(s, d)
   if (d.learning) {
     // A revision must not shed its recorded dependency or evade the last
     // published checks by resubmitting the original private suggestion.
@@ -187,7 +215,8 @@ export function submit(
       )
     }
     must(
-      !d.learning.dependency || d.refs.includes(d.learning.dependency),
+      (!d.learning.dependency || d.refs.includes(d.learning.dependency)) &&
+        (!d.learning.forkOf || d.refs.includes(d.learning.forkOf)),
       "Keep the release used by the original procedure",
       422,
     )
@@ -197,7 +226,6 @@ export function submit(
     must(
       previous.status === "active" &&
         canRead(s, a, previous) &&
-        (!d.learning || previous.body.trim() !== d.body.trim()) &&
         (previous.body !== d.body ||
           previous.title !== d.title ||
           digest(previous.refs) !== digest(d.refs)),
@@ -336,6 +364,7 @@ function activate(s: Space, a: Actor, r: Release) {
   return { id: r.id, status: r.status }
 }
 function requireChecks(s: Space, r: Release, trialId?: string) {
+  requireCorrection(s, r)
   if (automatic(r))
     conflict(s.trials.findLast((t) => t.candidate === r.id)?.id === trialId)
   must(
@@ -378,12 +407,7 @@ export function publish(
 ) {
   human(s, a)
   const r = get(s.releases, q.id)
-  must(
-    r.status === "verified" &&
-      (!r.learning || !r.parent || canRead(s, a, get(s.releases, r.parent))) &&
-      ![r.owner, r.reviewer].includes(a.member) &&
-      has(s, a, "release.activate", r.scope.responsible, r.id),
-  )
+  must(publishable(s, a, r))
   conflict(r.digest === q.digest)
   requireChecks(s, r, q.trialId)
   return activate(s, a, r)

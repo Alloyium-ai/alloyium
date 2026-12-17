@@ -876,7 +876,7 @@ const post =
     api(op, { ...f, ...params })
 function editDraft(d, parent) {
   const learned = d?.learning || parent?.learning
-  const dependency = learned?.dependency
+  const requiredRefs = [learned?.dependency, learned?.forkOf].filter(Boolean)
   show(
     d ? "Edit private draft" : "New private draft",
     (d?.origin?.startsWith("feedback/")
@@ -901,18 +901,20 @@ function editDraft(d, parent) {
             "Project ID for a script",
             d?.project ?? parent?.project,
           )) +
-      (dependency
-        ? note(
+      requiredRefs
+        .map((dependency) =>
+          note(
             "Required by the original procedure · " +
               (lookup("releases", dependency)?.title ?? "Unavailable release"),
-          )
-        : "") +
+          ),
+        )
+        .join("") +
       select(
         "refs",
-        dependency
+        requiredRefs.length
           ? "Other required releases"
           : "Required releases · select one or more",
-        resources().filter(([id]) => id !== dependency),
+        resources().filter(([id]) => !requiredRefs.includes(id)),
         d?.refs ?? parent?.refs ?? [],
         true,
       ),
@@ -923,9 +925,7 @@ function editDraft(d, parent) {
         expected_body_etag: d?.etag,
         parent: parent?.id ?? d?.parent,
         project: f.project ? Number(f.project) : undefined,
-        refs: dependency
-          ? [dependency, ...form.getAll("refs")]
-          : form.getAll("refs"),
+        refs: [...requiredRefs, ...form.getAll("refs")],
       }),
     "Save privately",
   )

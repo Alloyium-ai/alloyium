@@ -1,5 +1,6 @@
 import { must, type Actor, type Release, type Space } from "./model.ts"
 import { has, under } from "./policy.ts"
+import { normalize } from "./learning.ts"
 
 // Attribute a skill to its responsible unit, even when another unit uses it.
 // Check both sides of each receipt before counting the attempt or its duration.
@@ -101,9 +102,7 @@ export function learningMetrics(
     if (
       parent &&
       parent.logical === r.logical &&
-      (r.body !== parent.body ||
-        r.title !== parent.title ||
-        JSON.stringify(r.refs) !== JSON.stringify(parent.refs))
+      normalize(r.body) !== normalize(parent.body)
     )
       improvements++
   }
