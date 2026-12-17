@@ -232,6 +232,7 @@ export interface Trial {
     suite: string
     required: string[]
     inherited: string[]
+    restorationBaseline?: string
     checksum: string
   }
   id: string

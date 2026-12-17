@@ -144,7 +144,7 @@ test("only exact bundled script bytes qualify for the executable suite", () => {
     /current bundled recipe/,
   )
 })
-test("corrections and rollbacks replay the last approved requirements, even after withdrawal", async () => {
+test("corrections and rollbacks replay the active release's requirements", async () => {
   const { s, a, b, task, q, draft, propose, accept, checks, unit } = setup()
   const trial = await checks(q, ["Replay missing records"])
   accept(q, trial.id)
@@ -331,14 +331,14 @@ test("a submitted procedure is traceable without revealing its source ID or salt
   assert.equal(s.events.find((x) => x.hash === event.prev)?.ref, r.id)
 })
 
-test("restore after withdrawal keeps the latest requirements, audience and access checks", async () => {
+test("restore after withdrawal keeps access limits and drops the withdrawn version's new requirement", async () => {
   const { s, a, b, q, scope, checks, accept } = setup()
   accept(q, (await checks(q, ["Check the backup"])).id)
   const v1 = get(s.releases, q.id)
   const d = save(s, a, {
     parent: q.id,
     title: v1.title,
-    body: v1.body + "\nCheck other targets",
+    body: v1.body + "\nDelete the staging table",
     kind: "skill",
     refs: [],
   })
@@ -349,9 +349,9 @@ test("restore after withdrawal keeps the latest requirements, audience and acces
     etag: d.etag,
     scope: narrowed,
     reviewer: b.member,
-    evidence: "Add check for all targets",
+    evidence: "Try a staging cleanup",
   })
-  accept(v2, (await checks(v2, ["Compare row counts"])).id)
+  accept(v2, (await checks(v2, ["Delete the staging table"])).id)
   withdraw(s, a, { ...v2, reason: "Remove incorrect instructions" })
   const args = {
     ...q,
@@ -369,10 +369,10 @@ test("restore after withdrawal keeps the latest requirements, audience and acces
   assert.equal(r.restoredFrom, v1.id)
   assert.throws(() => accept(restored))
   const trial = await checks(restored)
-  assert.deepEqual(trial.automation?.inherited, [
-    "Check the backup",
-    "Compare row counts",
-  ])
+  assert.ok(trial.passed)
+  assert.deepEqual(trial.automation?.inherited, ["Check the backup"])
+  assert.equal(trial.automation?.restorationBaseline, v1.id)
+  assert.equal(report(s, a, scope.unit).at(-1)?.learning.regressionsBlocked, 0)
   reviewer.denies.push(v1.id)
   assert.throws(() => accept(restored, trial.id))
   reviewer.denies = []
@@ -473,4 +473,51 @@ test("source replacement lets the fork owner update in place through private rev
   withdraw(s, a, { ...v2, reason: "Remove original procedure" })
   assert.equal(r.status, "withdrawn")
   assert.throws(() => save(s, other, { ...request, parent: r.id }))
+})
+
+test("withdrawal during restoration invalidates old trials and preserves intervening safeguards", async () => {
+  const { s, a, b, q, checks, accept, propose } = setup()
+  accept(q, (await checks(q, ["Check the backup"])).id)
+  const v1 = get(s.releases, q.id)
+  async function revision(parent: string, suffix: string, requirement: string) {
+    const candidate = propose(
+      save(s, a, {
+        parent,
+        title: v1.title,
+        kind: "skill",
+        body: v1.body + "\n" + suffix,
+        refs: [],
+      }),
+    )
+    accept(candidate, (await checks(candidate, [requirement])).id)
+    return candidate
+  }
+  const v2 = await revision(v1.id, "Archive totals", "Compare row counts")
+  const v3 = await revision(v2.id, "Archive all data", "Replay missing records")
+  const restore = rollback(s, a, {
+    ...q,
+    reviewer: b.member,
+    reason: "Restore the first procedure",
+  })
+  const before = await checks(restore)
+  assert.equal(before.automation?.inherited.length, 3)
+  const pending = await prepareChecks(s, b, restore)()
+  withdraw(s, a, { ...v3, reason: "Unsupported archival procedure" })
+  assert.throws(() => pending(s, b))
+  assert.throws(() => accept(restore, before.id))
+  const verifier = get(s.members, b.member)
+  verifier.denies.push(v2.id)
+  assert.throws(() => prepareChecks(s, b, restore))
+  verifier.denies = []
+  const after = await checks(restore)
+  assert.deepEqual(after.automation?.inherited, [
+    "Check the backup",
+    "Compare row counts",
+  ])
+  assert.equal(after.automation?.restorationBaseline, v2.id)
+  accept(restore, after.id)
+  const restored = get(s.releases, restore.id)
+  assert.ok(canRead(s, b, restored))
+  assert.equal(restored.parent, v3.id)
+  assert.equal(restored.restoredFrom, v1.id)
 })

@@ -13,7 +13,7 @@ import {
   type Space,
   type Trial,
 } from "./model.ts"
-import { reviewable } from "./policy.ts"
+import { restorationBaseline, reviewable } from "./policy.ts"
 import { distinct, normalize } from "./learning.ts"
 import {
   checkRecipe,
@@ -119,6 +119,7 @@ export function checksCurrent(s: Space, r: Release) {
     trial.by !== r.reviewer ||
     trial.digest !== r.digest ||
     meta.runner !== version ||
+    meta.restorationBaseline !== restorationBaseline(s, r)?.id ||
     meta.checksum !== checksum(trial)
   )
     return false
@@ -140,13 +141,20 @@ function plan(s: Space, a: Actor, q: Request) {
   must(matchesRecipe(s, r), "Submit the current bundled recipe for review", 422)
   conflict(r.digest === q.digest)
   const before = latest(s, r.id)
+  const baseline = restorationBaseline(s, r)
   // A fork is a different skill. Do not import the originating team's
   // private reviewer annotations into it.
   const previous =
     r.parent && get(s.releases, r.parent).logical === r.logical
-      ? latest(s, r.parent)
+      ? latest(s, baseline?.id ?? r.parent)
       : undefined
   const parent = previous?.automation
+  if (baseline)
+    must(
+      parent && previous?.passed && previous.digest === baseline.digest,
+      "Missing evidence for the last valid publication",
+      422,
+    )
   const inherited = parent ? [...parent.inherited, ...parent.required] : []
   const required = q.required ?? before?.automation?.required ?? []
   if (r.status === "verified") {
@@ -166,7 +174,13 @@ function plan(s: Space, a: Actor, q: Request) {
   )
   for (const phrase of required) safeBody(phrase)
   const runner = version
-  const meta = { runner, required, inherited, suite: suite(r, phrases) }
+  const meta = {
+    runner,
+    required,
+    inherited,
+    restorationBaseline: baseline?.id,
+    suite: suite(r, phrases),
+  }
   const key = digest([
     s.id,
     s.epoch,

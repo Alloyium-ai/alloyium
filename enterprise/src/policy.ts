@@ -257,6 +257,23 @@ export function sourceUpdate(s: Space, a: Actor, r: Release) {
   )
     return next.id
 }
+// A withdrawn revision may have required the very instruction that made it
+// unsafe. Keep it as the access boundary, but take the test suite from the
+// last publication before it that was not withdrawn.
+export function restorationBaseline(
+  s: Space,
+  r: Pick<Snapshot, "logical" | "learning" | "parent" | "restoredFrom">,
+) {
+  if (!r.learning || !r.restoredFrom || !r.parent) return
+  const index = s.releases.findIndex((x) => x.id === r.parent)
+  if (s.releases[index]?.status !== "withdrawn") return
+  return s.releases
+    .slice(0, index)
+    .findLast(
+      (x) =>
+        x.logical === r.logical && x.published && x.status === "superseded",
+    )
+}
 export function priorReadable(
   s: Space,
   a: Actor,
@@ -269,7 +286,12 @@ export function priorReadable(
   const prior = get(s.releases, r.parent)
   if (r.restoredFrom) {
     const restored = get(s.releases, r.restoredFrom)
+    const baseline = restorationBaseline(s, r)
     if (
+      (prior.status === "withdrawn" &&
+        (!baseline ||
+          (baseline.id !== restored.id &&
+            !historicalAccess(s, a, baseline)))) ||
       restored.logical !== r.logical ||
       restored.owner !== r.owner ||
       restored.status !== "superseded" ||

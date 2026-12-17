@@ -110,6 +110,7 @@ export function checks(r, assigned) {
   const report = trial
     ? `<div class="stack">
     ${note((machine ? "Automated" : "Reviewer recorded") + " · " + new Date(trial.at).toLocaleString())}
+    ${machine?.restorationBaseline ? note("Restoration · Checks come from the last release before withdrawal. Review any safeguards that should be added back.") : ""}
     ${machine ? "" : note(trial.evidence)}
     ${checkRows(trial.cases)}
     ${

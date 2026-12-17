@@ -476,8 +476,8 @@ export function rollback(
     owner: r.owner,
     etag: digest(r),
     updated: Date.now(),
-    // Compare the restoration to the latest release, not the older content
-    // being restored. It must still pass checks added since that revision.
+    // Preserve the latest audience and publication history. The checks use
+    // the most recent non-withdrawn baseline even for older content.
     parent: latest.id,
   }
   s.drafts.push(d)
