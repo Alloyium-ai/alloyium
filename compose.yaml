@@ -136,7 +136,7 @@ services:
       <<: *check
       test: ["CMD", "redis-cli", "ping"]
   a2a-portal:
-    networks: [fabric]
+    networks: [fabric, chat]
     <<: *app
     depends_on:
       <<: *ready
@@ -146,6 +146,7 @@ services:
       PORTAL_FORGEJO_URL: http://forgejo.localhost:3000
       A2A_AGENT_ID: a2a-portal
       A2A_PORTAL_AGENT_ID: a2a-portal
+      ALLOYIUM_WORKSPACE_CHAT: "1"
       A2A_PORTAL_KNOWN_HOSTS: ${A2A_PORTAL_KNOWN_HOSTS:-local}
       A2A_PORTAL_HOST_ALIASES: ${A2A_PORTAL_HOST_ALIASES:-}
       A2A_ENABLED: "1"
@@ -232,7 +233,8 @@ services:
     extends: {file: enterprise/sdlc/compose.yaml, service: migrate}
   alloyium:
     extends: {file: enterprise/sdlc/compose.yaml, service: alloyium}
-    environment: {BIND: "0.0.0.0", ALLOYIUM_EVENTS: "1"}
+    networks: [default, chat]
+    environment: {BIND: "0.0.0.0", ALLOYIUM_EVENTS: "1", ALLOYIUM_WORKSPACE_CHAT: "1"}
     volumes: [sdlc-app:/state/app:ro]
     restart: unless-stopped
   first-login:
@@ -296,6 +298,8 @@ services:
     restart: unless-stopped
 
 networks:
+  chat:
+    internal: true
   hooks:
     internal: true
   fabric: {}

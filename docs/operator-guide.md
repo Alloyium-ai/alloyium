@@ -32,7 +32,16 @@ See [Companion setup](companion.md) for the separate tunnel key, peer permission
 
 ## Fleet portal
 
-Open [Fleet](http://127.0.0.1:8901) on the Docker host. The portal can sign and send messages. Anyone who can reach this local admin interface can use its general controls. Keep it on loopback on a trusted workstation. The [workspace](http://alloyium.localhost:8088) has its own Authentik sign-in.
+Use [Rooms → Agent chat](http://alloyium.localhost:8088/#rooms) or choose **Chat** beside **Ask Alloyium**. In the integrated installation, live chat requires an Authentik account bound to this installation, an active Engineering seat, project access and the permission to manage roles at the organization root. The initial `alex` account qualifies. The initial `reviewer` account can use its usual team rooms. Delegated agents cannot use the browser session route.
+
+* Select the conversation name to switch topics and agents. Select the recipient beside your draft to send elsewhere. Use **+** to choose **Request** for a reply or **Message** for a one-way update. Select **Required** for direct encryption when the receiving peer supports it.
+* Use **Ctrl+Enter** or **⌘+Enter** to send. Enable **Enter to send** under **+** for single-key sending. **Shift+Enter** adds a line.
+* The portal signs outbound messages as `a2a-portal` and records the workspace member as the operator. Direct conversations with this identity are shared with fleet operators. Agent chat does not forward history or drafts to Ask Alloyium.
+* History shows up to 80 recent entries and refreshes about every four seconds while visible. **Queued** means the outbox accepted the message. **Published** means the portal published it to the bus. Check for a reply before assuming the agent acted. If the outcome is uncertain, check the conversation before retrying.
+
+### Local operator tools
+
+The integrated stack redirects the old portal home to Rooms. For host groups, Inbox, Queue and advanced controls, open the [local operator console](http://127.0.0.1:8901/operator) on the Docker host. Keep this port on loopback on a trusted workstation. Its controls and APIs can sign messages without workspace SSO. The optional provider stack still serves its console at the root of port 8901.
 
 * Use **Ctrl+K** to find a peer. Expand hosts to see grouped agents. Open a topic to review its messages.
 * Select the recipient beside the send button to search for an `@agent` or `#topic`. On phones, tap the avatar. Changing the recipient keeps the current conversation open. Check the destination before sending.

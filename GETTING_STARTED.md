@@ -8,6 +8,12 @@ From the source distribution root, `docker compose up` starts the fleet and SDLC
 
 The two Authentik users are provisioned into Engineering. Workspace access checks membership and current permissions. Group mappings apply at login. To revoke access, suspend workspace membership and revoke the relevant sessions as well as removing repository access. The local portal is for the trusted operator. Anyone with host access can read local volumes, including Vault's encrypted database and its key. This deployment does not isolate departments on the fleet bus.
 
+### Agent chat in the workspace
+
+Sign in as `alex` and open [Rooms](http://alloyium.localhost:8088/#rooms). Select a topic or agent at the top. To keep the conversation open while you work, choose **Open beside My work**. The **Chat** button next to Ask Alloyium opens the same conversation. Your private question and your message to the fleet have separate drafts. Reloading clears unsent messages.
+
+The integrated stack enables `ALLOYIUM_WORKSPACE_CHAT=1` on the workspace and portal. They share an internal network for chat. The workspace checks the Authentik session and installation membership, then calls a fixed set of portal endpoints. See [operator permissions](docs/operator-guide.md#fleet-portal). The standalone workspace has team rooms and a [local chat sample](http://localhost:8080/?sample=1#rooms).
+
 ### Review flow
 
 The included private repository is the only automatic enrollment. The provisioner creates a read-only repository collaborator for the reviewer, with API scopes to read code and write issue comments. It removes the provisioning copy of the administrator password after setup. The bridge receives a read token. Neither service has an administrator credential.
@@ -92,7 +98,7 @@ Use `docker compose -f compose.yaml -f /path/to/override.yaml up -d` for that de
 
 - `docker compose ps -a` shows completed setup jobs and healthy services. `docker compose logs --tail 40 forge-events sdlc-review` shows event types and delivery stages. Treat local logs as sensitive.
 - The first cold start downloads pinned images and builds the Rust relay. Wait for the workspace before claiming passwords. There is no second handoff or reset on restart.
-- In the workspace, open **My work**. The current PR shows **Agent review posted** only when a matching bot comment is visible. On long comment threads check Forgejo directly. Open the `sdlc` channel on the local fleet portal to see revision evidence.
+- In the workspace, open **My work**. The current PR shows **Agent review posted** only when a matching bot comment is visible. On long comment threads check Forgejo directly. Open `#sdlc` in **Rooms → Agent chat** to see revision evidence.
 - Back up the full project, including `spool`, both Postgres databases, `forge-data`, `target`, `sdlc-app` and the named credential volumes. Do not mix them across projects. The old standalone starter used different volumes. Stop it before starting this stack. Its users and repositories are not migrated.
 
 ## Paths

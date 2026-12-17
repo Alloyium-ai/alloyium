@@ -12,6 +12,7 @@ import {
   select,
 } from "./workspace.js"
 import { overview } from "./overview.js"
+import { createFleetChat } from "./fleet-chat.js"
 
 const sample = new URLSearchParams(location.search).get("sample") === "1"
 const demo = sample ? await import("./sample.js") : null
@@ -38,7 +39,7 @@ const date = (d) =>
   })
 let session,
   data,
-  page = "My work",
+  page = location.hash === "#rooms" ? "Rooms" : "My work",
   filter = "Shared",
   search = "",
   kind = "All",
@@ -124,7 +125,9 @@ async function api(op, body) {
     login()
   const out = await response.json()
   if (!response.ok) {
-    throw Error(out.error ?? "Request failed")
+    throw Object.assign(Error(out.error ?? "Request failed"), {
+      status: response.status,
+    })
   }
   return out
 }
@@ -137,6 +140,7 @@ function closeEditor() {
 }
 function login() {
   generation++
+  resetFleet()
   sourceVersion = undefined
   closeEditor()
   data = null
@@ -145,7 +149,39 @@ function login() {
   context = "Current view"
   chat = ""
   session = null
-  root.innerHTML = `<div class="center"><div class="login card">${brand}<h1>Welcome back</h1><p>Find shared knowledge, review your team’s work and manage your agents.</p><a class="primary" href="/auth/login">Sign in with ${location.hostname === "alloyium.localhost" ? "Authentik" : "Keycloak"} →</a><a href="/?sample=1">Explore a sample workspace →</a></div></div>`
+  const rooms = location.hash === "#rooms"
+  root.innerHTML = `<div class="center"><div class="login card">${brand}<h1>Welcome back</h1><p>Find shared knowledge, review your team’s work and manage your agents.</p><a class="primary" href="/auth/login${rooms ? "?view=rooms" : ""}">Sign in with ${location.hostname === "alloyium.localhost" ? "Authentik" : "Keycloak"} →</a><a href="/?sample=1${rooms ? "#rooms" : ""}">Explore a sample workspace →</a></div></div>`
+}
+let fleet,
+  docked = false,
+  teamRooms = false
+function resetFleet() {
+  fleet?.dispose()
+  fleet = undefined
+  docked = teamRooms = false
+}
+function mountFleet() {
+  const aside = $("aside")
+  const main = $("#fleet-slot")
+  const side = aside && docked && !main && data?.fleetChat
+  aside?.classList.toggle("docked", Boolean(side))
+  aside?.setAttribute("aria-label", side ? "Agent chat" : "Ask Alloyium")
+  const slot = main || (side && aside)
+  if (slot && !fleet) {
+    fleet = createFleetChat(
+      sample ? demo.sampleFleet() : (command) => api("fleet-chat", command),
+      sample,
+      () => {
+        resetFleet()
+        if (data) {
+          delete data.fleetChat
+          shell()
+          toast("Agent chat access has changed.")
+        }
+      },
+    )
+  }
+  fleet?.mount(slot)
 }
 function sidePanel() {
   return assistant(
@@ -155,6 +191,7 @@ function sidePanel() {
     context,
     approvals().length,
     data.charts.length,
+    data.fleetChat && (page !== "Rooms" || teamRooms),
   )
 }
 function pinnedAgents() {
@@ -162,11 +199,13 @@ function pinnedAgents() {
   return pinned ? enabled.filter((g) => pinned.has(g.id)) : enabled.slice(0, 4)
 }
 function shell() {
+  fleet?.remember()
   if (!navigation(data, sample).includes(page)) page = "My work"
   questionDraft = $("#ask textarea")?.value ?? questionDraft
   if (location.hash === "#overview" && data.charts.length) {
     document.title = "Executive overview · Alloyium"
     root.innerHTML = overview(data, sample)
+    mountFleet()
     return
   }
   document.title = page + " · Alloyium"
@@ -183,8 +222,10 @@ function shell() {
   render()
 }
 function goTo(next) {
-  if (location.hash === "#overview")
-    history.pushState(null, "", location.pathname + location.search)
+  const hash = next === "Rooms" ? "#rooms" : ""
+  if (location.hash !== hash)
+    history.pushState(null, "", location.pathname + location.search + hash)
+  if (next === "Rooms") docked = false
   askOpen = false
   page = next
   shell()
@@ -193,7 +234,8 @@ function goTo(next) {
 window.addEventListener("hashchange", () => {
   if (!data) return
   closeEditor()
-  page = "My work"
+  page = location.hash === "#rooms" ? "Rooms" : "My work"
+  askOpen = docked = teamRooms = false
   shell()
   window.scrollTo(0, 0)
 })
@@ -207,6 +249,7 @@ function findWork(term = "") {
       k,
       "Workspace",
     ]),
+    ...(data.fleetChat ? [["Agent chat", "expandChat", "", "Rooms"]] : []),
     ...data.agents
       .filter((a) => a.enabled)
       .map((g) => [g.name, "pin", g.id, "Agent"]),
@@ -214,7 +257,7 @@ function findWork(term = "") {
     ...data.candidates.map((r) => [r.title, "candidate", r.id, "Review"]),
     ...data.releases.map((r) => [r.title, "read", r.id, "Agent Brain"]),
     ...data.drafts.map((d) => [d.title, "draft", d.id, "Private draft"]),
-    ...data.rooms.map((r) => [r.name, "nav", "Rooms", "Room"]),
+    ...data.rooms.map((r) => [r.name, "teamRooms", "Rooms", "Room"]),
   ]
     .filter(([name, , , type]) =>
       (name + " " + type).toLowerCase().includes(needle),
@@ -274,6 +317,11 @@ function permissions() {
   show(
     "Access scope",
     note("Your current workspace permissions") +
+      (data.fleetChat && !sample
+        ? note(
+            "Agent chat lets you read fleet topics and exchange messages as a2a-portal. Other fleet operators can read these conversations.",
+          )
+        : "") +
       data.units
         .filter((u) => u.member || u.actions.length)
         .map(
@@ -350,14 +398,18 @@ function sampleDecision(r) {
 
 function showAssistant() {
   if (!$("aside")) goTo("My work")
+  docked = false
+  mountFleet()
   askOpen = window.matchMedia("(max-width:1100px)").matches
   $("aside").classList.toggle("open", askOpen)
 }
 function presentAnswer() {
   if (!$("aside")) return
+  fleet?.remember()
   const input = $("#ask textarea")
   const focused = input === document.activeElement
   $("aside").outerHTML = sidePanel()
+  mountFleet()
   $("#ask textarea").value = input.value
   if (focused) $("#ask textarea").focus({ preventScroll: true })
 }
@@ -687,11 +739,15 @@ function render() {
           note("Register an Ed25519 public key, then assign a task."),
       ),
     Rooms: () =>
-      heading(
-        "Rooms",
-        "Messages are scoped to a unit. Linked knowledge follows its own access rules.",
-        btn("+ Room", "room", "", "primary"),
-      ) +
+      (data.fleetChat
+        ? '<div class="line"><p class="sub">Messages are scoped to a unit.</p>' +
+          btn("+ Room", "room", "", "primary") +
+          "</div>"
+        : heading(
+            "Rooms",
+            "Messages are scoped to a unit. Linked knowledge follows its own access rules.",
+            btn("+ Room", "room", "", "primary"),
+          )) +
       data.rooms
         .map((r) =>
           card(
@@ -801,7 +857,16 @@ function render() {
           .join("") || note("No activity yet."),
       ),
   }
-  $("main").innerHTML = pages[page]()
+  fleet?.remember()
+  if (page === "Rooms" && data.fleetChat) {
+    const tabs = `<div class="room-title"><h1>Rooms</h1><div role="group" aria-label="Room type">
+      <button data-act="expandChat" aria-pressed="${!teamRooms}">Agent chat</button>
+      <button data-act="teamRooms" aria-pressed="${teamRooms}">Team rooms</button>
+    </div></div>`
+    $("main").innerHTML =
+      tabs + (teamRooms ? pages.Rooms() : `<div id="fleet-slot"></div>`)
+  } else $("main").innerHTML = pages[page]()
+  mountFleet()
 }
 
 const split = (s) =>
@@ -940,7 +1005,7 @@ function taskEditor(template, release, title) {
     template ? "Save template" : "Create task",
   )
 }
-// Only local inspection and the three example decisions are available in the sample.
+// Only local interactions are available in the sample.
 function blockedInSample(action) {
   return (
     sample &&
@@ -957,6 +1022,11 @@ function blockedInSample(action) {
       "insert",
       "close",
       "ask",
+      "dockChat",
+      "undock",
+      "expandChat",
+      "besideWork",
+      "teamRooms",
       "clear",
       "prompt",
       "nav",
@@ -1041,6 +1111,29 @@ async function click(action, id) {
     case "ask":
       askOpen = !askOpen
       $("aside").classList.toggle("open", askOpen)
+      return
+    case "expandChat":
+      teamRooms = false
+      return goTo("Rooms")
+    case "besideWork":
+      docked = true
+      goTo("My work")
+      if (window.matchMedia("(max-width:1100px)").matches) {
+        askOpen = true
+        $("aside").classList.add("open")
+      }
+      return
+    case "teamRooms":
+      teamRooms = true
+      return goTo("Rooms")
+    case "dockChat":
+      docked = true
+      mountFleet()
+      return
+    case "undock":
+      docked = false
+      mountFleet()
+      $("#ask textarea").focus()
       return
     case "clear":
       generation++
@@ -1566,6 +1659,7 @@ async function refresh(background = false) {
     const boundary =
       data &&
       (next.id !== data.id || next.me !== data.me || next.epoch !== data.epoch)
+    if (boundary || !next.fleetChat) resetFleet()
     if (boundary) {
       closeEditor()
       if ($("#ask textarea")) $("#ask textarea").value = ""
@@ -1598,8 +1692,13 @@ async function refresh(background = false) {
         modal.close()
     }
     sourceVersion = version
+    const focused =
+      background && document.activeElement?.closest(".fleet-chat")
+        ? document.activeElement
+        : null
     data = next
     shell()
+    if (focused?.isConnected) focused.focus({ preventScroll: true })
   } finally {
     refreshing = false
   }

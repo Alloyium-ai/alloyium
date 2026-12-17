@@ -1,6 +1,6 @@
 // Render the same assets and authorized projections as the workspace server.
 // Run independently of the sign-in trial with npm run browser -- workspace.spec.ts.
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Page, type Route } from "@playwright/test"
 import { readFile } from "node:fs/promises"
 import { assets } from "../src/assets.ts"
 import { answer, ground } from "../src/assistant.ts"
@@ -61,7 +61,12 @@ function tenant(viewer: "alex" | "reviewer") {
   }
 }
 
-async function visit(page: Page, path: string, viewer?: "alex" | "reviewer") {
+async function visit(
+  page: Page,
+  path: string,
+  viewer?: "alex" | "reviewer",
+  fleet?: (r: Route) => Promise<void>,
+) {
   const state = viewer && tenant(viewer)
   let signedOut = false
   await page.route("**/*", async (route) => {
@@ -80,8 +85,18 @@ async function visit(page: Page, path: string, viewer?: "alex" | "reviewer") {
         if (key === "/api/session")
           return signedOut
             ? route.fulfill({ status: 401, json: { error: "Signed out" } })
-            : route.fulfill({ json: state.session })
-        if (key === "/api/query") return route.fulfill({ json: state.query })
+            : route.fulfill({
+                json: { ...state.session, csrf: "test-session" },
+              })
+        if (key === "/api/query")
+          return route.fulfill({
+            json: fleet ? { ...state.query, fleetChat: true } : state.query,
+          })
+        if (key === "/api/fleet-chat" && fleet) {
+          expect(req.method()).toBe("POST")
+          expect(req.headers()["x-csrf-token"]).toBe("test-session")
+          return fleet(route)
+        }
         if (key === "/api/ask")
           return route.fulfill({
             json: await state.ask(req.postDataJSON().question),
@@ -292,4 +307,215 @@ test("agent pins, release references and unsent questions survive view changes",
   await question.press("Enter")
   await expect(page.locator("#chat")).toContainText("SHA-256")
   await expect(page.locator(".pinned")).not.toContainText("Atlas")
+})
+
+test("agent chat moves between My work and Rooms while keeping private questions separate", async ({
+  page,
+}) => {
+  await visit(page, "/?sample=1")
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  const draft = page.getByLabel("Message to agent or topic")
+  await page.locator("#ask textarea").fill("Keep this private")
+  await button("Open agent chat").click()
+  await expect(page.locator("aside .fleet-chat")).toBeVisible()
+  await expect(page.locator("main h1")).toHaveText("My work")
+  await button("Choose recipient").click()
+  const filter = page.getByLabel("Filter topics and agents")
+  await filter.fill("docs")
+  await filter.press("Enter")
+  await expect(button("Choose recipient")).toHaveText("@docs")
+  await expect(button("Choose conversation")).toHaveText("#release")
+  await draft.fill("Please check <b>the checksum</b>")
+  await button("Open in Rooms").click()
+  await expect(page).toHaveURL(/#rooms$/)
+  await expect(page.locator(".fleet-chat")).toHaveCount(1)
+  await expect(page.locator("main .fleet-chat")).toBeVisible()
+  await expect(draft).toHaveValue("Please check <b>the checksum</b>")
+  await expect(page.locator("#ask textarea")).toHaveValue("Keep this private")
+  await expect(button("Choose recipient")).toHaveText("@docs")
+  await draft.press("Control+Enter")
+  await expect(page.getByRole("log")).not.toContainText("Please check")
+  await button("View conversation").click()
+  await expect(button("Choose conversation")).toHaveText("@docs")
+  await expect(page.getByRole("log")).toContainText(
+    "Please check <b>the checksum</b>",
+  )
+  await expect(page.getByRole("log").locator("b")).toHaveCount(0)
+  await button("Team rooms").click()
+  await expect(page.locator("main")).toContainText("The replay checks passed")
+  await button("Agent chat").click()
+  await expect(page.getByRole("log")).toContainText("Please check")
+  await button("Open beside My work").click()
+  await button("Back to Ask Alloyium").click()
+  await expect(page.locator("#ask textarea")).toHaveValue("Keep this private")
+  await page.reload()
+  await button("Open agent chat").click()
+  await expect(page.getByRole("log")).not.toContainText("Please check")
+  await expect(button("Choose conversation")).toHaveText("#release")
+})
+
+test("small screens keep the compose controls in reach and require an explicit encryption change", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await visit(page, "/?sample=1#rooms")
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  const draft = page.getByLabel("Message to agent or topic")
+  await button("Choose conversation").click()
+  await page.getByRole("option", { name: /@atlas/ }).click()
+  await draft.fill("Check my draft")
+  await button("Delivery settings").click()
+  await page.getByLabel("Direct encryption").selectOption("required")
+  await page.getByLabel("Enter to send").check()
+  await page.keyboard.press("Escape")
+  await expect(button("Delivery settings")).toBeFocused()
+  await button("Choose recipient").click()
+  await page.getByRole("option", { name: /#release/ }).click()
+  await expect(button("Send message")).toBeDisabled()
+  await expect(page.getByRole("alert")).toContainText("direct encryption")
+  await button("Choose recipient").click()
+  await page.getByRole("option", { name: /@atlas/ }).click()
+  await expect(button("Send message")).toBeEnabled()
+  for (const width of [320, 390, 768, 1101, 1360]) {
+    await page.setViewportSize({ width, height: 720 })
+    await fits(page)
+    await expect(button("Send message")).toBeInViewport({ ratio: 1 })
+  }
+  await page.setViewportSize({ width: 320, height: 680 })
+  await button("Open beside My work").click()
+  await expect(draft).toHaveValue("Check my draft")
+  await fits(page)
+  await button("Choose recipient").click()
+  await page.keyboard.press("Escape")
+  await expect(draft).toBeVisible()
+  await draft.press("Shift+Enter")
+  await expect(draft).toHaveValue("Check my draft\n")
+  await draft.press("Enter")
+  await expect(page.getByRole("log")).toContainText("Check my draft")
+  await expect(draft).toHaveValue("")
+  await button("Close").click()
+  await expect(draft).toBeHidden()
+})
+
+test("a workspace without fleet access keeps its scoped team rooms", async ({
+  page,
+}) => {
+  await visit(page, "/#rooms", "reviewer")
+  await expect(page.locator("main h1")).toHaveText("Rooms")
+  await expect(page.locator("main")).toContainText(
+    "Messages are scoped to a unit",
+  )
+  await expect(page.locator(".fleet-chat,[data-act=dockChat]")).toHaveCount(0)
+})
+
+test("late history cannot overwrite a chosen agent, failed sends keep drafts and revocation clears the panel", async ({
+  page,
+}) => {
+  const options = ["#sdlc", "@atlas", "@docs"].map((target) => ({ target }))
+  const waiting = Promise.withResolvers<void>(),
+    release = Promise.withResolvers<void>()
+  let attempts = 0
+  await visit(page, "/#rooms", "alex", async (route) => {
+    const cmd = route.request().postDataJSON()
+    if (cmd.op === "send") {
+      expect(cmd.target).toBe("@docs")
+      expect(cmd.body).toBe("Keep this draft")
+      attempts++
+      return route.fulfill({
+        status: attempts === 1 ? 503 : 403,
+        json: { error: "Delivery is unconfirmed." },
+      })
+    }
+    const target = cmd.target || "#sdlc"
+    if (target === "@atlas") {
+      waiting.resolve()
+      await release.promise
+    }
+    return route.fulfill({
+      json: {
+        options,
+        target,
+        enabled: true,
+        messages: [
+          {
+            id: "one",
+            t: Date.now(),
+            from: "peer",
+            type: "msg",
+            body: "History for " + target,
+          },
+        ],
+      },
+    })
+  })
+  const choose = async (label: RegExp) => {
+    await page.getByLabel("Choose conversation").click()
+    await page.getByRole("option", { name: label }).click()
+  }
+  await expect(page.getByRole("log")).toContainText("#sdlc")
+  await choose(/@atlas/)
+  await waiting.promise
+  await choose(/@docs/)
+  await expect(page.getByRole("log")).toContainText("History for @docs")
+  const returned = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/fleet-chat") &&
+      r.request().postDataJSON().target === "@atlas",
+  )
+  release.resolve()
+  await returned
+  const draft = page.getByLabel("Message to agent or topic")
+  await draft.fill("Keep this draft")
+  await page.getByLabel("Send message").click()
+  await expect(page.locator(".fleet-feedback")).toContainText("unconfirmed")
+  await expect(page.getByRole("log")).toContainText("History for @docs")
+  await expect(draft).toHaveValue("Keep this draft")
+  expect(attempts).toBe(1)
+  await page.getByLabel("Send message").click()
+  await expect(page.locator(".fleet-chat")).toHaveCount(0)
+  await expect(page.locator("main")).toContainText("Messages are scoped")
+})
+
+test("outbox failures restore the sent draft and late receipts preserve new edits", async ({
+  page,
+}) => {
+  const history = {
+    options: [{ target: "#sdlc" }],
+    target: "#sdlc",
+    enabled: true,
+    messages: [],
+  }
+  let sent = 0
+  const pause = Promise.withResolvers<void>()
+  await visit(page, "/#rooms", "alex", async (route) => {
+    const cmd = route.request().postDataJSON()
+    if (cmd.op === "send") {
+      sent++
+      if (sent === 2) await pause.promise
+      return route.fulfill({ json: { status: "queued", id: "test-" + sent } })
+    }
+    const delivery =
+      cmd.tracking === "test-1"
+        ? "failed"
+        : cmd.tracking === "test-2"
+          ? "published"
+          : undefined
+    return route.fulfill({ json: { ...history, delivery } })
+  })
+  const draft = page.getByLabel("Message to agent or topic")
+  const send = page.getByLabel("Send message")
+  const status = page.locator(".fleet-feedback")
+  await draft.fill("Check the release")
+  await send.click()
+  await expect(status).toContainText("Could not publish")
+  await expect(draft).toHaveValue("Check the release")
+  await send.click()
+  await expect(send).toBeDisabled()
+  await draft.fill("Working on a new message")
+  pause.resolve()
+  await expect(status).toContainText("Published to #sdlc")
+  await expect(draft).toHaveValue("Working on a new message")
+  expect(sent).toBe(2)
 })

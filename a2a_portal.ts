@@ -1354,8 +1354,20 @@ const portalHttpHandler = {
   async fetch(req: Request) {
     const url = new URL(req.url)
     const p = url.pathname
-    if (p === '/') return new Response(HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
-    if (p === '/api/send-status') return json({ send: { ...sendStatus, queue_enabled: !!portalOutbox, outbox: portalOutboxStatus, counts: portalOutbox?.counts() ?? null } })
+    // The integrated stack has one workspace. Keep the trusted operator
+    // diagnostics and the standalone provider stack reachable independently.
+    if (p === '/' && process.env.ALLOYIUM_WORKSPACE_CHAT === '1')
+      return Response.redirect('http://alloyium.localhost:8088/#rooms', 302)
+    if (p === '/' || p === '/operator') return new Response(HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+    if (p === '/api/send-status') {
+      // Workspace polling needs the outcome, never the queued payload or exception.
+      const id = url.searchParams.get('send_id')
+      const row = id && /^portal-send-[a-f0-9-]{36}$/.test(id) ? portalOutbox?.read(id) : null
+      return json({
+        send: { ...sendStatus, queue_enabled: !!portalOutbox, outbox: portalOutboxStatus, counts: portalOutbox?.counts() ?? null },
+        ...(row ? { delivery: row.status } : {}),
+      })
+    }
     if (p === '/api/session') return json({ session: portalSessionFromRequest(req) })
     if (p === '/api/portal-inbox/session') {
       const identity = inboxAuth.session(req)
