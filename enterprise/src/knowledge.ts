@@ -40,6 +40,8 @@ import {
 } from "./policy.ts"
 export { recipe }
 const note = z.string().trim().min(8).max(3000)
+// Up to 40 reasons and the decision must fit in the request body.
+const omissionReason = z.string().trim().min(8).max(300)
 export const knowledge = {
   save: z.strictObject({
     id: key.optional(),
@@ -72,6 +74,16 @@ export const knowledge = {
   }),
   review: z.strictObject({
     trialId: key.optional(),
+    omissions: z
+      .array(
+        z.strictObject({
+          phrase: z.string().min(3).max(100),
+          reason: omissionReason,
+        }),
+      )
+      .min(1)
+      .max(40)
+      .optional(),
     id: key,
     digest: key,
     approve: z.boolean(),
@@ -409,6 +421,24 @@ export function review(
       422,
     )
   safeBody(q.reason)
+  const excluded = q.approve ? (trial?.automation?.excluded ?? []) : []
+  must(
+    digest(q.omissions?.map((o) => o.phrase) ?? []) === digest(excluded),
+    "Explain each omitted phrase or add it back and rerun checks",
+    422,
+  )
+  if (q.omissions) {
+    for (const omission of q.omissions)
+      safeBody(omissionReason.parse(omission.reason))
+    r.omissions = q.omissions
+    audit(
+      s,
+      a,
+      "restoration.omissions." + digest([q.trialId, q.omissions]),
+      r.id,
+      r.scope.responsible,
+    )
+  }
   r.decision = q.reason
   r.decided = Date.now()
   r.status = q.approve ? "verified" : "rejected"

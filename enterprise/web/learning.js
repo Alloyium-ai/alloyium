@@ -68,15 +68,43 @@ export function timings(f) {
   }
 }
 
-export function requiredPhrases(text) {
+export function requiredPhrases(text, restoring = false) {
   const values = lines(text)
+  // Only the server knows which later requirements can be reinstated.
+  if (restoring && values.length > 40)
+    throw Error("Use at most 40 phrases in total.")
   if (
-    values.length > 8 ||
+    (!restoring && values.length > 8) ||
     !distinct(values) ||
     values.some((v) => v.length < 3 || v.length > 100)
   )
-    throw Error("Use up to 8 distinct phrases with 3–100 characters per line.")
+    throw Error(
+      "Use distinct phrases with 3–100 characters per line and up to 8 new phrases.",
+    )
   return values
+}
+
+function exclusions(phrases, reviewing) {
+  if (!phrases?.length) return ""
+  return `<div class="exclusions">
+    <h4>Excluded phrases</h4>
+    <ul>${phrases.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+    ${reviewing ? note("To keep a phrase, copy it exactly into Additional checks and run checks again. Approval requires a reason for each phrase left out.") : note("These requirements from later revisions are outside the restored checks.")}
+  </div>`
+}
+export function omissionFields(phrases) {
+  if (!phrases.length) return ""
+  return `<div class="learning-panel stack">
+    <h3>Omitted requirements</h3>
+    ${note("Explain each omission in 8–300 characters. The author and publisher can read these reasons.")}
+    ${phrases.map((phrase, i) => `<label>Reason for omitting “${esc(phrase)}”<textarea rows="2" name="omission${i}" minlength="8" maxlength="300" required></textarea></label>`).join("")}
+  </div>`
+}
+export function recordedOmissions(items) {
+  if (!items?.length) return ""
+  return `<div class="learning-panel stack"><h3>Recorded omissions</h3>
+    <dl class="omissions">${items.map(({ phrase, reason }) => `<dt>${esc(phrase)}</dt><dd>${esc(reason)}</dd>`).join("")}</dl>
+  </div>`
 }
 
 function checkRows(cases) {
@@ -94,6 +122,9 @@ export function checks(r, assigned) {
   const trial = r.trial
   if (!r.automatic && !trial) return ""
   const machine = trial?.automation
+  const restoring = !!(
+    machine?.restorationBaseline || machine?.excluded?.length
+  )
   const results = trial
     ? trial.cases.filter((c) => c.pass).length +
       " of " +
@@ -110,7 +141,8 @@ export function checks(r, assigned) {
   const report = trial
     ? `<div class="stack">
     ${note((machine ? "Automated" : "Reviewer recorded") + " · " + new Date(trial.at).toLocaleString())}
-    ${machine?.restorationBaseline ? note("Restoration · Checks come from the selected revision. Later requirements are excluded. Add any safeguards you still need before approval.") : ""}
+    ${restoring ? note("Restoration · Checks start from the selected revision.") : ""}
+    ${exclusions(machine?.excluded, assigned && r.status === "review")}
     ${machine ? "" : note(trial.evidence)}
     ${checkRows(trial.cases)}
     ${
@@ -126,13 +158,13 @@ export function checks(r, assigned) {
   const canRun =
     assigned && r.automatic && (r.status === "review" || !r.checksCurrent)
   const run = canRun
-    ? `<form id="checks" data-id="${esc(r.id)}" data-digest="${esc(r.digest)}" data-status="${esc(r.status)}">
+    ? `<form id="checks" data-id="${esc(r.id)}" data-digest="${esc(r.digest)}" data-status="${esc(r.status)}" data-restoring="${restoring}">
       ${
         r.learning && r.status === "review"
           ? `<details>
         <summary>Additional checks</summary>
         <label>Required phrases<textarea name="required" rows="3" aria-describedby="phrase-help">${esc((machine?.required ?? []).join("\n"))}</textarea></label>
-        <p id="phrase-help">Optional · Enter up to 8 distinct phrases, one per line, 3–100 characters each. Checks from prior releases run automatically.</p>
+        <p id="phrase-help">Optional · Enter up to 8 new phrases, one per line, 3–100 characters each. ${restoring ? "You may also reinstate exact excluded phrases, up to 40 total including inherited checks." : "Checks from prior releases run automatically."}</p>
       </details>`
           : ""
       }

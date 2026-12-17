@@ -156,13 +156,9 @@ export interface Release extends Snapshot {
   decided?: number
   digest: string
   status:
-    | "review"
-    | "verified"
-    | "active"
-    | "rejected"
-    | "withdrawn"
-    | "superseded"
+    "review" | "verified" | "active" | "rejected" | "withdrawn" | "superseded"
   decision?: string
+  omissions?: { phrase: string; reason: string }[]
   verified?: number
   published?: number
   ended?: number
@@ -233,6 +229,7 @@ export interface Trial {
     required: string[]
     inherited: string[]
     restorationBaseline?: string
+    excluded?: string[]
     checksum: string
   }
   id: string

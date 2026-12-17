@@ -1218,3 +1218,27 @@ details.learning-panel[open] > summary,
 .held-decision:disabled {
   cursor: not-allowed;
 }
+.exclusions {
+  border-left: 3px solid var(--gold);
+  padding-left: 12px;
+}
+.exclusions h4,
+.omissions {
+  margin: 0;
+}
+.exclusions ul {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+.exclusions li,
+.omissions dt,
+.omissions dd {
+  white-space: pre-wrap;
+}
+.omissions dd {
+  margin: 3px 0 0;
+  color: var(--muted);
+}
+.omissions dd + dt {
+  margin-top: 12px;
+}

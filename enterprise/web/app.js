@@ -15,7 +15,9 @@ import { learningSummary, overview } from "./overview.js"
 import {
   captureForm,
   checks,
+  omissionFields,
   procedure,
+  recordedOmissions,
   requiredPhrases,
   sourceLabel,
   stepHelp,
@@ -962,7 +964,7 @@ function candidate(r) {
  ${r.refs.map((ref) => btn(lookup("releases", ref)?.title ?? "Dependency", "read", ref, "link")).join("")}
  <details><summary>Snapshot digest</summary><pre>${esc(r.digest)}</pre></details>
  ${checks(r, assigned)}
- ${r.decision ? note("Decision · " + r.decision) : ""}
+ ${r.decision ? note("Decision · " + r.decision) + recordedOmissions(r.omissions) : ""}
  <div class="actions">${canDecide ? (r.automatic ? "" : btn("Evaluate", "evaluate", r.id)) + btn("Reject", "reject", r.id) + decision("Verify & share", "approve") : ""}
  ${r.status === "verified" && ![r.owner, r.reviewer].includes(data.me) ? decision("Activate", "publish") : ""}
  ${["review", "verified", "active"].includes(r.status) && r.owner === data.me ? btn("Withdraw", "withdraw", r.id, "danger") : ""}
@@ -1240,13 +1242,38 @@ async function click(action, id) {
     }
     case "candidate":
       return sample ? sampleDecision(r) : candidate(r)
-    case "approve":
+    case "approve": {
+      // Bind both the decision and the phrases in this form to the evidence
+      // that was on screen, even if a background refresh changes the trial.
+      const input = approvalInputs(r)
+      const phrases = r.trial?.automation?.excluded ?? []
+      return show(
+        "Verify & share",
+        note(r.title) +
+          omissionFields(phrases) +
+          area("reason", "Explain the decision"),
+        (f) => {
+          const omissions = phrases.map((phrase, i) => {
+            const reason = f["omission" + i].trim()
+            if (reason.length < 8 || reason.length > 300)
+              throw Error("Give each omission a reason of 8–300 characters.")
+            return { phrase, reason }
+          })
+          return api("review", {
+            ...input,
+            approve: true,
+            reason: f.reason,
+            ...(omissions.length ? { omissions } : {}),
+          })
+        },
+        "Confirm decision",
+      )
+    }
     case "reject":
     case "withdraw":
     case "rollback":
       return show(
         {
-          approve: "Verify & share",
           reject: "Reject",
           withdraw: "Withdraw",
           rollback: "Request rollback",
@@ -1262,11 +1289,9 @@ async function click(action, id) {
               )
             : "") +
           area("reason", "Explain the decision"),
-        post(["approve", "reject"].includes(action) ? "review" : action, {
-          ...(action === "approve" ? approvalInputs(r) : toInputs(r)),
-          ...(["approve", "reject"].includes(action)
-            ? { approve: action === "approve" }
-            : {}),
+        post(action === "reject" ? "review" : action, {
+          ...toInputs(r),
+          ...(action === "reject" ? { approve: false } : {}),
         }),
         "Confirm decision",
       )
@@ -1641,7 +1666,9 @@ async function runChecks(form, f) {
   const { id, digest } = form.dataset
   const submit = form.querySelector("button")
   const required =
-    f.required === undefined ? undefined : requiredPhrases(f.required)
+    f.required === undefined
+      ? undefined
+      : requiredPhrases(f.required, form.dataset.restoring === "true")
   const blocked = modal.querySelectorAll(
     "[data-act=approve]:enabled, [data-act=reject], textarea[name=required]",
   )

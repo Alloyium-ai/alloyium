@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises"
 import { assets } from "../src/assets.ts"
 import { actions, dispatch, type Action } from "../src/actions.ts"
 import { example } from "../src/seed.ts"
-import { review, save, submit } from "../src/knowledge.ts"
-import { id, type Member, type Draft, type Space } from "../src/model.ts"
+import { review, rollback, save, submit, withdraw } from "../src/knowledge.ts"
+import { get, id, type Member, type Draft, type Space } from "../src/model.ts"
 import { prepareChecks } from "../src/skill-checks.ts"
 import { projection } from "../src/workspace.ts"
 import { learningWorkflow } from "./learning.ts"
@@ -88,9 +88,7 @@ test("a learned skill goes through independent checks, approval and private corr
   for (const page of pages) expect(await page.pageErrors()).toEqual([])
 })
 
-test("the author can pin a replacement source without losing a withdrawn fork", async ({
-  page,
-}) => {
+async function publishedSkill() {
   const s = example(
     "https://issuer.test",
     ["alex", "reviewer", "editor"].map((username) => ({ username, id: id() })),
@@ -99,7 +97,7 @@ test("the author can pin a replacement source without losing a withdrawn fork", 
   const unit = s.members[0].seats[0].unit
   const contributor = s.grants.find((g) => g.role === "contributor")!
   s.grants.push({ ...contributor, id: id(), member: editor.member })
-  async function publish(draft: Draft) {
+  async function publish(draft: Draft, required: string[] = []) {
     const candidate = submit(
       s,
       { member: draft.owner },
@@ -118,7 +116,10 @@ test("the author can pin a replacement source without losing a withdrawn fork", 
         evidence: "Check all steps against a sample import.",
       },
     )
-    const commit = await prepareChecks(s, reviewer, candidate)()
+    const commit = await prepareChecks(s, reviewer, {
+      ...candidate,
+      required,
+    })()
     const trial = commit(s, reviewer)
     review(s, reviewer, {
       ...candidate,
@@ -128,7 +129,6 @@ test("the author can pin a replacement source without losing a withdrawn fork", 
     })
     return candidate.id
   }
-  // An independently published source revision retires its dependent fork.
   dispatch(s, author, "task", { title: "Rehearse the import", unit })
   const steps = ["Compare checksums", "Verify row counts"]
   dispatch(s, author, "finish", {
@@ -137,6 +137,14 @@ test("the author can pin a replacement source without losing a withdrawn fork", 
     procedure: { title: "Import procedure", steps },
   })
   const source = await publish(s.drafts.at(-1)!)
+  return { s, author, reviewer, editor, steps, source, publish }
+}
+
+test("the author can pin a replacement source without losing a withdrawn fork", async ({
+  page,
+}) => {
+  const { s, author, editor, steps, source, publish } = await publishedSkill()
+  // An independently published source revision retires its dependent fork.
   const fork = save(s, editor, {
     parent: source,
     kind: "skill",
@@ -195,4 +203,63 @@ test("the author can pin a replacement source without losing a withdrawn fork", 
     false,
   )
   expect(await page.pageErrors()).toEqual([])
+})
+
+test("a restored skill requires a separate reason for omitting a withdrawn revision's phrase", async ({
+  page,
+}) => {
+  const { s, author, reviewer, steps, source, publish } = await publishedSkill()
+  const phrase = "Notify the old import team"
+  const original = get(s.releases, source)
+  const next = save(s, author, {
+    parent: source,
+    title: original.title,
+    kind: "skill",
+    body: [...steps, phrase].join("\n"),
+    refs: [],
+  })
+  const latest = await publish(next, [phrase])
+  withdraw(s, author, {
+    id: latest,
+    digest: get(s.releases, latest).digest,
+    reason: "The team no longer handles imports.",
+  })
+  const pending = rollback(s, author, {
+    id: source,
+    digest: original.digest,
+    reviewer: reviewer.member,
+    reason: "Restore the earlier import steps.",
+  })
+  await visit(page, s, get(s.members, reviewer.member))
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  await button("Review").click()
+  await button("Run checks").click()
+  const dialog = page.getByRole("dialog")
+  await expect(
+    dialog.getByRole("heading", { name: "Excluded phrases" }),
+  ).toBeVisible()
+  await expect(dialog.getByText(phrase, { exact: true })).toBeVisible()
+  await button("Verify & share").click()
+  await dialog
+    .getByLabel("Explain the decision")
+    .fill("Verified the restored steps.")
+  const field = dialog.getByRole("textbox", {
+    name: "Reason for omitting “" + phrase + "”",
+    exact: true,
+  })
+  await button("Confirm decision").click()
+  await expect(field).toHaveJSProperty("required", true)
+  expect(get(s.releases, pending.id).status).toBe("review")
+  const reason = "The retired team no longer accepts notifications."
+  await field.fill(reason)
+  const request = page.waitForRequest("**/api/review")
+  await button("Confirm decision").click()
+  await expect(dialog).toBeHidden()
+  const omissions = [{ phrase, reason }]
+  expect((await request).postDataJSON().omissions).toEqual(omissions)
+  expect(get(s.releases, pending.id)).toMatchObject({
+    status: "active",
+    omissions,
+  })
 })

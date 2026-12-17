@@ -34,7 +34,7 @@ export const runChecks = z.strictObject({
         .max(100)
         .regex(/^[^\p{Cc}]+$/u),
     )
-    .max(8)
+    .max(40)
     .refine(distinct)
     .optional(),
 })
@@ -120,6 +120,23 @@ function restorationBaseline(s: Space, r: Release) {
   )
     return get(s.releases, r.restoredFrom)
 }
+// Compare only with the same skill's latest publication. Restoring an older
+// version must never silently discard later safeguards.
+function priorPhrases(s: Space, r: Release) {
+  const trial = latest(s, r.parent)
+  if (
+    !trial?.passed ||
+    !trial.automation ||
+    !r.parent ||
+    trial.digest !== get(s.releases, r.parent).digest
+  )
+    return
+  return [...trial.automation.inherited, ...trial.automation.required]
+}
+function excluded(previous: string[], phrases: string[]) {
+  const kept = new Set(phrases.map(normalize))
+  return previous.filter((phrase) => !kept.has(normalize(phrase)))
+}
 export function checksCurrent(s: Space, r: Release) {
   const trial = latest(s, r.id),
     meta = trial?.automation
@@ -136,6 +153,20 @@ export function checksCurrent(s: Space, r: Release) {
   )
     return false
   const phrases = [...meta.inherited, ...meta.required]
+  if (meta.restorationBaseline) {
+    const previous = priorPhrases(s, r)
+    if (
+      !previous ||
+      !meta.excluded ||
+      digest(meta.excluded) !== digest(excluded(previous, phrases))
+    )
+      return false
+    if (
+      r.status === "verified" &&
+      digest(r.omissions?.map((o) => o.phrase) ?? []) !== digest(meta.excluded)
+    )
+      return false
+  }
   const replay = procedureChecks(r, phrases)
   if (!replay.every((c) => c.pass)) return false
   const names = replay.map((c) => c.name)
@@ -177,6 +208,13 @@ function plan(s: Space, a: Actor, q: Request) {
     )
   }
   const phrases = [...inherited, ...required]
+  const previousPhrases = baseline ? priorPhrases(s, r) : []
+  must(previousPhrases, "The withdrawn release needs a recorded trial", 422)
+  must(
+    excluded(required, previousPhrases).length <= 8,
+    "Add at most eight new phrases per review",
+    422,
+  )
   must(
     (!!r.learning || !required.length) &&
       distinct(phrases) &&
@@ -191,6 +229,7 @@ function plan(s: Space, a: Actor, q: Request) {
     required,
     inherited,
     restorationBaseline: baseline?.id,
+    excluded: baseline ? excluded(previousPhrases, phrases) : undefined,
     suite: suite(r, phrases),
   }
   const key = digest([
@@ -246,10 +285,17 @@ export function prepareChecks(s: Space, a: Actor, q: Request) {
         automation: { ...meta, checksum: "" },
       }
       trial.automation!.checksum = checksum(trial)
+      const prior = latest(current, r.id)?.automation
       current.trials.push(trial)
-      if (!passed && r.status === "verified") {
+      if (
+        r.status === "verified" &&
+        (!passed ||
+          prior?.restorationBaseline !== meta.restorationBaseline ||
+          digest(prior?.excluded ?? []) !== digest(meta.excluded ?? []))
+      ) {
         r.status = "review"
         delete r.verified
+        delete r.omissions
         delete r.decision
         delete r.decided
       }

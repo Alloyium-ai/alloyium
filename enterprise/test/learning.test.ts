@@ -68,10 +68,15 @@ function setup() {
     q: { id: string; digest: string },
     required?: string[],
   ) => (await dispatch(s, b, "runChecks", { ...q, required })) as Trial
-  const accept = (q: { id: string; digest: string }, trialId?: string) =>
+  const accept = (
+    q: { id: string; digest: string },
+    trialId?: string,
+    omissions?: { phrase: string; reason: string }[],
+  ) =>
     review(s, b, {
       ...q,
       trialId,
+      omissions,
       approve: true,
       reason: "Verified independently",
     })
@@ -373,10 +378,17 @@ test("restore after withdrawal keeps access limits and drops the withdrawn versi
   assert.deepEqual(trial.automation?.inherited, ["Check the backup"])
   assert.equal(trial.automation?.restorationBaseline, v1.id)
   assert.equal(report(s, a, scope.unit).at(-1)?.learning.regressionsBlocked, 0)
+  const omissions = [
+    {
+      phrase: "Delete the staging table",
+      reason: "Deletion destroys the staging records.",
+    },
+  ]
   reviewer.denies.push(v1.id)
-  assert.throws(() => accept(restored, trial.id))
+  assert.throws(() => accept(restored, trial.id, omissions))
   reviewer.denies = []
-  accept(restored, trial.id)
+  assert.throws(() => accept(restored, trial.id), /Explain each omitted/)
+  accept(restored, trial.id, omissions)
   assert.ok(canRead(s, b, r))
   assert.ok(!canRead(s, b, v1) && !canRead(s, b, get(s.releases, v2.id)))
 })
@@ -512,7 +524,22 @@ test("withdrawal during restoration invalidates old trials and rechecks access t
   const after = await checks(restore)
   assert.deepEqual(after.automation?.inherited, ["Check the backup"])
   assert.equal(after.automation?.restorationBaseline, v1.id)
-  accept(restore, after.id)
+  assert.deepEqual(after.automation?.excluded, [
+    "Compare row counts",
+    "Replay missing records",
+  ])
+  assert.throws(() =>
+    accept(restore, after.id, [
+      { phrase: "Compare row counts", reason: "Only one decision recorded." },
+    ]),
+  )
+  const kept = await checks(restore, [
+    "Compare row counts",
+    "Replay missing records",
+  ])
+  assert.deepEqual(kept.automation?.excluded, [])
+  assert.throws(() => accept(restore, after.id))
+  accept(restore, kept.id)
   const restored = get(s.releases, restore.id)
   assert.ok(canRead(s, b, restored))
   assert.equal(restored.parent, v3.id)
@@ -549,9 +576,43 @@ test("recovery to v1 excludes a harmful requirement introduced in v2 and carried
   assert.ok(trial.passed)
   assert.deepEqual(trial.automation?.inherited, ["Replay missing records"])
   assert.equal(trial.automation?.restorationBaseline, q.id)
-  assert.ok(!JSON.stringify(trial).includes(harmful))
+  assert.ok(!trial.cases.some((c) => c.name.includes(harmful)))
+  assert.deepEqual(trial.automation?.excluded, [harmful])
   assert.equal(report(s, a, unit).at(-1)?.learning.regressionsBlocked, 0)
-  accept(restore, trial.id)
+  const omissions = [
+    { phrase: harmful, reason: "Preserve staged rows for recovery" },
+  ]
+  assert.throws(() => accept(restore, trial.id))
+  assert.throws(() =>
+    accept(restore, trial.id, [
+      { ...omissions[0], phrase: "Different phrase" },
+    ]),
+  )
+  assert.throws(() =>
+    accept(restore, trial.id, [
+      { ...omissions[0], reason: "password=privatevalue" },
+    ]),
+  )
+  const approve = {
+    ...restore,
+    trialId: trial.id,
+    approve: true,
+    reason: "Recover the earlier procedure",
+  }
+  assert.throws(() =>
+    dispatch(s, b, "review", {
+      ...approve,
+      omissions: [{ phrase: harmful, reason: "" }],
+    }),
+  )
+  dispatch(s, b, "review", { ...approve, omissions })
+  assert.deepEqual(get(s.releases, restore.id).omissions, omissions)
+  assert.ok(
+    s.events.some(
+      (e) =>
+        e.ref === restore.id && e.action.startsWith("restoration.omissions."),
+    ),
+  )
   const restored = get(s.releases, restore.id)
   assert.ok(canRead(s, b, restored))
   assert.equal(restored.body, v1.body)
@@ -561,4 +622,54 @@ test("recovery to v1 excludes a harmful requirement introduced in v2 and carried
   assert.deepEqual((await checks(next)).automation?.inherited, [
     "Replay missing records",
   ])
+})
+
+test("a withdrawal between verification and publication needs a fresh omission decision", async () => {
+  const { s, a, b, q, accept, propose, checks, unit, publisher } = setup()
+  accept(q, (await checks(q)).id)
+  const v2 = propose(
+    save(s, a, {
+      parent: q.id,
+      title: procedure.title,
+      body: procedure.steps.join("\n") + "\nCompare backup counts",
+      kind: "skill",
+      refs: [],
+    }),
+  )
+  const phrase = "Check the backup"
+  accept(v2, (await checks(v2, [phrase])).id)
+  s.split = true
+  s.grants.push({
+    id: id(),
+    role: "publisher",
+    unit,
+    member: publisher.member,
+    by: "bootstrap",
+    source: "test",
+    approved: "bootstrap",
+    expires: Date.now() + 60000,
+  })
+  get(s.members, publisher.member).seats.push({ unit, groups: [], jobs: [] })
+  const restore = rollback(s, a, {
+    ...q,
+    reviewer: b.member,
+    reason: "Return to previous procedure",
+  })
+  const old = await checks(restore)
+  accept(restore, old.id)
+  const r = get(s.releases, restore.id)
+  assert.equal(r.status, "verified")
+  withdraw(s, a, { ...v2, reason: "Retire the second version" })
+  assert.throws(() => publish(s, publisher, { ...restore, trialId: old.id }))
+  const fresh = await checks(restore)
+  assert.equal(r.status, "review")
+  assert.deepEqual(fresh.automation?.excluded, [phrase])
+  assert.throws(() => publish(s, publisher, { ...restore, trialId: fresh.id }))
+  assert.throws(() => accept(restore, fresh.id))
+  accept(restore, fresh.id, [
+    { phrase, reason: "Step one already requires this check." },
+  ])
+  assert.equal(r.status, "verified")
+  publish(s, publisher, { ...restore, trialId: fresh.id })
+  assert.equal(r.status, "active")
 })
