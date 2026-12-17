@@ -1,0 +1,237 @@
+import { z } from "zod"
+import {
+  audit,
+  conflict,
+  digest,
+  get,
+  id,
+  key,
+  must,
+  safeBody,
+  type Actor,
+  type Release,
+  type Space,
+  type Trial,
+} from "./model.ts"
+import { reviewable } from "./policy.ts"
+import { distinct, normalize } from "./learning.ts"
+import {
+  checkRecipe,
+  recipe,
+  recipeCaseNames,
+  recipeSuiteDigest,
+} from "./recipe-checks.ts"
+
+export const runChecks = z.strictObject({
+  id: key,
+  digest: key,
+  required: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(3)
+        .max(100)
+        .regex(/^[^\p{Cc}]+$/u),
+    )
+    .max(8)
+    .refine(distinct)
+    .optional(),
+})
+type Request = z.infer<typeof runChecks>
+type Result = { name: string; pass: boolean }
+const version = "alloyium-checks/1"
+export const automatic = (r: Release) => !!r.learning || r.kind === "script"
+const usesRecipe = (r: Release) =>
+  r.kind === "script" || r.learning?.source === "report"
+function matchesRecipe(s: Space, r: Release) {
+  if (!usesRecipe(r)) return true
+  const dep = r.learning?.dependency
+  const target =
+    r.kind === "script"
+      ? r
+      : dep && r.refs.includes(dep) && s.releases.find((x) => x.id === dep)
+  return !!target && target.kind === "script" && target.body === recipe
+}
+const latest = (s: Space, candidate?: string) =>
+  candidate ? s.trials.findLast((t) => t.candidate === candidate) : undefined
+export function canCheck(s: Space, a: Actor, r: Release) {
+  return (
+    automatic(r) &&
+    (r.status === "review" || r.status === "verified") &&
+    reviewable(s, a, { ...r, status: "review" })
+  )
+}
+
+// Replay the completed procedure as an ordered subsequence. Additional
+// safeguards can be inserted anywhere. Checking fidelity to recorded steps
+// cannot establish that prose is correct; that judgment stays with the reviewer.
+function procedureChecks(r: Release, phrases: string[]): Result[] {
+  if (!r.learning) return []
+  const lines = r.body.split(/\r?\n/).map(normalize).filter(Boolean)
+  const hashes = lines.map((x) => digest(x))
+  let cursor = 0
+  const cases = r.learning.checkpoints.map((checkpoint, i) => {
+    const pos = hashes.indexOf(checkpoint, cursor)
+    if (pos !== -1) cursor = pos + 1
+    return {
+      name: "Recorded step " + (i + 1) + " in sequence",
+      pass: pos !== -1,
+    }
+  })
+  return [
+    {
+      name: "2–32 distinct steps, each 3–240 characters",
+      pass:
+        lines.length >= 2 &&
+        lines.length <= 32 &&
+        distinct(lines) &&
+        lines.every((x) => x.length >= 3 && x.length <= 240),
+    },
+    ...cases,
+    ...phrases.map((phrase) => ({
+      name: "Required phrase: " + phrase,
+      pass: lines.some((x) => x.includes(normalize(phrase))),
+    })),
+  ]
+}
+
+function suite(r: Release, phrases: string[]) {
+  return digest({
+    version,
+    learning: r.learning,
+    phrases,
+    recipe: usesRecipe(r) ? recipeSuiteDigest : undefined,
+  })
+}
+function proof(t: Trial) {
+  return digest({ ...t, automation: { ...t.automation, proof: undefined } })
+}
+export function checksCurrent(s: Space, r: Release) {
+  const trial = latest(s, r.id),
+    meta = trial?.automation
+  if (
+    !automatic(r) ||
+    !matchesRecipe(s, r) ||
+    !trial?.passed ||
+    !meta ||
+    trial.by !== r.reviewer ||
+    trial.digest !== r.digest ||
+    meta.runner !== version ||
+    meta.proof !== proof(trial)
+  )
+    return false
+  const phrases = [...meta.inherited, ...meta.required]
+  const names = procedureChecks(r, phrases).map((c) => c.name)
+  if (usesRecipe(r)) names.push(...recipeCaseNames)
+  return (
+    meta.suite === suite(r, phrases) &&
+    trial.cases.length === names.length &&
+    trial.cases.every((c, i) => c.name === names[i] && c.pass)
+  )
+}
+
+function plan(s: Space, a: Actor, q: Request) {
+  const r = get(s.releases, q.id)
+  must(canCheck(s, a, r))
+  must(matchesRecipe(s, r), "Submit the current bundled recipe for review", 422)
+  conflict(r.digest === q.digest)
+  const before = latest(s, r.id)
+  // A fork is a different skill. Do not import the originating team's
+  // private reviewer annotations into it.
+  const previous =
+    r.parent && get(s.releases, r.parent).logical === r.logical
+      ? latest(s, r.parent)
+      : undefined
+  const parent = previous?.automation
+  const inherited = parent ? [...parent.inherited, ...parent.required] : []
+  const required = q.required ?? before?.automation?.required ?? []
+  if (r.status === "verified") {
+    // Refreshes may never weaken an already approved review.
+    conflict(
+      !checksCurrent(s, r) &&
+        digest(required) === digest(before?.automation?.required ?? []),
+    )
+  }
+  const phrases = [...inherited, ...required]
+  must(
+    (!!r.learning || !required.length) &&
+      distinct(phrases) &&
+      phrases.length <= 40,
+    "Use distinct phrases and keep all inherited checks",
+    422,
+  )
+  for (const phrase of required) safeBody(phrase)
+  const runner = version
+  const meta = { runner, required, inherited, suite: suite(r, phrases) }
+  const key = digest([
+    s.id,
+    s.epoch,
+    a.member,
+    r.id,
+    r.digest,
+    r.status,
+    before?.id,
+    previous?.id,
+    meta,
+  ])
+  return {
+    r,
+    previous,
+    key,
+    meta,
+    steps: procedureChecks(r, phrases),
+    recipe: usesRecipe(r),
+  }
+}
+
+// The server prepares and commits in separate, authorized transactions. The
+// synthetic runner never receives a tenant, reviewer notes or expected answers.
+export function prepareChecks(s: Space, a: Actor, q: Request) {
+  const first = plan(s, a, q)
+  return async () => {
+    const results = first.recipe
+      ? [...first.steps, ...(await checkRecipe())]
+      : first.steps
+    return (current: Space, reviewer: Actor) => {
+      const { r, previous, key, meta } = plan(current, reviewer, q)
+      conflict(first.key === key)
+      const cases = results.map((c) => ({
+        ...c,
+        base: previous?.cases.find((old) => old.name === c.name)?.pass,
+      }))
+      const passed = cases.length > 0 && cases.every((c) => c.pass)
+      const trial: Trial = {
+        id: id(),
+        by: reviewer.member,
+        candidate: r.id,
+        digest: r.digest,
+        cases,
+        passed,
+        at: Date.now(),
+        evidence:
+          cases.filter((c) => c.pass).length +
+          " of " +
+          cases.length +
+          " checks passed.",
+        automation: { ...meta, proof: "" },
+      }
+      trial.automation!.proof = proof(trial)
+      current.trials.push(trial)
+      if (!passed && r.status === "verified") {
+        r.status = "review"
+        delete r.verified
+        delete r.decision
+        delete r.decided
+      }
+      audit(
+        current,
+        reviewer,
+        passed ? "evaluation.passed" : "evaluation.failed",
+        r.id,
+        r.scope.responsible,
+      )
+      return trial
+    }
+  }
+}

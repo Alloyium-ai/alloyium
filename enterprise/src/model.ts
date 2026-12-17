@@ -111,7 +111,15 @@ export interface Actor {
   member: string
   delegation?: Delegation
 }
+// Only the system records provenance. The source task, private outcome and
+// execution inputs stay out of the submitted snapshot.
+export interface Learning {
+  source: "task" | "report"
+  checkpoints: string[]
+  dependency?: string
+}
 export interface Content {
+  learning?: Learning
   title: string
   body: string
   kind: Kind
@@ -128,6 +136,7 @@ export interface Draft extends Content {
   origin?: string
 }
 export interface Snapshot extends Content {
+  restoredFrom?: string
   id: string
   logical: string
   owner: string
@@ -142,7 +151,12 @@ export interface Release extends Snapshot {
   decided?: number
   digest: string
   status:
-    "review" | "verified" | "active" | "rejected" | "withdrawn" | "superseded"
+    | "review"
+    | "verified"
+    | "active"
+    | "rejected"
+    | "withdrawn"
+    | "superseded"
   decision?: string
   verified?: number
   published?: number
@@ -194,6 +208,8 @@ export interface Schedule {
   epoch: number
 }
 export interface Receipt {
+  beforeMinutes?: number
+  afterMinutes?: number
   outcome?: string
   id: string
   by: string
@@ -206,11 +222,18 @@ export interface Receipt {
   run?: string
 }
 export interface Trial {
+  automation?: {
+    runner: string
+    suite: string
+    required: string[]
+    inherited: string[]
+    proof: string
+  }
   id: string
   by: string
   candidate: string
   digest: string
-  cases: { name: string; base: boolean; pass: boolean }[]
+  cases: { name: string; base?: boolean; pass: boolean }[]
   evidence: string
   passed: boolean
   at: number

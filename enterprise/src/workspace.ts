@@ -36,6 +36,9 @@ import {
   under,
 } from "./policy.ts"
 import { recipe } from "./knowledge.ts"
+import { canLearn, learnTask, procedure } from "./learning.ts"
+import { automatic, canCheck, checksCurrent } from "./skill-checks.ts"
+import { learningMetrics } from "./learning-metrics.ts"
 
 const developmentFields = {
   development_mode: z.enum(["self", "queued"]).optional(),
@@ -102,6 +105,7 @@ export const workspace = {
           "compute.read",
           "script.run",
           "task.complete",
+          "learning.propose",
         ]),
       )
       .min(1),
@@ -111,6 +115,7 @@ export const workspace = {
   task: z.strictObject(taskFields),
   taskSettings: z.strictObject({ id: key, ...developmentFields }),
   finish: z.strictObject({
+    procedure: procedure.optional(),
     id: key,
     result: label,
     cancel: z.boolean().default(false),
@@ -314,6 +319,7 @@ export function report(
       firstPublished: [...initial.values()].filter((t) => t >= start && t < end)
         .length,
       quality,
+      learning: learningMetrics(s, a, unit, start, end),
       ...(reuse
         ? adoption(
             stock.map((r) => r.logical),
@@ -343,6 +349,10 @@ export function projection(s: Space, a: Actor, text = "") {
       published: r.published,
       visibility: r.scope.visibility,
       project: r.project,
+      learning: r.learning && {
+        source: r.learning.source,
+        dependency: r.learning.dependency,
+      },
     }))
   const drafts = s.drafts.filter((d) => privateRead(s, a, d) && match(d))
   if (a.delegation) {
@@ -383,11 +393,19 @@ export function projection(s: Space, a: Actor, text = "") {
         r.owner === m.id ||
         reviewable(s, a, r) ||
         (r.status === "verified" &&
+          canCheck(s, a, r) &&
+          !checksCurrent(s, r)) ||
+        (r.status === "verified" &&
+          (!r.learning ||
+            !r.parent ||
+            canRead(s, a, get(s.releases, r.parent))) &&
           has(s, a, "release.activate", r.scope.responsible)),
     )
     .map((r) => ({
       ...r,
       trial: s.trials.findLast((t) => t.candidate === r.id),
+      automatic: automatic(r),
+      checksCurrent: checksCurrent(s, r),
     }))
   const reviewUnits = (member: Space["members"][number]) => {
     if (
@@ -437,6 +455,7 @@ export function projection(s: Space, a: Actor, text = "") {
     id: s.id,
     name: s.name,
     me: m.id,
+    canLearn: canLearn(s, a),
     epoch: s.epoch,
     units,
     people,
@@ -473,6 +492,7 @@ export function operate(s: Space, a: Actor, q: Request) {
     const t = get(s.tasks, q.id)
     must(
       t.owner === a.member &&
+        teammate(s, { member: a.member }, t.unit) &&
         (!a.delegation ||
           (a.delegation.task === t.id &&
             ceiling(s, a, "task.complete", t.unit))) &&
@@ -480,6 +500,10 @@ export function operate(s: Space, a: Actor, q: Request) {
     )
     conflict(["open", "running"].includes(t.state))
     safeBody(q.result)
+    if (q.procedure) {
+      must(!q.cancel, "Cancelled tasks cannot propose a skill", 422)
+      learnTask(s, a, t, q.procedure)
+    }
     t.state = q.cancel ? "cancelled" : "done"
     t.result = q.result
     audit(s, a, "task." + t.state, t.id, t.unit)
@@ -590,6 +614,12 @@ export function operate(s: Space, a: Actor, q: Request) {
     }
     case "delegate": {
       const t = get(s.tasks, q.task)
+      must(
+        !q.actions.includes("learning.propose") ||
+          q.actions.includes("task.complete"),
+        "Allow task completion before skill proposals",
+        422,
+      )
       must(
         t.owner === who.id &&
           t.agent &&

@@ -52,6 +52,42 @@ A private draft has an owner and a whole-content revision. A submission freezes 
 
 Data access is re-evaluated on requests, tool calls and delivery. The portal refreshes every four seconds. Previously downloaded material cannot be recalled from an external recipient. The isolated source profile has no public exports of knowledge and no general-purpose shell.
 
+## Learning from completed work
+
+1. In the signed-in workspace, create a task as **alex**. Open the task, enter the outcome and expand **Save a reusable skill**. Provide a separate title and 2–12 distinct steps of 3–240 characters each. Keep customer data and credentials out of those fields. Completing a plain task without steps creates no suggestion.
+2. Open **Agent Brain → Private**. Review the suggestion and add safeguards on separate lines. The task title, result and source ID stay out of the submitted release. A second completion with the same ordered steps and dependency does not overwrite edits or add another draft.
+3. Submit the procedure with evidence, an audience and an independent verifier. In a separate browser profile as **reviewer**, open the assignment and choose **Run checks**. A verifier may also require up to eight distinct phrases per review, with a total of 40 across the revision history. A missing phrase fails the check. For a trial, require a phrase absent from the steps, inspect the failure, then correct the requirement and rerun.
+4. Review the procedure itself. Automated checks compare normalized steps against the original sequence and test reviewer requirements. They cannot establish that following arbitrary instructions will succeed. The reviewer must judge those instructions and explicitly approve or reject the exact revision. A separate publisher is required when split publication is enabled.
+5. Use the published skill on another task. On completion, choose **Feedback**. Successful reuse can include a pair of measured durations in minutes. **Needs correction** creates one private draft for the original author. It contains the approved content without the consumer's task text or notes.
+
+When improving a procedure, keep the recorded steps in order and add instructions on separate lines. A failed procedure requires a body change. Previously approved requirements follow a revision, including a restoration of older content. A fork retains a dependency on its source and gets a separate review. If the original steps themselves are wrong, withdraw the unsafe skill and record a new successful procedure. A new draft must go through review before anyone can reuse it.
+
+### Agent capture and executable evidence
+
+An agent needs both `task.complete` and `learning.propose` on its assignment to include a procedure in a signed `finish` request. This is an example request body for that operation.
+
+```json
+{
+  "id": "TASK_ID",
+  "result": "Rehearsal completed",
+  "procedure": {
+    "title": "Resume a paused import",
+    "steps": ["Check the last committed row", "Skip existing records", "Reconcile the totals"]
+  }
+}
+```
+
+The owner receives a private draft. The agent receives no new read, review or publication rights. No model key is needed. A successful run of the approved blocker report can also produce a private skill automatically for its operator. Delegated runs require the same proposal grant. Only the reusable operation and dependency are captured. Board rows, prompts and execution output stay out of the draft.
+
+For the bundled script and skills derived from its report, **Run checks** also executes the pinned recipe in a restricted subprocess against eight synthetic boards. The grader keeps expected outputs separate. Inputs cover open, completed, duplicate, inbound, unrelated, missing and multiple prerequisites, plus an entirely completed board. A crashed runner cannot pass a missing-dependency test. The workspace never executes a submitted free-text skill or arbitrary script.
+
+### API and upgrade notes
+
+- `POST /api/runChecks` accepts `id`, `digest` and optional `required` phrases for a generated skill. Omission retains the current reviewer's additions. An empty list clears only those additions. Signed delegates cannot call this endpoint.
+- Use the latest passing trial's `id` as `trialId` on `review` approval and on `publish` for scripts and learned skills. These records require automatically generated evidence. Existing ordinary drafts retain the reviewer-recorded `evaluate` flow. Existing published items remain available. Pending script approvals must run the new suite.
+- The server checks the candidate, evaluator, dependencies and access again when recording results. Checks that race a revision, authorization change or newer result cannot overwrite it. A stale verified item must be rechecked by its verifier before activation.
+- Feedback accepts paired `beforeMinutes` and `afterMinutes` from 1 to 10,080 for successful skills. **Insights** reports the first submitted learned skills, automated coverage of skill and script submissions, revisions blocked by regressions and published improvements by responsible unit. A rollback is excluded from improvements. Reuse success counts independent feedback only. Time saved is a self-reported net difference for timed successes. Missing measurements stay unknown. Both consuming and responsible units require reuse access.
+
 ## Agents and MCP
 
 Generate a unique Ed25519 pair per agent in a protected directory outside the source tree. Register only its public key under Agents.

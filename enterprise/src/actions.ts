@@ -14,7 +14,9 @@ import {
 import { workspace, operate } from "./workspace.ts"
 import { code, descriptors } from "./compute.ts"
 import { live } from "./policy.ts"
+import { prepareChecks, runChecks } from "./skill-checks.ts"
 export const actions = {
+  runChecks,
   ...knowledge,
   ...workspace,
   ask: z.strictObject({ question: z.string().trim().min(2).max(1200) }),
@@ -35,6 +37,10 @@ export function dispatch(s: Space, a: Actor, op: Action, body: unknown) {
       return submit(s, a, actions.submit.parse(body))
     case "evaluate":
       return evaluate(s, a, actions.evaluate.parse(body))
+    case "runChecks":
+      return prepareChecks(s, a, runChecks.parse(body))().then((commit) =>
+        commit(s, a),
+      )
     case "review":
       return review(s, a, actions.review.parse(body))
     case "withdraw":
@@ -45,7 +51,17 @@ export function dispatch(s: Space, a: Actor, op: Action, body: unknown) {
       return rollback(s, a, actions.rollback.parse(body))
     case "feedback": {
       const q = actions.feedback.parse(body)
-      return receipt(s, a, q.id, q.task, q.ok, q.basis)
+      return receipt(
+        s,
+        a,
+        q.id,
+        q.task,
+        q.ok,
+        q.basis,
+        undefined,
+        q.beforeMinutes,
+        q.afterMinutes,
+      )
     }
     case "code": {
       const q = actions.code.parse(body)

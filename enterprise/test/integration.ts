@@ -11,7 +11,8 @@ import { setTimeout as wait } from "node:timers/promises"
 import { example } from "../src/seed.ts"
 import { access, connect, transaction, scoped, tenants } from "../src/store.ts"
 import { get, id, must } from "../src/model.ts"
-import { submit, evaluate, review } from "../src/knowledge.ts"
+import { dispatch } from "../src/actions.ts"
+import { submit, review } from "../src/knowledge.ts"
 import { operate } from "../src/workspace.ts"
 import { catalogDigest } from "../src/compute.ts"
 import { envelope } from "../src/agent.ts"
@@ -47,14 +48,11 @@ const candidate = submit(s, a, {
   reviewer: b.member,
   evidence: "Known fixture with one blocker",
 })
-evaluate(s, b, {
-  ...candidate,
-  cases: [{ name: "isolated", base: true, pass: true }],
-  evidence: "Expected result reproduced",
-})
+await dispatch(s, b, "runChecks", candidate)
 review(s, b, {
   ...candidate,
   approve: true,
+  trialId: s.trials.at(-1)?.id,
   reason: "Pinned read recipe matched",
 })
 const { privateKey, publicKey } = generateKeyPairSync("ed25519", {
@@ -82,6 +80,8 @@ const delegation = (
     minutes: 10,
     task,
     actions: [
+      "learning.propose",
+      "task.complete",
       "compute.read",
       "script.run",
       "knowledge.read",
@@ -182,6 +182,20 @@ try {
     blocked: [{ task: 1, by: [2] }],
   })
   assert.ok(status.evidence_ref)
+  await access(
+    db,
+    s.id,
+    (space) => {
+      const discoveries = space.drafts.filter(
+        (d) => d.learning?.source === "report",
+      )
+      assert.equal(discoveries.length, 1)
+      assert.equal(discoveries[0].owner, b.member)
+      assert.deepEqual(discoveries[0].refs, [candidate.id])
+      assert.ok(!JSON.stringify(discoveries).includes("epic_id"))
+    },
+    false,
+  )
   console.log("Signed agent replay defense and end-to-end MCP read passed")
   const key = Buffer.from(id().replaceAll("-", ""))
   const data = await backup(db, s.id, key)

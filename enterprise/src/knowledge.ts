@@ -1,6 +1,7 @@
 import { outcomes } from "./metrics.ts"
+import { automatic, checksCurrent } from "./skill-checks.ts"
 import { z } from "zod"
-import { readFileSync } from "node:fs"
+import { recipe } from "./recipe-checks.ts"
 import {
   audit,
   bump,
@@ -33,10 +34,7 @@ import {
   reviewable,
   under,
 } from "./policy.ts"
-export const recipe = readFileSync(
-  new URL("./blockers.mjs", import.meta.url),
-  "utf8",
-)
+export { recipe }
 const note = z.string().trim().min(8).max(3000)
 export const knowledge = {
   save: z.strictObject({
@@ -68,12 +66,13 @@ export const knowledge = {
       .max(80),
   }),
   review: z.strictObject({
+    trialId: key.optional(),
     id: key,
     digest: key,
     approve: z.boolean(),
     reason: note,
   }),
-  publish: z.strictObject({ id: key, digest: key }),
+  publish: z.strictObject({ id: key, digest: key, trialId: key.optional() }),
   withdraw: z.strictObject({ id: key, digest: key, reason: note }),
   rollback: z.strictObject({
     id: key,
@@ -82,6 +81,8 @@ export const knowledge = {
     reviewer: key,
   }),
   feedback: z.strictObject({
+    beforeMinutes: z.int().min(1).max(10080).optional(),
+    afterMinutes: z.int().min(1).max(10080).optional(),
     id: key,
     task: key,
     ok: z.boolean(),
@@ -105,10 +106,17 @@ export function save(s: Space, a: Actor, q: z.infer<typeof knowledge.save>) {
   if (parent) must(canRead(s, a, parent) && q.kind === parent.kind)
   must(q.kind === "script" || !q.project)
   for (const ref of q.refs) must(canRead(s, a, get(s.releases, ref)))
-  const { title, body, kind, refs, project } = q
+  const { title, body, kind, project } = q
+  const refs = [...q.refs]
+  if (parent?.learning && parent.owner !== m.id && !refs.includes(parent.id)) {
+    must(refs.length < 32, "Leave room for the original procedure", 422)
+    // A fork stays dependent on the release it was adapted from.
+    refs.push(parent.id)
+  }
   const content = { title, body, kind, refs, project }
   const d = {
     ...content,
+    learning: old?.learning ?? parent?.learning,
     origin: old?.origin,
     id: old?.id ?? id(),
     owner: m.id,
@@ -126,6 +134,7 @@ export function submit(
   s: Space,
   a: Actor,
   q: z.infer<typeof knowledge.submit>,
+  restoredFrom?: string,
 ) {
   human(s, a)
   const d = get(s.drafts, q.draft),
@@ -155,11 +164,40 @@ export function submit(
       ),
   )
   safeBody(q.evidence)
+  if (d.learning) {
+    // A revision must not shed its recorded dependency or evade the last
+    // published checks by resubmitting the original private suggestion.
+    const last = s.releases.findLast(
+      (r) => r.logical === d.logical && r.published,
+    )
+    must(
+      !last || d.parent === last.id,
+      "Revise the latest published skill instead",
+      422,
+    )
+    if (d.parent) {
+      const prior = get(s.releases, d.parent)
+      must(
+        (prior.logical === d.logical || d.refs.includes(prior.id)) &&
+          canRead(s, a, prior) &&
+          canRead(s, { member: q.reviewer }, prior) &&
+          covers(s, prior.scope, p),
+        "Keep the previous procedure accessible to the author, verifier and audience",
+        422,
+      )
+    }
+    must(
+      !d.learning.dependency || d.refs.includes(d.learning.dependency),
+      "Keep the release used by the original procedure",
+      422,
+    )
+  }
   if (d.origin?.startsWith("feedback/") && d.parent) {
     const previous = get(s.releases, d.parent)
     must(
       previous.status === "active" &&
         canRead(s, a, previous) &&
+        (!d.learning || previous.body.trim() !== d.body.trim()) &&
         (previous.body !== d.body ||
           previous.title !== d.title ||
           digest(previous.refs) !== digest(d.refs)),
@@ -186,6 +224,8 @@ export function submit(
   })
   const { title, kind, body, refs, project, logical, owner, parent } = d
   const snapshot: Snapshot = {
+    restoredFrom,
+    learning: d.learning,
     id: id(),
     title,
     kind,
@@ -218,6 +258,7 @@ export function evaluate(
   const r = get(s.releases, q.id)
   must(reviewable(s, a, r))
   conflict(r.digest === q.digest)
+  must(!automatic(r), "Use Run checks for this revision", 422)
   safeBody(q.evidence)
   const passed =
     q.cases.every((c) => c.pass) &&
@@ -270,6 +311,15 @@ function retire(
       retire(s, dep, "withdrawn", a)
 }
 function activate(s: Space, a: Actor, r: Release) {
+  const author = { member: r.owner }
+  must(
+    r.verified &&
+      r.decision &&
+      reviewable(s, { member: r.reviewer }, { ...r, status: "review" }) &&
+      has(s, author, "candidate.submit", r.scope.responsible, r.id) &&
+      has(s, author, "candidate.submit", r.scope.unit, r.id) &&
+      r.refs.every((ref) => canRead(s, author, get(s.releases, ref))),
+  )
   const old = s.releases.find(
     (x) => x.logical === r.logical && x.status === "active",
   )
@@ -278,18 +328,21 @@ function activate(s: Space, a: Actor, r: Release) {
     retire(s, old, "superseded", a)
     bump(s)
   }
-  must(
-    complete(s, r) &&
-      r.verified &&
-      r.decision &&
-      has(s, { member: r.reviewer }, "review.decide", r.scope.responsible) &&
-      has(s, { member: r.owner }, "candidate.submit", r.scope.responsible),
-  )
+  must(complete(s, r))
   r.status = "active"
   r.published = Date.now()
   r.publisher = a.member
   audit(s, a, "release.published", r.id, r.scope.responsible)
   return { id: r.id, status: r.status }
+}
+function requireChecks(s: Space, r: Release, trialId?: string) {
+  if (automatic(r))
+    conflict(s.trials.findLast((t) => t.candidate === r.id)?.id === trialId)
+  must(
+    !automatic(r) || checksCurrent(s, r),
+    "Current passing automated checks are required",
+    422,
+  )
 }
 export function review(
   s: Space,
@@ -300,6 +353,7 @@ export function review(
   must(reviewable(s, a, r))
   conflict(q.digest === r.digest)
   const trial = s.trials.findLast((t) => t.candidate === r.id)
+  if (q.approve) requireChecks(s, r, q.trialId)
   if (q.approve && (trial || r.parent || r.kind === "script"))
     must(
       trial?.passed && trial.digest === r.digest,
@@ -326,10 +380,12 @@ export function publish(
   const r = get(s.releases, q.id)
   must(
     r.status === "verified" &&
+      (!r.learning || !r.parent || canRead(s, a, get(s.releases, r.parent))) &&
       ![r.owner, r.reviewer].includes(a.member) &&
-      has(s, a, "release.activate", r.scope.responsible),
+      has(s, a, "release.activate", r.scope.responsible, r.id),
   )
   conflict(r.digest === q.digest)
+  requireChecks(s, r, q.trialId)
   return activate(s, a, r)
 }
 export function withdraw(
@@ -365,6 +421,7 @@ export function rollback(
   )
   const d = {
     id: id(),
+    learning: r.learning,
     title: r.title,
     kind: r.kind,
     body: r.body,
@@ -374,16 +431,25 @@ export function rollback(
     owner: r.owner,
     etag: digest(r),
     updated: Date.now(),
-    parent: r.id,
+    // Compare the restoration to the latest release, not the older content
+    // being restored. It must still pass checks added since that revision.
+    parent:
+      s.releases.findLast((x) => x.logical === r.logical && x.published)?.id ??
+      r.id,
   }
   s.drafts.push(d)
-  return submit(s, a, {
-    draft: d.id,
-    etag: d.etag,
-    scope: r.scope,
-    reviewer: q.reviewer,
-    evidence: q.reason,
-  })
+  return submit(
+    s,
+    a,
+    {
+      draft: d.id,
+      etag: d.etag,
+      scope: r.scope,
+      reviewer: q.reviewer,
+      evidence: q.reason,
+    },
+    r.id,
+  )
 }
 export function receipt(
   s: Space,
@@ -393,6 +459,8 @@ export function receipt(
   ok: boolean,
   basis: string,
   run?: string,
+  beforeMinutes?: number,
+  afterMinutes?: number,
 ) {
   const r = get(s.releases, ref)
   must(canRead(s, a, r))
@@ -403,6 +471,18 @@ export function receipt(
       t.state === "done" &&
       (!a.delegation || a.delegation.task === task),
   )
+  if (beforeMinutes !== undefined || afterMinutes !== undefined)
+    must(
+      ok &&
+        r.kind === "skill" &&
+        beforeMinutes !== undefined &&
+        afterMinutes !== undefined &&
+        [beforeMinutes, afterMinutes].every(
+          (v) => Number.isInteger(v) && v > 0 && v <= 10080,
+        ),
+      "Record both measured durations for a successful skill reuse",
+      422,
+    )
   safeBody(basis)
   conflict(!s.receipts.some((x) => x.task === task && x.release === ref))
   if (ok && r.kind === "script") {
@@ -423,6 +503,8 @@ export function receipt(
     run = proof.id
   }
   const row = {
+    beforeMinutes,
+    afterMinutes,
     id: id(),
     by: a.member,
     when: Date.now(),
@@ -451,6 +533,7 @@ export function receipt(
     // task's personal data and the consumer's free text stay out of the draft.
     const { title, body, kind, refs, project, owner, logical } = r
     const next = {
+      learning: r.learning,
       title,
       body,
       kind,

@@ -128,6 +128,8 @@ export function fingerprint(r: Snapshot) {
     project,
   } = r
   return digest({
+    learning: r.learning,
+    restoredFrom: r.restoredFrom,
     id,
     logical,
     owner,
@@ -223,6 +225,10 @@ export function reviewable(s: Space, a: Actor, r: Release) {
     r.status === "review" &&
     complete(s, r) &&
     has(s, a, "review.decide", r.scope.responsible, r.id) &&
+    (!r.learning ||
+      !r.parent ||
+      (canRead(s, a, get(s.releases, r.parent)) &&
+        canRead(s, { member: r.owner }, get(s.releases, r.parent)))) &&
     r.refs.every((ref) => canRead(s, a, get(s.releases, ref)))
   )
 }
