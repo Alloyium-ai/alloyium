@@ -199,12 +199,18 @@ function plan(s: Space, a: Actor, q: Request) {
       422,
     )
   const inherited = parent ? [...parent.inherited, ...parent.required] : []
-  const required = q.required ?? before?.automation?.required ?? []
+  const requested = q.required ?? before?.automation?.required ?? []
+  // A phrase the verifier added while the parent was active can now be
+  // mandatory in the restored version. Run it once, as an inherited check.
+  const required =
+    baseline && before && baseline.id !== before.automation?.restorationBaseline
+      ? excluded(requested, inherited)
+      : requested
   if (r.status === "verified") {
     // Refreshes may never weaken an already approved review.
     conflict(
       !checksCurrent(s, r) &&
-        digest(required) === digest(before?.automation?.required ?? []),
+        digest(requested) === digest(before?.automation?.required ?? []),
     )
   }
   const phrases = [...inherited, ...required]
@@ -253,6 +259,13 @@ function plan(s: Space, a: Actor, q: Request) {
   }
 }
 
+export function reopenReview(r: Release) {
+  r.status = "review"
+  delete r.verified
+  delete r.omissions
+  delete r.decision
+  delete r.decided
+}
 // The server prepares and commits in separate, authorized transactions. The
 // synthetic runner never receives a tenant, reviewer notes or expected answers.
 export function prepareChecks(s: Space, a: Actor, q: Request) {
@@ -293,11 +306,7 @@ export function prepareChecks(s: Space, a: Actor, q: Request) {
           prior?.restorationBaseline !== meta.restorationBaseline ||
           digest(prior?.excluded ?? []) !== digest(meta.excluded ?? []))
       ) {
-        r.status = "review"
-        delete r.verified
-        delete r.omissions
-        delete r.decision
-        delete r.decided
+        reopenReview(r)
       }
       audit(
         current,

@@ -673,3 +673,55 @@ test("a withdrawal between verification and publication needs a fresh omission d
   publish(s, publisher, { ...restore, trialId: fresh.id })
   assert.equal(r.status, "active")
 })
+
+test("a fresh recovery merges an added phrase that becomes inherited after withdrawal", async () => {
+  const { s, a, b, q, accept, propose, checks } = setup()
+  accept(q, (await checks(q)).id)
+  const phrase = "Check the backup"
+  const extend = (parent: string, line: string) =>
+    propose(
+      save(s, a, {
+        parent,
+        title: procedure.title,
+        kind: "skill",
+        refs: [],
+        body: get(s.releases, parent).body + "\n" + line,
+      }),
+    )
+  const v2 = extend(q.id, "Confirm storage")
+  accept(v2, (await checks(v2, [phrase])).id)
+  const v3 = extend(v2.id, "Archive records")
+  accept(v3, (await checks(v3)).id)
+  withdraw(s, a, { ...v3, reason: "Remove the archival steps" })
+  const v4 = rollback(s, a, {
+    ...q,
+    reviewer: b.member,
+    reason: "Restore original procedure",
+  })
+  accept(v4, (await checks(v4)).id, [
+    { phrase, reason: "Covered by the recorded step." },
+  ])
+  s.split = true
+  const restore = rollback(s, a, {
+    ...v2,
+    reviewer: b.member,
+    reason: "Reinstate the storage check",
+  })
+  const before = await checks(restore, [phrase.toUpperCase()])
+  accept(restore, before.id)
+  const r = get(s.releases, restore.id)
+  assert.equal(r.status, "verified")
+  withdraw(s, a, {
+    ...v4,
+    reason: "Require a new check of the storage procedure",
+  })
+  assert.equal(r.status, "review")
+  assert.equal(r.verified, undefined)
+  const updated = await checks(restore)
+  assert.ok(updated.passed)
+  assert.deepEqual(updated.automation?.inherited, [phrase])
+  assert.deepEqual(updated.automation?.required, [])
+  assert.throws(() => accept(restore, before.id))
+  accept(restore, updated.id)
+  assert.equal(r.status, "verified")
+})

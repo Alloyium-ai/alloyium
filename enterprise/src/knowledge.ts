@@ -1,5 +1,5 @@
 import { outcomes } from "./metrics.ts"
-import { automatic, checksCurrent } from "./skill-checks.ts"
+import { automatic, checksCurrent, reopenReview } from "./skill-checks.ts"
 import { normalize } from "./learning.ts"
 import { z } from "zod"
 import { recipe } from "./recipe-checks.ts"
@@ -362,12 +362,24 @@ function retire(
   r.status = status
   r.ended = Date.now()
   audit(s, a, "release." + status, r.id, r.scope.responsible)
-  for (const dep of s.releases)
+  for (const dep of s.releases) {
     if (
       ["active", "review", "verified"].includes(dep.status) &&
       dep.refs.includes(r.id)
     )
       retire(s, dep, "withdrawn", a)
+    else if (
+      status === "withdrawn" &&
+      dep.status === "verified" &&
+      dep.learning &&
+      dep.restoredFrom &&
+      dep.parent === r.id
+    ) {
+      // Its baseline changed. Let the verifier edit requirements immediately.
+      reopenReview(dep)
+      audit(s, a, "restoration.reopened", dep.id, dep.scope.responsible)
+    }
+  }
 }
 function activate(s: Space, a: Actor, r: Release) {
   const author = { member: r.owner }
