@@ -2,7 +2,7 @@
 import { Pool } from "pg"
 import assert from "node:assert/strict"
 import { generateKeyPairSync } from "node:crypto"
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
@@ -18,13 +18,28 @@ import { catalogDigest } from "../src/compute.ts"
 import { envelope } from "../src/agent.ts"
 import { backup, restore } from "../src/transfer.ts"
 
-must(
-  process.env.DISPOSABLE_TEST === "yes" &&
-    process.env.ADMIN_DATABASE_URL &&
-    process.env.DATABASE_URL,
-)
-const admin = new Pool({ connectionString: process.env.ADMIN_DATABASE_URL })
+function testDatabase() {
+  if (process.env.DISPOSABLE_TEST === "compose") {
+    const { database, password } = JSON.parse(
+      readFileSync("/state/admin/bootstrap.json", "utf8"),
+    )
+    const application = new URL(database)
+    application.username = "alloyium"
+    application.password = password
+    process.env.DATABASE_URL = application.href
+    return database as string
+  }
+  must(
+    process.env.DISPOSABLE_TEST === "yes" &&
+      process.env.ADMIN_DATABASE_URL &&
+      process.env.DATABASE_URL,
+  )
+  return process.env.ADMIN_DATABASE_URL
+}
+const admin = new Pool({ connectionString: testDatabase() })
 const db = connect()
+delete process.env.ADMIN_DATABASE_URL
+delete process.env.DATABASE_URL
 const users = ["alex", "reviewer", "finance"].map((username) => ({
   username,
   id: id(),
@@ -196,7 +211,9 @@ try {
     },
     false,
   )
-  console.log("Signed agent replay defense and end-to-end MCP read passed")
+  console.log(
+    "Signed agent replay defense, end-to-end MCP read and private report discovery passed",
+  )
   const key = Buffer.from(id().replaceAll("-", ""))
   const data = await backup(db, s.id, key)
   const corrupted = Buffer.from(data)
