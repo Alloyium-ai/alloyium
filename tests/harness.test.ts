@@ -1,10 +1,10 @@
 import { expect, test, afterEach } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync, linkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { resolveAgentProfile } from '../src/agents/agent_profile.ts'
 import { prepare } from '../portable/launch.ts'
-import { inventory, resolveProfile, codexLayer, repoRoot, sha } from '../src/harness/registry.ts'
+import { inventory, resolveProfile, codexLayers, repoRoot, sha } from '../src/harness/registry.ts'
 import { harnessPlan, diffPlans } from '../src/harness/plan.ts'
 import { verifySources } from '../src/harness/verify.ts'
 import { resolveCodexNativeInstructions } from '../src/codex/codex_native_instructions.ts'
@@ -74,6 +74,9 @@ test('verify exact bytes in place including ranges, with opaque mismatch results
   writeFileSync(lock, JSON.stringify(descriptor).replace('"sources":', '"sources":[],"sources":'))
   expect(run('verify', '--root', root, '--lock', lock).exitCode).toBe(2)
   expect(run('verify', '--file', join(root, 'private'), '--sha256', sha(data)).exitCode).toBe(0)
+  linkSync(join(root, 'private'), join(root, 'hardlink'))
+  expect(run('verify', '--file', join(root, 'hardlink'), '--sha256', sha(data)).exitCode).not.toBe(0)
+  expect(verifySources(root, descriptor).results[0].status).toBe('unavailable')
   for (const file of ['../escape', '/absolute', 'a/../b']) {
     expect(() => verifySources(root, { ...descriptor, sources: [{ file, sha256: sha(data) }] })).toThrow()
   }
@@ -81,10 +84,10 @@ test('verify exact bytes in place including ranges, with opaque mismatch results
 
 test('Codex operator policy survives a pinned append and repeat configuration', async () => {
   const block = resolveProfile('portable-v1', 'codex')
-  const append = codexLayer(block.id, block.digest)
-  expect(() => codexLayer(block.id, sha('changed'))).toThrow()
-  expect(() => codexLayer(block.id)).toThrow()
-  const make = (operator: string, learning: string, toolsEnabled = true) => resolveCodexNativeInstructions(
+  const append = codexLayers(block.id, block.digest)
+  expect(() => codexLayers(block.id, sha('changed'))).toThrow()
+  expect(() => codexLayers(block.id)).toThrow()
+  const make = (operator: string, learning: readonly string[], toolsEnabled = true) => resolveCodexNativeInstructions(
     async method => {
       expect(method).toBe('config/read')
       return { config: { developer_instructions: operator } }
@@ -93,23 +96,30 @@ test('Codex operator policy survives a pinned append and repeat configuration', 
   if (!role.enabled) throw new Error('Missing bundled role')
   const limited = await resolveCodexNativeInstructions(async () => ({config:{}}), '/',
     { agentId: 'example', toolsEnabled: true, profile: role.profile }, append)
-  expect(limited.developerInstructions).not.toContain(append)
-  const original = await make('OPERATOR', '')
+  expect(limited.developerInstructions).not.toContain(block.text)
+  const original = await make('OPERATOR', [])
   const first = await make('OPERATOR', append)
   expect(first.developerInstructions).toBe(original.developerInstructions + '\n\n' + block.text)
   expect(first.revision).not.toBe(original.revision)
   expect((await make('OPERATOR', append)).revision).toBe(first.revision)
-  expect((await make('OPERATOR\n' + append, append)).developerInstructions.split(append)).toHaveLength(2)
-  expect((await make('OPERATOR', append, false)).developerInstructions).not.toContain(append)
+  expect((await make('OPERATOR\n' + block.text, append)).developerInstructions.split(block.text)).toHaveLength(2)
+  const report = resolveProfile('portable-report-v1', 'codex')
+  const layers = codexLayers(report.id, report.digest)
+  expect((await make('OPERATOR', layers)).developerInstructions).toBe(original.developerInstructions + '\n\n' + report.text)
+  for (const installed of [block.text, report.text]) {
+    const { developerInstructions } = await make('OPERATOR\n' + installed, layers)
+    for (const layer of layers) expect(developerInstructions.split(layer)).toHaveLength(2)
+  }
+  expect((await make('OPERATOR', append, false)).developerInstructions).not.toContain(block.text)
 })
 
-async function fixture(provider: 'codex' | 'claude', profile?: string) {
+async function fixture(provider: 'codex' | 'claude', profile?: string, mode = '--shim') {
   const root = temp()
   const env = { HOME: root, ALLOYIUM_WORKSPACE_DIR: root, AGENTS_ROOT: root, REDIS_URL: 'invalid://must-not-connect',
     ALLOYIUM_KNOWLEDGE_DIR: join(repoRoot, 'knowledge'), A2A_DEFAULT_TOPICS: '', A2A_DRY_WIRING: '1',
-    ALLOYIUM_LEARNING_PROFILE: profile }
+    ALLOYIUM_LEARNING_PROFILE: profile, CHANNELS: '/alternate' }
   const dir = join(root, 'sample')
-  await prepare('sample', provider, ['--shim'], env)
+  await prepare('sample', provider, [mode], env)
   const script = readFileSync(join(dir, 'launch.sh'), 'utf8')
   const receipt = JSON.parse(readFileSync(join(dir, 'learning-receipt.json'), 'utf8'))
   expect(receipt.provider_confirmed).toBe(false)
@@ -147,6 +157,12 @@ test('generated Claude script passes the exact block to a stand-in and refuses c
   const failed = launch()
   expect(failed.exitCode).toBe(1)
   expect(failed.stdout.length).toBe(0)
+})
+
+test('opt-in Codex pins the adapter checkout even with an alternate CHANNELS', async () => {
+  const { script } = await fixture('codex', 'portable-v1', '--webhook')
+  expect(script).toContain("export CHANNELS='" + repoRoot + "'")
+  expect((await fixture('codex', 'off', '--webhook')).script).not.toContain('export CHANNELS=')
 })
 
 test('generated Codex script requests a checked native layer, with no prompt body in the script', async () => {

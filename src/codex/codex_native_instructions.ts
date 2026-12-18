@@ -5,7 +5,7 @@ export type CodexNativeInstructions = { developerInstructions: string; revision:
 export type CodexInstructionRpc = (method: string, params: Record<string, unknown>) => Promise<any>
 
 /** No per-thread pending state: Codex persists this configuration before accepting user input. */
-export function buildCodexNativeInstructions(ctx: CodexAgentTurnPromptContext, operatorInstructions = '', learning = ''): CodexNativeInstructions {
+export function buildCodexNativeInstructions(ctx: CodexAgentTurnPromptContext, operatorInstructions = '', learning: readonly string[] = []): CodexNativeInstructions {
   const guidance = ctx.profile?.role === 'quant-research' ? [buildAgentProfileBootstrap(ctx.profile, ctx), CODEX_DETACHED_NO_INTERACTIVE_PROMPT_DIRECTIVE].join('\n\n') : ctx.toolsEnabled === false ? CODEX_DETACHED_NO_INTERACTIVE_PROMPT_DIRECTIVE : buildCodexAgentTurnPrompt('', {
     agentId: ctx.agentId,
     toolsEnabled: ctx.toolsEnabled,
@@ -18,15 +18,15 @@ export function buildCodexNativeInstructions(ctx: CodexAgentTurnPromptContext, o
   const native = operatorInstructions ? `${operatorInstructions}\n\n${guidance}` : guidance
   // Config can already include an installed block. Never duplicate it on resume.
   // Tool-disabled and restricted profiles retain only their existing policy.
-  const append = learning && ctx.toolsEnabled !== false && ctx.profile?.role !== 'quant-research'
+  const append = ctx.toolsEnabled !== false && ctx.profile?.role !== 'quant-research'
     && ctx.profile?.role !== 'research-results'
-    && !native.includes(learning.trim())
-  const developerInstructions = append ? native + '\n\n' + learning : native
+    ? learning.filter(layer => !native.includes(layer.trim())).join('\n') : ''
+  const developerInstructions = append ? native + '\n\n' + append : native
   return { developerInstructions, revision: createHash('sha256').update(developerInstructions).digest('hex') }
 }
 
 /** Read effective project configuration; never replace operator instructions with the fleet policy alone. */
-export async function resolveCodexNativeInstructions(rpc: CodexInstructionRpc, cwd: string, ctx: CodexAgentTurnPromptContext, learning = ''): Promise<CodexNativeInstructions> {
+export async function resolveCodexNativeInstructions(rpc: CodexInstructionRpc, cwd: string, ctx: CodexAgentTurnPromptContext, learning: readonly string[] = []): Promise<CodexNativeInstructions> {
   const response = await rpc('config/read', { cwd, includeLayers: false })
   if (!response?.config || typeof response.config !== 'object') throw new Error('codex_operator_config_missing')
   const operator = response.config.developer_instructions

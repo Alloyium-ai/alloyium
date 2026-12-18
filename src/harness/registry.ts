@@ -15,6 +15,7 @@ export function readSource(path: string, max = 65536): Buffer {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const stat = fstatSync(fd)
+    if (stat.nlink !== 1) throw new Error('Linked source paths are forbidden')
     if (!stat.isFile() || stat.size < 1 || stat.size > max) throw new Error('Invalid source size or type')
     const data = Buffer.alloc(stat.size + 1)
     let count = 0
@@ -49,23 +50,23 @@ export function inventory(root = repoRoot) {
   })
 }
 
-export function resolveProfile(name: string, provider: Provider, root = repoRoot): {id: string, text: string, digest: string} {
+export function resolveProfile(name: string, provider: Provider, root = repoRoot): {id: string, text: string, digest: string, layers: readonly string[]} {
   if (provider !== 'claude' && provider !== 'codex') throw new Error('Unknown provider')
   const entry = blocks(root).find(x => x.id === name && x.use === 'opt-in')
   if (!entry) throw new Error('Unknown or reference-only learning profile')
   const { id, digest, bytes } = readBlock(entry, root)
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
   if (!text.trim() || text.includes('\0')) throw new Error('Invalid learning profile')
-  if (!entry.base) return { id, text, digest }
+  if (!entry.base) return { id, text, digest, layers: [text] }
   const base = resolveProfile(entry.base, provider, root)
   const combined = base.text + '\n' + text
-  return { id, text: combined, digest: sha(combined) }
+  return { id, text: combined, digest: sha(combined), layers: [...base.layers, text] }
 }
 
 // Only the portable launcher may request a pinned append. Never accept arbitrary text or paths.
-export function codexLayer(name?: string, expected?: string) {
-  if (!name && !expected) return ''
+export function codexLayers(name?: string, expected?: string) {
+  if (!name && !expected) return []
   const block = resolveProfile(name ?? '', 'codex')
   if (block.digest !== expected) throw new Error('Codex learning profile changed')
-  return block.text
+  return block.layers
 }

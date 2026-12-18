@@ -103,6 +103,8 @@ export async function prepare(id: string, kind: string, args: string[], env = pr
   const settings = { A2A_AGENT_ID:id,A2A_ENABLED:'1',A2A_SIGNING_KEY:join(paths.identities,id+'.seed'),
     A2A_SIG_ALG:'ed25519',A2A_CORE_SOCK:paths.socket,A2A_TRANSPORT_AUTH:'none',HTTP_PORT:'0',
     CODEX_GW_A2A_TOOLS_MODE:mode,
+    // The gateway resolves the webhook adapter relative to CHANNELS.
+    ...(kind === 'codex' && selected ? { CHANNELS:resolve(import.meta.dir, '..') } : {}),
     ALLOYIUM_CODEX_PROFILE:kind === 'codex' && selected ? profile : '',
     ALLOYIUM_CODEX_PROFILE_DIGEST:kind === 'codex' && selected ? selected.plan.block_digest : '' }
   const launch = ['#!/usr/bin/env bash','set -eu', ...preflight, 'cd '+quote(cwd),

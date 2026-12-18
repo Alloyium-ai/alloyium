@@ -94,6 +94,11 @@ test('Codex resolves a real role, Claude distinguishes an empty opt-out from a m
     noDocker,
   )
   expect(report.checks.map((r) => r.status)).toEqual(['skip', 'pass', 'unverified'])
+  const alternate = diagnose(options('prompts'), root, {
+    CODEX_AGENT_ROLE: 'developer', CODEX_AGENT_PROFILE_REQUIRED: '1', CHANNELS: '/' + canary,
+  }, noDocker)
+  expect(alternate.checks.find(c => c.id === 'prompts.codex')?.status).toBe('fail')
+  expect(render(alternate)).not.toContain(canary)
   const errors = diagnose(
     options('prompts'),
     root,

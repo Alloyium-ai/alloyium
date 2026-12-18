@@ -240,7 +240,7 @@ export function diagnose(options: Options, root: string, env: Env, docker: Docke
     else if (env.CODEX_AGENT_ROLE || env.CODEX_AGENT_PROFILE_PATH || env.CODEX_AGENT_SOUL_PATH || required) {
       validate(
         'prompts.codex',
-        () => resolveAgentProfile({ env, cwd: root, channelsDir: root }).enabled,
+        () => resolveAgentProfile({ env, cwd: root, channelsDir: env.CHANNELS ?? root }).enabled,
         'profile_resolved',
         'profile_unresolved',
         'check_prompt',
