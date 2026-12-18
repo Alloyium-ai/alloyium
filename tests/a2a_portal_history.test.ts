@@ -30,6 +30,7 @@ test('portal restart restores only matching verified direct replies and keeps jo
     type: 'reply', thread: 'review', corr: 'request-1', body: ENCRYPTED_DIRECT_PLACEHOLDER,
   })
   const reply = { ...observation('verified'), body: 'Verified reply' }
+  const sensitive = { ...observation('redaction'), body: 'Bearer fixture' }
   const first = { ...observation('duplicate'), body: 'First observation' }
   const passive = observation('passive')
   const unverified = observation('unverified')
@@ -42,6 +43,7 @@ test('portal restart restores only matching verified direct replies and keeps jo
   const originals = mismatches.map((_, i) => observation('mismatch-' + i))
   const journal = [
     observation(reply.id), { ...reply, verifiedDirect: true }, observation(reply.id),
+    observation(sensitive.id), { ...sensitive, verifiedDirect: true },
     first, { ...first, body: 'Unrelated duplicate' }, { ...first, body: 'No placeholder', verifiedDirect: true },
     passive,
     unverified, { ...unverified, body: 'Unverified plaintext' }, { ...unverified, body: 'Invalid marker', verifiedDirect: 'true' },
@@ -70,7 +72,7 @@ test('portal restart restores only matching verified direct replies and keeps jo
     child.exited.then(async code => ready.reject(new Error(`Portal exited (${code}): ${await new Response(child.stderr).text()}`)))
     try {
       const port = await ready.promise
-      const expected = [reply, first, passive, unverified, standalone, ...originals]
+      const expected = [reply, sensitive, first, passive, unverified, standalone, ...originals]
       for (const path of ['/api/dm/docs', '/api/channels/@a2a-portal', '/api/channels/@other']) {
         const res = await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(2000) })
         expect(res.status).toBe(200)
@@ -81,6 +83,22 @@ test('portal restart restores only matching verified direct replies and keeps jo
         expect(new Set(data.messages.map((m: PortalMessage) => m.id)).size).toBe(data.messages.length)
         expect(data.messages).toEqual(messages)
       }
+      const stop = new AbortController()
+      const stream = await fetch('http://127.0.0.1:' + port + '/api/events?limit=100', { signal: AbortSignal.any([stop.signal, AbortSignal.timeout(5000)]) })
+      expect(stream.status).toBe(200)
+      let text = ''
+      const decoder = new TextDecoder()
+      for await (const chunk of stream.body!) {
+        text += decoder.decode(chunk, { stream: true })
+        if (text.includes('event: portal.snapshot.v1') && text.includes('\n\n', text.indexOf('event: portal.snapshot.v1'))) break
+      }
+      stop.abort()
+      const snapshot = JSON.parse(text.split('event: portal.snapshot.v1\ndata: ')[1].split('\n')[0])
+      const find = (id: string) => snapshot.payload.messages.find((m: PortalMessage) => m.id === id)
+      expect(find(reply.id).body).toBe(reply.body)
+      expect(find(sensitive.id).body).toBe('[REDACTED]')
+      expect(find(unverified.id).body).toBe(ENCRYPTED_DIRECT_PLACEHOLDER)
+      expect(text).not.toContain('verifiedDirect')
     } finally {
       child.kill()
       await child.exited

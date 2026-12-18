@@ -50,6 +50,7 @@ import { DEFAULT_A2A_PEER_PROTOCOL_KEY_PREFIX, parsePeerProtocolDescriptor } fro
 import {
   isPortalEventType,
   portalReplayCursor,
+  redactPortalPayload,
   portalEventFromMessage,
   portalEventFromSendLifecycle,
   portalEventMatchesScope,
@@ -568,6 +569,10 @@ async function loadHistory() {
         )) {
           // Never send notifications or settle a pending request during restore.
           previous.body = m.body
+          // The event snapshot holds its own redacted copy. Preserve its sequence.
+          const projected = portalProjections.messages.get(m.channel)?.find(item => item.id === m.id)
+          if (projected?.body === ENCRYPTED_DIRECT_PLACEHOLDER && projected.from === m.from && projected.to === m.to)
+            projected.body = redactPortalPayload(m.body)
         } else record(m)
         ingestAciMessage(m)
       } catch {}
