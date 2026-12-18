@@ -161,6 +161,7 @@ export interface Release extends Snapshot {
   omissions?: { phrase: string; reason: string }[]
   verified?: number
   published?: number
+  publishedTrialChecksum?: string
   ended?: number
   publisher?: string
 }
