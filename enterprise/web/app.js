@@ -11,8 +11,20 @@ import {
   brand,
   select,
 } from "./workspace.js"
-import { overview } from "./overview.js"
 import { createFleetChat } from "./fleet-chat.js"
+import { learningSummary, overview } from "./overview.js"
+import {
+  captureForm,
+  checks,
+  omissionFields,
+  procedure,
+  recordedOmissions,
+  requiredPhrases,
+  sourceLabel,
+  stepHelp,
+  timingForm,
+  timings,
+} from "./learning.js"
 
 const sample = new URLSearchParams(location.search).get("sample") === "1"
 const demo = sample ? await import("./sample.js") : null
@@ -50,6 +62,7 @@ let session,
   handler,
   alertTimer,
   refreshing = false,
+  queryNumber = 0,
   generation = 0,
   sourceVersion = ""
 const kinds = ["skill", "concept", "script", "code", "snippet", "document"]
@@ -72,8 +85,16 @@ const approvals = () =>
       (r) =>
         (r.status === "review" && r.reviewer === data.me) ||
         (r.status === "verified" &&
-          r.reviewer !== data.me &&
-          r.owner !== data.me),
+          r.owner !== data.me &&
+          (r.reviewer !== data.me || (r.automatic && !r.checksCurrent))),
+    )
+    .map((r) =>
+      r.status === "verified" && r.automatic && !r.checksCurrent
+        ? {
+            ...r,
+            actionLabel: r.reviewer === data.me ? "Refresh checks" : "Inspect",
+          }
+        : r,
     )
     .sort((a, b) => a.submitted - b.submitted)
 function toast(text) {
@@ -88,6 +109,7 @@ function toast(text) {
 }
 modal.addEventListener("close", () => {
   if (modal.open) return // A search result may already have opened the next form.
+  $("#report-history")?.remove()
   const t = $("#toast")
   if (t) document.body.append(t)
   handler = null
@@ -520,6 +542,129 @@ function reviewQueue(project) {
       ),
   )
 }
+function historyItem(item) {
+  const task = lookup("tasks", item.parent_task_id)
+  const agent = lookup("agents", item.agent_id)
+  const release = lookup("releases", item.revision_ref)
+  const stages = {
+    queued: "Queued",
+    started: "Worker started",
+    succeeded: "Succeeded",
+    cancelled: "Cancelled",
+    failed: "Failed",
+    running: "Running",
+  }
+  const reason = {
+    claim: "Worker could not claim the report",
+    projection: "Could not read the board",
+    execution: "Report execution failed",
+    commit: "Could not save the report",
+    lease_expired: "Worker lease expired",
+    requested: "Cancellation requested",
+    access_changed: "Access changed",
+  }[item.reason]
+  const details = [
+    item.agent_id ? (agent?.name ?? "Delegated agent") : "You",
+    release?.title ?? "Read recipe",
+    item.reads == null ? "Read count unknown" : item.reads + " board reads",
+    reason,
+    item.coverage === "partial" ? "Partial history" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const timeline = item.events
+    .map(
+      (event) =>
+        `<li>${esc(stages[event.kind])} · ${esc(event.occurred_at ? new Date(event.occurred_at).toLocaleString() : "Time unknown")}</li>`,
+    )
+    .join("")
+  const refs = [
+    "Run " + item.run_id,
+    item.parent_task_id && "Report " + item.compute_run_id,
+    item.attempt_id && "Attempt " + item.attempt_id,
+    item.evidence_ref && "Evidence " + item.evidence_ref,
+  ]
+    .filter(Boolean)
+    .join("\n")
+  const title = item.parent_task_id
+    ? (task?.title ?? "Delegated report")
+    : "Standalone report"
+  return `<section class="card"><div class="line"><h3>${esc(title)}</h3>
+    ${tag(stages[item.state], item.state === "succeeded" ? "mint" : "gold")}</div>
+    ${note(details)}<ol>${timeline}</ol>
+    <details><summary>Run references</summary><pre>${esc(refs)}</pre></details></section>`
+}
+async function reportHistory(taskId, cursor) {
+  const content =
+    '<div id="report-history" class="stack" aria-live="polite">Loading reports…</div>'
+  // Keep the outcome form and its submit handler alive while browsing reports.
+  const slot = modal.open && $("#task-history")
+  if (slot) slot.innerHTML = content
+  else show("Report history", content)
+  const panel = $("#report-history")
+  panel.dataset.task = taskId
+  const current = () => modal.open && panel.isConnected
+  let last = ""
+  async function load() {
+    if (!current()) return
+    try {
+      const result = await api("swarmHistory", {
+        task_id: taskId || undefined,
+        cursor,
+      })
+      if (!current()) return
+      const snapshot = JSON.stringify(result)
+      if (snapshot !== last) {
+        last = snapshot
+        panel.innerHTML =
+          '<div class="line">' +
+          note("Your workspace reports · Newest first") +
+          btn(cursor ? "Newest reports" : "Refresh", "reportHistory", taskId) +
+          "</div>" +
+          (result.items.map(historyItem).join("") ||
+            note("No reports are available.")) +
+          (result.next_cursor
+            ? btn("Older reports", "olderReports", result.next_cursor)
+            : "")
+      }
+      // Reauthorize even a completed page while it is on screen.
+      setTimeout(load, 5000)
+    } catch {
+      if (current())
+        panel.innerHTML =
+          note("Report history unavailable.") +
+          btn("Try again", "reportHistory", taskId)
+    }
+  }
+  await load()
+}
+function privateSuggestions() {
+  // A correction is a new draft under a previously published revision.
+  const submitted = new Set(
+    data.candidates
+      .filter((r) => r.owner === data.me && r.status !== "rejected")
+      .map((r) => r.parent ?? r.logical),
+  )
+  const pending = data.drafts.filter(
+    (d) => d.learning && !submitted.has(d.parent ?? d.logical),
+  )
+  if (!pending.length) return ""
+  return card(
+    "Private skill drafts",
+    pending
+      .slice(-3)
+      .reverse()
+      .map((d) =>
+        row(
+          d.title,
+          sourceLabel(d),
+          btn("Edit draft", "draft", d.id),
+          "Agent Brain",
+        ),
+      )
+      .join("") + btn("View all private drafts", "brain", "", "link"),
+  )
+}
 function home() {
   const done = data.tasks
     .filter((t) => t.state === "done")
@@ -533,7 +678,9 @@ function home() {
             row(
               t.title,
               t.result,
-              t.release ? btn("Feedback", "feedback", t.id) : "",
+              (t.agent && !sample
+                ? btn("History", "reportHistory", t.id)
+                : "") + (t.release ? btn("Feedback", "feedback", t.id) : ""),
               "Activity",
             ),
           )
@@ -548,7 +695,7 @@ function home() {
     date,
     sample,
     project: reviewQueue(data.project),
-    completed,
+    completed: privateSuggestions() + completed,
   })
 }
 function library() {
@@ -582,16 +729,18 @@ function library() {
             : filter === "Private"
               ? row(
                   r.title,
-                  (r.origin ? "Correction requested · " : "") +
-                    r.kind +
-                    " · " +
-                    date(r.updated),
+                  [sourceLabel(r), r.kind, date(r.updated)]
+                    .filter(Boolean)
+                    .join(" · "),
                   btn("Edit", "draft", r.id) +
                     btn("Submit", "submit", r.id, "link"),
                 )
               : row(
                   r.title,
-                  r.kind + " · " + r.status,
+                  r.kind +
+                    " · " +
+                    r.status +
+                    (r.sourceUpdate ? " · Source update available" : ""),
                   btn("Inspect", "candidate", r.id),
                 ),
         )
@@ -667,6 +816,7 @@ function insights() {
       c.name,
       `<div class="chart">${c.series.map((m) => `<div class="column"><b>${value(m) == null ? "—" : value(m) + (metric === "adoption" ? "%" : "")}</b><div class="bar" style="height:${(value(m) * 155) / max}px"></div>${m.month}</div>`).join("")}</div>`,
     ) +
+    learningSummary(c) +
     card(
       "Across departments",
       `<div class="scroll"><table><thead><tr><th>Unit</th>${kinds.map((k) => `<th>${k}</th>`).join("")}<th>Net</th><th>Growth</th><th>Reuse</th><th>Adoption</th></tr></thead><tbody>${data.charts
@@ -879,27 +1029,72 @@ const optional = (name, title, value = "") =>
 const refPicker = () =>
   select("release", "Shared release", [["", "No release"], ...resources()])
 const toInputs = (draft) => ({ id: draft.id, digest: draft.digest })
+// Approve or activate only the exact trial displayed in this review.
+function approvalInputs(r) {
+  const input = toInputs(r)
+  if (!r.automatic) return input
+  const trialId = $("#check-report")?.dataset.trial
+  if (!trialId || trialId !== r.trial?.id || !r.checksCurrent)
+    throw Error("Checks changed. Open this review again.")
+  return { ...input, trialId }
+}
 const lookup = (key, id) => data[key].find((r) => r.id === id)
 const post =
   (op, params = {}) =>
   async (f) =>
     api(op, { ...f, ...params })
 function editDraft(d, parent) {
+  const learned = d?.learning || parent?.learning
+  const source = parent?.sourceUpdate
+  const requiredRefs = [learned?.dependency, source ?? learned?.forkOf].filter(
+    Boolean,
+  )
   show(
     d ? "Edit private draft" : "New private draft",
-    field("title", "Title", d?.title ?? parent?.title) +
-      select("kind", "Type", kinds, d?.kind ?? parent?.kind) +
-      area("body", "Content", d?.body ?? parent?.body, 8) +
-      btn("Use approved blocker recipe", "recipe", "", "link") +
-      optional(
-        "project",
-        "Project ID for a script",
-        d?.project ?? parent?.project,
+    (d?.origin?.startsWith("feedback/")
+      ? note(
+          "Correction requested · Revise the failed procedure before submitting it for another review.",
+        )
+      : "") +
+      (source
+        ? note(
+            "Compare your copy with the updated source. Save your changes privately, then submit them for fresh checks and review.",
+          ) +
+          "<details><summary>Updated source</summary><pre>" +
+          esc(lookup("releases", source)?.body ?? "Unavailable release") +
+          "</pre></details>"
+        : "") +
+      (learned ? note(stepHelp) : "") +
+      field("title", "Title", d?.title ?? parent?.title) +
+      select(
+        "kind",
+        "Type",
+        learned ? ["skill"] : kinds,
+        d?.kind ?? parent?.kind,
       ) +
+      area("body", "Content", d?.body ?? parent?.body, 8) +
+      (learned
+        ? ""
+        : btn("Use approved blocker recipe", "recipe", "", "link") +
+          optional(
+            "project",
+            "Project ID for a script",
+            d?.project ?? parent?.project,
+          )) +
+      requiredRefs
+        .map((dependency) =>
+          note(
+            "Required by the original procedure · " +
+              (lookup("releases", dependency)?.title ?? "Unavailable release"),
+          ),
+        )
+        .join("") +
       select(
         "refs",
-        "Required releases · select one or more",
-        resources(),
+        requiredRefs.length
+          ? "Other required releases"
+          : "Required releases · select one or more",
+        resources().filter(([id]) => !requiredRefs.includes(id)),
         d?.refs ?? parent?.refs ?? [],
         true,
       ),
@@ -909,27 +1104,35 @@ function editDraft(d, parent) {
         id: d?.id,
         expected_body_etag: d?.etag,
         parent: parent?.id ?? d?.parent,
+        source,
         project: f.project ? Number(f.project) : undefined,
-        refs: form.getAll("refs"),
+        refs: [...requiredRefs, ...form.getAll("refs")],
       }),
     "Save privately",
   )
 }
 function candidate(r) {
   const p = r.scope,
-    canDecide = r.status === "review" && r.reviewer === data.me
-  const details = `<div class="stack"><div class="flex">${tag(r.kind)}${tag(r.status, "gold")}</div><strong>${esc(r.title)}</strong>
+    assigned =
+      r.reviewer === data.me && ["review", "verified"].includes(r.status),
+    canDecide = r.status === "review" && assigned
+  const decision = (label, action) =>
+    r.automatic && !r.checksCurrent
+      ? `<button type="button" class="primary held-decision" aria-describedby="check-report" disabled>${esc(label)}</button>`
+      : btn(label, action, r.id, "primary")
+  const details = `<div class="stack"><div class="actions">${tag(r.kind)}${tag(r.status, "gold")}${sourceLabel(r) ? tag(sourceLabel(r), "blue") : ""}</div><strong>${esc(r.title)}</strong>
  ${note("Submitted by " + who(r.owner) + " · Reviewer " + who(r.reviewer))}
  <pre>${esc(r.body)}</pre><h3>Evidence</h3>${note(r.evidence)}
  <h3>Who will receive this?</h3>${note(unit(p.unit) + (p.descendants ? " and descendants" : " only") + " · Groups " + (p.groups.join(", ") || "any") + " · Jobs " + (p.jobs.join(", ") || "any"))}
  ${p.visibility === "department_shared" ? tag("Also includes approved portfolio readers for " + unit(p.responsible), "gold") : tag("Restricted to ordinary recipients")}
  ${r.refs.map((ref) => btn(lookup("releases", ref)?.title ?? "Dependency", "read", ref, "link")).join("")}
  <details><summary>Snapshot digest</summary><pre>${esc(r.digest)}</pre></details>
- ${r.trial ? note("Last evaluation · " + (r.trial.passed ? "passed" : "failed") + " · " + r.trial.evidence) : ""}
- ${r.decision ? note("Decision · " + r.decision) : ""}
- <div class="actions">${canDecide ? btn("Evaluate", "evaluate", r.id) + btn("Reject", "reject", r.id) + btn("Verify & share", "approve", r.id, "primary") : ""}
- ${r.status === "verified" && ![r.owner, r.reviewer].includes(data.me) ? btn("Activate", "publish", r.id, "primary") : ""}
+ ${checks(r, assigned)}
+ ${r.decision ? note("Decision · " + r.decision) + recordedOmissions(r.omissions) : ""}
+ <div class="actions">${canDecide ? (r.automatic ? "" : btn("Evaluate", "evaluate", r.id)) + btn("Reject", "reject", r.id) + decision("Verify & share", "approve") : ""}
+ ${r.status === "verified" && ![r.owner, r.reviewer].includes(data.me) ? decision("Activate", "publish") : ""}
  ${["review", "verified", "active"].includes(r.status) && r.owner === data.me ? btn("Withdraw", "withdraw", r.id, "danger") : ""}
+ ${r.sourceUpdate ? btn("Update source", "updateSource", r.id, "primary") : ""}
  ${r.status === "superseded" && r.owner === data.me ? btn("Restore for review", "rollback", r.id) : ""}</div></div>`
   show("Review snapshot", details)
 }
@@ -1067,6 +1270,19 @@ async function click(action, id) {
       return
     case "details":
       return goTo("Insights")
+    case "toggleHistory": {
+      const slot = $("#task-history")
+      const toggle = modal.querySelector("[data-act=toggleHistory]")
+      slot.hidden = !slot.hidden
+      toggle.setAttribute("aria-expanded", String(!slot.hidden))
+      toggle.textContent = slot.hidden ? "Report history" : "Hide history"
+      if (slot.hidden) return slot.replaceChildren()
+      return reportHistory(id)
+    }
+    case "reportHistory":
+      return reportHistory(id)
+    case "olderReports":
+      return reportHistory($("#report-history").dataset.task, id)
     case "pin":
       return agentCard(id)
     case "togglePin": {
@@ -1177,6 +1393,8 @@ async function click(action, id) {
       return editDraft(d)
     case "revise":
       return editDraft(null, x)
+    case "updateSource":
+      return editDraft(null, r)
     case "recipe":
       $("[name=kind]").value = "script"
       $("[name=body]").value = data.recipe
@@ -1229,13 +1447,38 @@ async function click(action, id) {
     }
     case "candidate":
       return sample ? sampleDecision(r) : candidate(r)
-    case "approve":
+    case "approve": {
+      // Bind both the decision and the phrases in this form to the evidence
+      // that was on screen, even if a background refresh changes the trial.
+      const input = approvalInputs(r)
+      const phrases = r.trial?.automation?.excluded ?? []
+      return show(
+        "Verify & share",
+        note(r.title) +
+          omissionFields(phrases) +
+          area("reason", "Explain the decision"),
+        (f) => {
+          const omissions = phrases.map((phrase, i) => {
+            const reason = f["omission" + i].trim()
+            if (reason.length < 8 || reason.length > 300)
+              throw Error("Give each omission a reason of 8–300 characters.")
+            return { phrase, reason }
+          })
+          return api("review", {
+            ...input,
+            approve: true,
+            reason: f.reason,
+            ...(omissions.length ? { omissions } : {}),
+          })
+        },
+        "Confirm decision",
+      )
+    }
     case "reject":
     case "withdraw":
     case "rollback":
       return show(
         {
-          approve: "Verify & share",
           reject: "Reject",
           withdraw: "Withdraw",
           rollback: "Request rollback",
@@ -1251,11 +1494,9 @@ async function click(action, id) {
               )
             : "") +
           area("reason", "Explain the decision"),
-        post(["approve", "reject"].includes(action) ? "review" : action, {
+        post(action === "reject" ? "review" : action, {
           ...toInputs(r),
-          ...(["approve", "reject"].includes(action)
-            ? { approve: action === "approve" }
-            : {}),
+          ...(action === "reject" ? { approve: false } : {}),
         }),
         "Confirm decision",
       )
@@ -1304,6 +1545,7 @@ async function click(action, id) {
         note("Read only · project " + x.project) +
           field("epic", "Epic ID", "1", "number"),
         async (f) => {
+          let editor = modal.firstElementChild
           const call = (tool, args) =>
             api("code", { tool: "a2a_code_" + tool, arguments: args })
           const { catalog_digest } = await call("search", {
@@ -1321,21 +1563,34 @@ async function click(action, id) {
             idempotency_key: crypto.randomUUID(),
           })
           const status = async () => {
+            if (!modal.open || editor !== modal.firstElementChild) return
             const v = await call("status", { run_id: run.run_id })
+            // A completed report may also create a private skill. Load that
+            // change before the next poll so it doesn't close this report.
+            if (v.report) await refresh()
+            if (!modal.open || editor !== modal.firstElementChild) return
+            const draft =
+              v.report &&
+              data.drafts.find(
+                (d) =>
+                  d.learning?.source === "report" &&
+                  d.learning.dependency === x.id,
+              )
             show(
               "Read recipe · " + v.state,
               v.report
                 ? `<pre>${esc(JSON.stringify(v.report, null, 2))}</pre>` +
-                    note("Evidence " + v.evidence_ref)
+                    note("Evidence " + v.evidence_ref) +
+                    (draft
+                      ? btn("Inspect private skill", "draft", draft.id, "link")
+                      : "")
                 : ["queued", "running"].includes(v.state)
                   ? btn("Cancel", "cancelRun", run.run_id)
                   : note("No report is available."),
             )
+            editor = modal.firstElementChild
             if (["queued", "running"].includes(v.state))
-              setTimeout(() => {
-                if (modal.open && $("[data-act=cancelRun]"))
-                  status().catch((e) => toast(e.message))
-              }, 950)
+              setTimeout(() => status().catch((e) => toast(e.message)), 950)
           }
           await status()
           return false
@@ -1371,6 +1626,9 @@ async function click(action, id) {
       return show(
         task.title,
         note(unit(task.unit) + " · " + task.state) +
+          (task.agent
+            ? `<button type="button" class="link" data-act="toggleHistory" data-id="${esc(id)}" aria-expanded="false" aria-controls="task-history">Report history</button><div id="task-history" hidden></div>`
+            : "") +
           (task.release
             ? btn("Open release", "read", task.release, "link")
             : "") +
@@ -1386,9 +1644,15 @@ async function click(action, id) {
           select("cancel", "Resolution", [
             ["no", "Complete"],
             ["yes", "Cancel"],
-          ]),
+          ]) +
+          (data.canLearn ? captureForm : ""),
         (f) =>
-          api("finish", { id, result: f.result, cancel: f.cancel === "yes" }),
+          api("finish", {
+            id,
+            result: f.result,
+            cancel: f.cancel === "yes",
+            procedure: procedure(f),
+          }),
         "Record outcome",
       )
     case "feedback":
@@ -1409,13 +1673,17 @@ async function click(action, id) {
             ],
             ["no", "Needs correction"],
           ]) +
-          area("basis", "Evidence"),
+          area("basis", "Evidence") +
+          (lookup("releases", task.release)?.kind === "skill"
+            ? timingForm
+            : ""),
         (f) =>
           api("feedback", {
             id: task.release,
             task: id,
             ok: f.ok === "yes",
             basis: f.basis,
+            ...timings(f),
           }),
         "Save feedback",
       )
@@ -1457,18 +1725,30 @@ async function click(action, id) {
               "compute.read",
               "script.run",
               "task.complete",
+              "learning.propose",
             ],
             ["knowledge.read", "knowledge.discover"],
             true,
           ) +
+          note(
+            "Select both task.complete and learning.propose to let this agent suggest a private skill on completion.",
+          ) +
           field("minutes", "Minutes", 15, "number"),
         async (f, form) => {
+          const actions = form.getAll("actions")
+          if (
+            actions.includes("learning.propose") &&
+            !actions.includes("task.complete")
+          )
+            throw Error(
+              "Also select task.complete to let the agent propose a skill.",
+            )
           const d = await api("delegate", {
             task: id,
             minutes: Number(f.minutes),
             purpose: f.purpose,
             units: form.getAll("units"),
-            actions: form.getAll("actions"),
+            actions,
             resources: form.getAll("resources"),
           })
           show(
@@ -1570,7 +1850,7 @@ async function click(action, id) {
           action === "suspend"
             ? { member: id, active: !lookup("people", id).active }
             : action === "publish"
-              ? toInputs(r)
+              ? approvalInputs(r)
               : { id },
         ),
         "Confirm",
@@ -1590,6 +1870,40 @@ document.addEventListener("click", async (e) => {
     b.disabled = false
   }
 })
+async function runChecks(form, f) {
+  const { id, digest } = form.dataset
+  const submit = form.querySelector("button")
+  const required =
+    f.required === undefined
+      ? undefined
+      : requiredPhrases(f.required, form.dataset.restoring === "true")
+  const blocked = modal.querySelectorAll(
+    "[data-act=approve]:enabled, [data-act=reject], textarea[name=required]",
+  )
+  blocked.forEach((b) => (b.disabled = true))
+  submit.textContent = "Running checks…"
+  try {
+    const trial = await api("runChecks", { id, digest, required })
+    await refresh()
+    // Closing the dialog or losing access while the runner was working must
+    // never reopen the evidence from a previous account or assignment.
+    if (!modal.open || !form.isConnected) return
+    const current = lookup("candidates", id)
+    if (!current || current.digest !== digest) {
+      closeEditor()
+      return toast("Checks finished. Refresh your review queue.")
+    }
+    if (current.trial?.id !== trial.id) {
+      closeEditor()
+      return toast("Results changed. Open the review again.")
+    }
+    candidate(current)
+    $("#check-report h3")?.focus()
+  } finally {
+    blocked.forEach((b) => (b.disabled = false))
+    submit.textContent = "Run checks"
+  }
+}
 document.addEventListener("submit", async (e) => {
   e.preventDefault()
   const form = new FormData(e.target),
@@ -1597,6 +1911,7 @@ document.addEventListener("submit", async (e) => {
     b = e.target.querySelector("button:not([type=button])")
   b.disabled = true
   try {
+    if (e.target.id === "checks") return await runChecks(e.target, f)
     if (e.target.id === "ask") {
       if (f.question.trim().length < 2) return toast("Enter a question.")
       if (
@@ -1612,7 +1927,13 @@ document.addEventListener("submit", async (e) => {
     modal.close()
     if (sample) shell()
     else await refresh()
-    toast(sample ? "Sample updated for this visit" : "Saved")
+    toast(
+      sample
+        ? "Sample updated for this visit"
+        : f.cancel === "no" && f.skillTitle?.trim()
+          ? "Task completed · Find your skill in Agent Brain → Private"
+          : "Saved",
+    )
   } catch (err) {
     toast(err.message)
   } finally {
@@ -1621,6 +1942,12 @@ document.addEventListener("submit", async (e) => {
 })
 document.addEventListener("input", (e) => {
   if (e.target.id === "finder") findWork(e.target.value)
+  if (e.target.name === "required") {
+    const dirty = e.target.value !== e.target.defaultValue
+    const approve = modal.querySelector("[data-act=approve]")
+    if (approve) approve.disabled = dirty
+    $("#recheck").hidden = !dirty
+  }
   if (e.target.id === "search") {
     search = e.target.value
     render()
@@ -1631,6 +1958,13 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", async (e) => {
   const { name, value } = e.target
   if (name === "context") context = value
+  const panel =
+    name === "cancel" ? $("#capture") : name === "ok" ? $("#timing") : null
+  if (panel) {
+    panel.hidden = name === "cancel" ? value === "yes" : value === "no"
+    for (const input of panel.querySelectorAll("input, textarea"))
+      input.disabled = panel.hidden
+  }
   if (name === "kindFilter") {
     kind = value
     render()
@@ -1652,10 +1986,13 @@ document.addEventListener("change", async (e) => {
 async function refresh(background = false) {
   if (background && refreshing) return
   refreshing = true
+  const request = ++queryNumber
   try {
+    // A poll that started before an action may finish after the resulting
+    // refresh. Never replace the newer review and its evidence in that case.
     const active = session
     const next = await api("query", {})
-    if (!active || active !== session) return
+    if (!active || active !== session || request !== queryNumber) return
     const boundary =
       data &&
       (next.id !== data.id || next.me !== data.me || next.epoch !== data.epoch)
@@ -1667,13 +2004,32 @@ async function refresh(background = false) {
       questionDraft = ""
       context = "Current view"
     }
+    const checks = $("#checks")
+    if (background && checks && !checks.querySelector("button").disabled) {
+      const review = next.candidates.find((r) => r.id === checks.dataset.id)
+      if (
+        !review ||
+        review.digest !== checks.dataset.digest ||
+        (review.trial?.id ?? "") !== $("#check-report").dataset.trial ||
+        review.status !== checks.dataset.status
+      ) {
+        closeEditor()
+        toast("Review changed or lost access. Open it again to continue.")
+      }
+    }
     const version = JSON.stringify([
       next.id,
       next.me,
       next.epoch,
       next.releases.map((r) => r.digest),
       next.drafts.map((d) => d.etag),
-      next.candidates.map((r) => [r.id, r.status]),
+      next.candidates.map((r) => [
+        r.id,
+        r.status,
+        r.trial?.id,
+        r.checksCurrent,
+        r.sourceUpdate,
+      ]),
       next.rooms.map((r) => r.messages.length),
       next.charts,
       next.tasks.map((t) => [t.id, t.state]),
@@ -1687,8 +2043,12 @@ async function refresh(background = false) {
     if (sourceVersion !== version) {
       generation++
       chat = ""
-      // An unrelated publication, chat message or draft must not erase a dirty form.
-      if (background && modal.open && !modal.querySelector("form"))
+      // Preserve drafts and self-refreshing reports across unrelated changes.
+      if (
+        background &&
+        modal.open &&
+        !modal.querySelector("form, [data-act=cancelRun], #report-history")
+      )
         modal.close()
     }
     sourceVersion = version
@@ -1700,7 +2060,7 @@ async function refresh(background = false) {
     shell()
     if (focused?.isConnected) focused.focus({ preventScroll: true })
   } finally {
-    refreshing = false
+    if (request === queryNumber) refreshing = false
   }
 }
 async function init() {

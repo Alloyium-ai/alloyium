@@ -1,0 +1,102 @@
+{
+  "schema": "alloyium.learning.v1",
+  "blocks": [
+    {
+      "id": "catalog-v1",
+      "file": "knowledge/docs/self-learning.md",
+      "sha256": "0315fc0d23e1fe17b672846c720c65f7400abff6d3656cf4448ee1a09c81c052",
+      "use": "opt-in"
+    },
+    {
+      "id": "portable-v1",
+      "file": "docs/fleet-prompts/self-learning/portable/learn-v1.md",
+      "sha256": "cbc9dc6593e3131f2edfe6e20908b281d38004a8dfa9abd19bd0756c0ed6f89c",
+      "use": "opt-in"
+    },
+    {
+      "id": "portable-report-v1",
+      "file": "docs/fleet-prompts/self-learning/portable/report-v1.md",
+      "sha256": "38e59b7292f93d0e4bc87839539a11015a5fc4b892b1bfe235036d6298ee42fd",
+      "use": "opt-in",
+      "base": "portable-v1"
+    },
+    {
+      "id": "claude-self-learning-claude-i2-public-r2",
+      "file": "docs/fleet-prompts/self-learning/claude/self-learning-claude-i2.md",
+      "sha256": "f44b7ab972cb83ed5f0b9bcf8a16d8ebc2b49f83ce908db4177eed12f681d841",
+      "use": "reference"
+    },
+    {
+      "id": "claude-subagent-self-learning-claude-subagent-i1-public-r2",
+      "file": "docs/fleet-prompts/self-learning/claude-subagent/self-learning-claude-subagent-i1.md",
+      "sha256": "5c34f41253d88b105545a9ff26a099710d2967c00fa5ed8527e2e0204bd45793",
+      "use": "reference"
+    },
+    {
+      "id": "claude-subagent-self-learning-claude-subagent-i2-public-r2",
+      "file": "docs/fleet-prompts/self-learning/claude-subagent/self-learning-claude-subagent-i2.md",
+      "sha256": "f44b7ab972cb83ed5f0b9bcf8a16d8ebc2b49f83ce908db4177eed12f681d841",
+      "use": "reference"
+    },
+    {
+      "id": "claude-subagent-shared-tools-block",
+      "file": "docs/fleet-prompts/self-learning/claude-subagent/shared-tools-block.md",
+      "sha256": "3193647fc802fdda1c6a6a6f772da6865f4d985b25779c6c2bb57eeceaafebce",
+      "use": "reference"
+    },
+    {
+      "id": "claude-subagent-taskboard-block",
+      "file": "docs/fleet-prompts/self-learning/claude-subagent/taskboard-block.md",
+      "sha256": "5af0056b74da2e9a427fae4441184fa1d1496ceaa1cd589df459556e471cccd0",
+      "use": "reference"
+    },
+    {
+      "id": "codex-self-learning-c3-public-r2",
+      "file": "docs/fleet-prompts/self-learning/codex/self-learning-c3.md",
+      "sha256": "79af666e30dd31f24c41d384325d4d5339936082b98bdc56ad739806ec68ae73",
+      "use": "reference"
+    },
+    {
+      "id": "pi-self-learning-1-i2",
+      "file": "docs/fleet-prompts/self-learning/pi/self-learning-1-i2.md",
+      "sha256": "8fdda02dfa2882f4a4072cbfaf042a5c556f13f69c9ac18d957bfef02d5fd070",
+      "use": "reference"
+    },
+    {
+      "id": "pi-self-learning-i3",
+      "file": "docs/fleet-prompts/self-learning/pi/self-learning-i3.md",
+      "sha256": "0c9e2fc5bf31766c38a3f0de2756072c499af7fe659655d0e170094a55bd1b03",
+      "use": "reference"
+    },
+    {
+      "id": "pi-self-learning-i4",
+      "file": "docs/fleet-prompts/self-learning/pi/self-learning-i4.md",
+      "sha256": "125fa0d1217ec7c2c3a8bc81d7ec5f0a21f713d08d33585bca75900cfc58382c",
+      "use": "reference"
+    },
+    {
+      "id": "pi-self-learning-operator-pi-i1-public-r2",
+      "file": "docs/fleet-prompts/self-learning/pi/self-learning-operator-pi-i1.md",
+      "sha256": "8642a673b171b9118f97795fc83c30824ef1701b9f3a7f868af3837d2c85cd74",
+      "use": "reference"
+    },
+    {
+      "id": "pi-shared-tools",
+      "file": "docs/fleet-prompts/self-learning/pi/shared-tools.md",
+      "sha256": "3193647fc802fdda1c6a6a6f772da6865f4d985b25779c6c2bb57eeceaafebce",
+      "use": "reference"
+    },
+    {
+      "id": "claude-apply-self-learning",
+      "file": "docs/fleet-prompts/self-learning/claude/apply-self-learning.py",
+      "sha256": "0fc2265fef90359048c16e6b6eae8c17e000a9fa59f0431f07828276cc7ca16f",
+      "use": "reference"
+    },
+    {
+      "id": "claude-subagent-apply-subagent-blocks",
+      "file": "docs/fleet-prompts/self-learning/claude-subagent/apply-subagent-blocks.py",
+      "sha256": "42879ca50aa93d9d4fa028c848ed408ebb126900b3a483055a974d30831ce264",
+      "use": "reference"
+    }
+  ]
+}

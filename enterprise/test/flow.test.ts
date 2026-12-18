@@ -8,10 +8,12 @@ import { authenticate, envelope } from "../src/agent.ts"
 import {
   catalogDigest,
   code,
+  expireRuns,
   isolated,
   localBoard,
   project,
 } from "../src/compute.ts"
+import { historyQuery, swarmHistory } from "../src/history.ts"
 import { ground } from "../src/assistant.ts"
 import {
   evaluate,
@@ -27,6 +29,7 @@ import { canRead, privateRead, executable } from "../src/policy.ts"
 import {
   get,
   id,
+  bump,
   kinds,
   hash,
   digest,
@@ -90,6 +93,7 @@ export function fixture() {
     review(s, b, {
       id: r.id,
       digest: r.digest,
+      trialId: s.trials.findLast((t) => t.candidate === r.id)?.id,
       reason: "All expected checks passed",
       approve: true,
     })
@@ -99,12 +103,31 @@ export function fixture() {
     accept(r)
     return r
   }
-  return { s, a, b, f, admin, scope, unit, propose, testRun, accept, publish }
+  const publishScript = async () => {
+    const r = propose("script")
+    await dispatch(s, b, "runChecks", { id: r.id, digest: r.digest })
+    accept(r)
+    return r
+  }
+  return {
+    s,
+    a,
+    b,
+    f,
+    admin,
+    scope,
+    unit,
+    propose,
+    testRun,
+    accept,
+    publish,
+    publishScript,
+  }
 }
-test("all six kinds, immutable snapshots, scoped search and aggregate counts", () => {
-  const { s, a, b, f, publish, unit } = fixture()
+test("all six kinds, immutable snapshots, scoped search and aggregate counts", async () => {
+  const { s, a, b, f, publish, publishScript, unit } = fixture()
   for (const k of kinds) {
-    const r = publish(k)
+    const r = k === "script" ? await publishScript() : publish(k)
     assert.ok(canRead(s, b, r))
     assert.ok(!canRead(s, f, r))
     const draft = s.drafts.find((d) => d.logical === r.logical)!
@@ -163,9 +186,9 @@ test("a changed snapshot, self review, unsafe evidence, hidden link or failed tr
     }),
   )
 })
-test("withdrawal invalidates parents, assistant evidence and cached messages", () => {
-  const { s, a, b, unit, publish } = fixture(),
-    script = publish("script"),
+test("withdrawal invalidates parents, assistant evidence and cached messages", async () => {
+  const { s, a, b, unit, publish, publishScript } = fixture(),
+    script = await publishScript(),
     concept = publish("concept"),
     r = publish("skill", [script.id, concept.id])
   const room = operate(s, b, { op: "room", name: "Team", unit }) as {
@@ -183,9 +206,9 @@ test("withdrawal invalidates parents, assistant evidence and cached messages", (
   assert.equal(projection(s, b).rooms![0].messages.length, 0)
   assert.notEqual(ground(s, b, "Inspect").version, before.version)
 })
-test("two distinct protected grant authorizers, portfolio read only and revocation", () => {
-  const { s, a, f, admin, publish, unit } = fixture(),
-    r = publish("script")
+test("two distinct protected grant authorizers, portfolio read only and revocation", async () => {
+  const { s, a, f, admin, publish, publishScript, unit } = fixture(),
+    r = await publishScript()
   const g = operate(s, a, {
     op: "grant",
     member: f.member,
@@ -315,8 +338,8 @@ test("schedule does not double-dispatch and loses authority after a change", () 
   assert.equal(s.tasks.length, 1)
 })
 test("compact tool schema, exact digest, idempotency, cancellation and no arbitrary source", async () => {
-  const { s, b, f, publish } = fixture(),
-    r = publish("script")
+  const { s, b, f, publish, publishScript } = fixture(),
+    r = await publishScript()
   const q = {
     catalog_digest: catalogDigest,
     idempotency_key: id(),
@@ -357,6 +380,96 @@ test("compact tool schema, exact digest, idempotency, cancellation and no arbitr
       count: 0,
     })),
   )
+})
+test("report history deduplicates starts, scopes pages and preserves unknown values", async () => {
+  const { s, b, a, publishScript } = fixture()
+  const release = await publishScript()
+  const queue = (owner: Actor, key = id()) => {
+    const result = code(s, owner, "a2a_code_run", {
+      catalog_digest: catalogDigest,
+      idempotency_key: key,
+      inputs: { project_id: 1, epic_id: 1 },
+      program: {
+        mode: "verified",
+        revision_ref: release.id,
+        manifest_digest: release.digest,
+      },
+    }) as { run_id: string }
+    return get(s.runs, result.run_id)
+  }
+  const history = (body: object = {}, actor = b) =>
+    swarmHistory(s, actor, historyQuery.parse(body))
+  const key = id()
+  const first = queue(b, key)
+  assert.equal(first, queue(b, key))
+  assert.equal(history().items.length, 1)
+  assert.deepEqual(
+    history().items[0].events.map((e) => e.kind),
+    ["queued"],
+  )
+  assert.equal(history().items[0].reads, null)
+  assert.equal(history().items[0].attempt_id, null)
+  assert.equal(history().items[0].run_id, first.id)
+  assert.equal(history({}, a).items.length, 0)
+  assert.throws(() => history({ run_id: first.id }, a))
+  assert.throws(() => dispatch(s, b, "swarmHistory", { limit: 26 }))
+  assert.throws(() => history({ tenant_id: id() }))
+  const cancel = () =>
+    code(s, b, "a2a_code_cancel", { run_id: first.id, idempotency_key: id() })
+  cancel()
+  const cancelled = history().items[0]
+  assert.equal(cancelled.reason, "requested")
+  assert.equal(cancelled.events.length, 2)
+  assert.ok(cancelled.events[1].occurred_at)
+  cancel()
+  assert.deepEqual(history().items[0], cancelled)
+  const second = queue(b)
+  queue(a)
+  const page = history({ limit: 1 })
+  assert.equal(page.items[0].compute_run_id, second.id)
+  assert.ok(page.next_cursor)
+  const third = queue(b)
+  const older = history({ limit: 1, cursor: page.next_cursor })
+  assert.deepEqual(older.items, [cancelled])
+  assert.equal(older.next_cursor, null)
+  assert.throws(() => history({ cursor: page.next_cursor }, a))
+  second.state = "running"
+  second.started = 1000
+  second.lease = "hidden-lease"
+  const legacy = history({ run_id: second.id }).items[0]
+  assert.equal(legacy.coverage, "partial")
+  assert.equal(legacy.attempt_id, null)
+  assert.doesNotMatch(JSON.stringify(legacy), /hidden-lease/)
+  expireRuns(s, 62000)
+  expireRuns(s, 63000)
+  const failed = history({ run_id: second.id }).items[0]
+  assert.equal(failed.reason, "lease_expired")
+  assert.deepEqual(
+    failed.events.map((e) => e.kind),
+    ["queued", "started", "failed"],
+  )
+  assert.equal(new Set(failed.events.map((e) => e.event_id)).size, 3)
+  third.state = "running"
+  third.started = Date.now()
+  third.lease = id()
+  third.attempt = id()
+  bump(s)
+  const interrupted = history({ run_id: third.id }).items[0]
+  assert.equal(interrupted.reason, "access_changed")
+  assert.equal(interrupted.attempt_id, third.attempt)
+  assert.equal(third.lease, undefined)
+  assert.throws(() => history({ cursor: page.next_cursor }))
+  assert.deepEqual(history({ run_id: first.id }).items[0], cancelled)
+  s.members[1].denies.push("compute.read")
+  assert.throws(() => history({ run_id: second.id }))
+  assert.deepEqual(history().items, [])
+  s.members[1].denies.pop()
+  withdraw(s, a, {
+    id: release.id,
+    digest: release.digest,
+    reason: "Retired script",
+  })
+  assert.deepEqual(history().items, [])
 })
 test("tamper-evident event chain and portable API document", async () => {
   const { s, publish } = fixture()
@@ -502,7 +615,7 @@ test("new enterprise is clean and signed imports resume without promoting legacy
   assert.equal(projection(s, { member: s.members[1].id }).drafts.length, 0)
   assert.equal(s.releases.length, 0)
 })
-test("independent readers from two departments must qualify on a single job and membership", () => {
+test("independent readers from two departments must qualify on a single job and membership", async () => {
   const { s, a, f, b, admin, publish, scope } = fixture()
   const finance = s.members[2].seats[0].unit
   const people = s.units.find(
@@ -552,12 +665,19 @@ test("independent readers from two departments must qualify on a single job and 
         reviewer: b.member,
         evidence: "Test procedure",
       })
-      evaluate(s, b, {
+      if (kind === "script") await dispatch(s, b, "runChecks", snap)
+      else
+        evaluate(s, b, {
+          ...snap,
+          evidence: "Verified expected result",
+          cases: [{ name: "behavior", base: true, pass: true }],
+        })
+      review(s, b, {
         ...snap,
-        evidence: "Verified expected result",
-        cases: [{ name: "behavior", base: true, pass: true }],
+        trialId: s.trials.at(-1)?.id,
+        reason: "Checks passed",
+        approve: true,
       })
-      review(s, b, { ...snap, reason: "Checks passed", approve: true })
       const r = get(s.releases, snap.id)
       assert.ok(canRead(s, cto, r))
       assert.equal(canRead(s, cfo, r), unit === finance)

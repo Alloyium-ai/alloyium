@@ -1,0 +1,26 @@
+{
+  "schema": "alloyium.report-input.v1",
+  "since": "2025-01-01T00:00:00Z",
+  "cutover": "2025-01-02T00:00:00Z",
+  "until": "2025-01-03T00:00:00Z",
+  "records": [
+    {
+      "event_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "harness_digest": null,
+      "file_mtime": "2025-01-02T04:00:00Z",
+      "timestamp": "2025-01-02T02:00:00Z",
+      "family": "codex-c3",
+      "final_answer": true,
+      "text": "## Brain report\n- Searched: sample import\n- Used: example-skill\n- Saved: none, duplicate\n- Scripts: none"
+    },
+    {
+      "event_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "harness_digest": null,
+      "file_mtime": "2025-01-02T04:00:00Z",
+      "timestamp": "2025-01-02T03:00:00Z",
+      "family": "codex-c3",
+      "final_answer": true,
+      "text": ""
+    }
+  ]
+}

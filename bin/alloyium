@@ -15,6 +15,8 @@ die() {
 usage() {
   cat <<'EOF'
 Usage:
+  bin/alloyium doctor [group] [--target core|full-codex] [--strict] [--json]
+  bin/alloyium harness --help
   bin/alloyium companion help
   bin/alloyium init
   bin/alloyium up [core|full-codex] [--replace]
@@ -341,7 +343,22 @@ cmd_config() {
 main() {
   local cmd="${1:-}"
   case "$cmd" in
-    companion) shift; exec bash "$ROOT/bin/alloyium-companion" "$@" ;;
+    doctor)
+      shift
+      if ! command -v bun >/dev/null 2>&1; then
+        if [[ " $* " == *" --json "* ]]; then
+          printf '%s\n' '{"schema":"alloyium.doctor.v1","target":null,"group":null,"strict":null,"observed_at":null,"checks":[],"exit_code":2,"error_code":"bun_required"}'
+        else
+          printf '%s\n' 'Doctor requires Bun 1.3.14. See docs/doctor.md.' >&2
+        fi
+        exit 2
+      fi
+      exec bun --no-env-file --no-install "$ROOT/src/doctor/cli.ts" "$@" ;;
+    harness) shift; exec bun --no-env-file --no-install "$ROOT/src/harness/cli.ts" "$@" ;;
+    companion)
+      shift
+      if [[ "${1:-}" == doctor ]]; then shift; main doctor companion "$@"; fi
+      exec bash "$ROOT/bin/alloyium-companion" "$@" ;;
     init) shift; [ "$#" -eq 0 ] || die "init takes no arguments"; cmd_init ;;
     up) shift; cmd_up "$@" ;;
     launch) shift; cmd_launch "$@" ;;

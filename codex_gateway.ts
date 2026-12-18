@@ -65,6 +65,7 @@ import type { WorkerReplyRouteInput } from './src/workers/worker_reply_routes.ts
 import { readWorkerRecoveryPolicy, withErrorBackoffBase } from './src/workers/worker_recovery_policy.ts'
 import { awaitCodexBudgetConfig, preflightRetryPolicyFrom } from './src/codex/codex_budget_preflight.ts'
 import { currentProcessIncarnation } from './src/runtime/process_incarnation.ts'
+import { codexLayers } from './src/harness/registry.ts'
 import { resolveCodexNativeInstructions, buildCodexLateInboxPrompt, codexResumePolicyKnown, type CodexNativeInstructions } from './src/codex/codex_native_instructions.ts'
 import { AgentProfileError, describeAgentProfileResolution, resolveAgentProfile, type AgentProfileResolution, type ResolvedAgentProfile } from './src/agents/agent_profile.ts'
 import { profilePresenceFromResolvedProfile } from './src/agents/agent_profile_refs.ts'
@@ -221,6 +222,7 @@ const A2A_TOOLS_ENABLED = publicPeer ? true : codexA2AToolsEnabled()
 const A2A_TOOLS_MODE = publicPeer ? 'shim' : codexA2AToolsMode()
 const A2A_TOOLS_STARTUP_TIMEOUT_SEC = publicWorkerSettings?.mcpStartupTimeoutSeconds ?? positiveNumber(process.env.CODEX_GW_A2A_TOOLS_STARTUP_TIMEOUT_SEC)
 const A2A_TOOLS_TOOL_TIMEOUT_SEC = publicWorkerSettings?.mcpToolTimeoutSeconds ?? positiveNumber(process.env.CODEX_GW_A2A_TOOLS_TOOL_TIMEOUT_SEC)
+const PINNED_LEARNING = codexLayers(process.env.ALLOYIUM_CODEX_PROFILE, process.env.ALLOYIUM_CODEX_PROFILE_DIGEST)
 const AGENT_PREAMBLE = process.env.CODEX_GW_AGENT_PREAMBLE?.trim()
 const LAUNCH_RESULT_MAX_BYTES = 7600
 const LAUNCH_RESULT_STRING_MAX_BYTES = 256
@@ -2441,7 +2443,7 @@ export class CodexAppServer {
   private async nativeInstructions(cwd: string, profile?: ResolvedAgentProfile | null): Promise<CodexNativeInstructions> {
     return resolveCodexNativeInstructions((method, params) => this.req(method, params), cwd, {
       agentId: AGENT_ID, toolsEnabled: A2A_TOOLS_ENABLED, profile, legacyPreamble: AGENT_PREAMBLE,
-    })
+    }, this.opts?.researchOnly ? [] : PINNED_LEARNING)
   }
   private threadContext(opts: { sandbox: string; cwd: string; profileRevision?: string; owner?: string; cyberAccessProgram?: CyberAccessProgram }): { codexSandbox: CodexSandboxMode; ctx: GatewayThreadContext } {
     const program = opts.cyberAccessProgram ?? 'standard'

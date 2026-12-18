@@ -7,6 +7,13 @@ tmp="$(mktemp -d)"
 trap 'docker compose down --volumes --remove-orphans; rm -f "$tmp/users"; rmdir "$tmp"' EXIT
 docker compose up --build --wait --wait-timeout 280
 docker compose run --rm --no-deps -T verify
+# The signed MCP client only accepts HTTPS or localhost. Share the disposable
+# portal's network namespace, without exposing its database on a host port.
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --network "container:$(docker compose ps -q portal)" --tmpfs /tmp:mode=1777,size=32m \
+  --mount "type=volume,source=${COMPOSE_PROJECT_NAME}_admin,target=/state/admin,readonly" \
+  --mount "type=bind,source=$PWD/test/integration.ts,target=/app/test/integration.ts,readonly" \
+  -e DISPOSABLE_TEST=compose "${COMPOSE_PROJECT_NAME}-workspace:local" node test/integration.ts
 umask 077
 # Read the isolated test handoff without ever emitting passwords to CI.
 docker compose run --rm --no-deps -T --entrypoint node first-login -e \

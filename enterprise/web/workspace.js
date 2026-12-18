@@ -227,7 +227,7 @@ export function dashboard({
       ? "Review a change in Forgejo and capture what your team learned."
       : "You're caught up on reviews."
   return `<div class="home">
-    <div class="line"><h1>My work</h1>${sample ? "" : btn("+ New task", "task", "", "primary")}</div>
+    <div class="line"><h1>My work</h1>${sample ? "" : '<div class="actions">' + btn("Report history", "reportHistory") + btn("+ New task", "task", "", "primary") + "</div>"}</div>
     <p class="sub">${esc(summary)}</p>
     <section class="card decisions">
       <div class="line"><h2>Needs my decision ${tag(n, "gold")}</h2>${n > 1 ? `<span>${sample ? "Priority order" : "Oldest first"}</span>` : ""}</div>

@@ -5,6 +5,7 @@ import type { Pool } from "pg"
 import catalog from "../config/mcp-tools.json" with { type: "json" }
 import {
   audit,
+  cancelRun,
   conflict,
   digest,
   get,
@@ -16,6 +17,7 @@ import {
   type Board,
 } from "./model.ts"
 import { recipe } from "./knowledge.ts"
+import { learnReport } from "./learning.ts"
 import { executable, has, live } from "./policy.ts"
 import { access } from "./store.ts"
 const ajv = new Ajv2020({ strict: false })
@@ -173,7 +175,7 @@ export function code(s: Space, a: Actor, tool: string, args: unknown) {
   )
   const b = authorized(s, row)
   if (index === 3 && ["queued", "running"].includes(row.state)) {
-    row.state = "cancelled"
+    cancelRun(row, "requested")
     audit(s, a, "compute.cancelled", row.id, b.unit)
   }
   return output(state(row))
@@ -259,6 +261,7 @@ export async function project(inputs: Run["inputs"], call: ToolCall) {
   }
   return { input: inputs, tasks, edges, reads: active.length + 1 }
 }
+export class IncompleteBoard extends Error {}
 export function isolated(data: Awaited<ReturnType<typeof project>>) {
   const dir = fileURLToPath(new URL("./", import.meta.url))
   return new Promise<unknown>((resolve, reject) => {
@@ -282,6 +285,7 @@ export function isolated(data: Awaited<ReturnType<typeof project>>) {
     child.stdin.on("error", reject)
     child.on("close", (c) => {
       try {
+        if (c === 65 && out === "INCOMPLETE") throw new IncompleteBoard()
         must(c === 0)
         resolve(JSON.parse(out))
       } catch (e) {
@@ -322,6 +326,7 @@ export async function drain(
       authorized(s, r)
       r.state = "running"
       r.started = Date.now()
+      r.attempt = id()
       r.lease = lease
       return r
     })
@@ -355,6 +360,7 @@ export async function drain(
       r.finished = Date.now()
       must(validators[2].output(state(r)))
       audit(s, r.actor, "compute.succeeded", r.id, b.unit)
+      learnReport(s, r, b.unit)
     })
   } catch {
     await access(db, tenant, (s) => {

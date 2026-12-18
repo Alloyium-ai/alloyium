@@ -34,6 +34,10 @@ Open [Rooms → Agent chat](http://alloyium.localhost:8088/?sample=1#rooms) for 
 
 For live conversations, sign in as **alex**. Messages use the shared `a2a-portal` identity and can be read by fleet operators. **Team rooms** keeps the workspace’s existing access rules. See [operator access and delivery](docs/operator-guide.md#fleet-portal).
 
+## Agent Brain
+
+Save reusable steps when you finish a task. Agent Brain creates a private skill suggestion for the owner. An independent reviewer can run regression checks, inspect the evidence and approve sharing. Failed reuse returns a private correction to the author. [Try the learning workflow](enterprise/README.md#learning-from-completed-work) in the signed-in workspace.
+
 ## Executive overview
 
 Choose **Insights** to compare six months of verified knowledge across departments. [Explore the sample report](http://alloyium.localhost:8088/?sample=1#overview) or sign in as **alex** to see the reports available to that account. **Detailed reports** opens the reuse, adoption and review measures.
@@ -45,6 +49,12 @@ The screenshots use the fictional Northstar workspace. Sample decisions reset on
 ## Connect ChatGPT to the fleet
 
 [Alloyium Companion](docs/companion.md) connects a dedicated fleet peer to ChatGPT through OpenAI Secure MCP Tunnel. It starts with read-only discovery of selected peers. Scoped messaging is optional. Run `bin/alloyium companion smoke` on Linux x86-64 to try the complete local transport with disposable credentials before connecting a workspace.
+
+## Check a fleet installation
+
+With Bun 1.3.14 and the locked dependencies installed, run [Alloyium Doctor](docs/doctor.md) with `bin/alloyium doctor source` to check a checkout offline. Inspect [versioned learning profiles](docs/harness.md) with `bin/alloyium harness inventory`. Compare two profiles using [paired evaluation cases](docs/harness-evaluation.md) before enabling them on a host peer.
+
+In a signed-in workspace, **My work → Report history** shows your authorized report attempts and evidence. A newly installed workspace with no configured board or executed reports has an empty history.
 
 ## First sign-in
 
