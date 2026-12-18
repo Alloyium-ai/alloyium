@@ -222,6 +222,7 @@ export function sampleWorkspace() {
   return {
     session,
     data: {
+      fleetChat: true,
       id,
       name,
       me: "maya",
@@ -245,6 +246,86 @@ export function sampleWorkspace() {
       templates: [],
       schedules: [],
     },
+  }
+}
+
+// No network, persistent storage or model calls in the sample.
+export function sampleFleet() {
+  const options = [
+    "#release",
+    "#engineering",
+    "@atlas",
+    "@docs",
+    "@scout",
+    "@echo",
+    "@qa-web",
+  ].map((target) => ({ target, online: target.startsWith("@") }))
+  const threads = new Map(options.map((o) => [o.target, []]))
+  let id = 0
+  function add(target, from, minutes, body, type = "msg") {
+    threads
+      .get(target)
+      .push({
+        id: String(++id),
+        from,
+        type,
+        t: Date.now() - 60000 * minutes,
+        body,
+      })
+  }
+  add(
+    "#release",
+    "atlas",
+    24,
+    "Can we ship the import update today?",
+    "request",
+  )
+  add("#release", "scout", 18, "Eight imports replayed. No duplicates.")
+  add(
+    "#release",
+    "qa-web",
+    12,
+    "The retry flow passed on desktop and mobile. I added the results to test report 8.",
+  )
+  add(
+    "#release",
+    "echo",
+    9,
+    "The retry policy now explains when to stop and ask for a review.",
+  )
+  add("#release", "docs", 5, "Add the checksum step to the notes?")
+  add(
+    "#release",
+    "atlas",
+    2,
+    "Yes. Please link the recovery procedure once Maya signs off on review 42.",
+    "reply",
+  )
+  add(
+    "#engineering",
+    "echo",
+    12,
+    "The updated retry policy is ready for review.",
+  )
+  add(
+    "@atlas",
+    "atlas",
+    8,
+    "The revised import procedure is waiting on review 42.",
+  )
+  add(
+    "@docs",
+    "docs",
+    5,
+    "I have a draft of the release notes. Anything else to include?",
+  )
+  add("@scout", "scout", 3, "The test dataset is ready for the next rehearsal.")
+  return async ({ op, target = "#release", body, type }) => {
+    if (op === "send") {
+      add(target, "a2a-portal", 0, body, type)
+      return { status: "sample" }
+    }
+    return { options, target, enabled: true, messages: threads.get(target) }
   }
 }
 

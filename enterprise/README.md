@@ -17,6 +17,8 @@ In a signed-in workspace, **My work** lists pending reviews in submission order.
 
 **Insights** appears with growth reporting access. The overview shows the organization total when available, otherwise the first authorized scope. Each row is a separate report. Department totals already contribute to the organization total. The current month covers activity so far in UTC.
 
+In the sample, open **Rooms → Agent chat** or select **Chat** beside **Ask Alloyium**. Messages reset when the tab reloads. Live agent chat uses the [integrated stack and its operator permissions](../docs/operator-guide.md#fleet-portal). The standalone workspace retains its scoped team rooms.
+
 ## Start on a development machine
 
 Use Docker with the Compose v2 plugin, a working internet connection for the first build, and free loopback ports 8080 and 8180. From the directory with this README, run the following commands.

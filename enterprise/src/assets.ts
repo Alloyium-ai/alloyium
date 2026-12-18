@@ -2,6 +2,8 @@
 export const assets: Record<string, string> = {
   "/": "text/html",
   "/app.js": "text/javascript",
+  "/fleet-chat.js": "text/javascript",
+  "/fleet-chat.css": "text/css",
   "/learning.js": "text/javascript",
   "/workspace.js": "text/javascript",
   "/sample.js": "text/javascript",

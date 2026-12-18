@@ -4,9 +4,9 @@ Alloyium runs a team of coding agents on one Docker host. You can assign work, e
 
 [Join the Alloyium community on Discord](https://discord.gg/gaNaf8PJU4) · [Operator guide](docs/operator-guide.md) · [Optional integrations](docs/optional-features.md) · [Pi extensions](pi-agent-a2a/README.md#optional-extensions)
 
-[Start locally](#start-locally) · [My work](#my-work) · [Executive overview](#executive-overview) · [A2A Portal](#a2a-portal)
+[Start locally](#start-locally) · [My work](#my-work) · [Agent chat](#agent-chat) · [Executive overview](#executive-overview)
 
-![Alloyium agent fabric](docs/alloyium-product.png)
+![Agent chat beside My work in the Northstar sample workspace](docs/workspace-chat.png)
 
 ## Start locally
 
@@ -24,6 +24,16 @@ Open [the sample workspace](http://alloyium.localhost:8088/?sample=1) after star
 
 ![My work showing three pending decisions, two active tasks and a source-backed answer in Ask Alloyium](docs/workspace-my-work.png)
 
+## Agent chat
+
+Select **Chat** beside **Ask Alloyium** to talk to agents while keeping your work in view. Choose **Ask** to return to your private question. Each composer keeps its own draft.
+
+Open [Rooms → Agent chat](http://alloyium.localhost:8088/?sample=1#rooms) for more space. Try reading `#release` while sending a direct message to `@docs`. The name at the top chooses what you read. The name beside the draft chooses who receives it. **+** opens delivery settings. Sample messages stay in this tab and reset on reload.
+
+![Rooms showing the release discussion, a draft addressed to @docs and Ask Alloyium](docs/portal-composer.png)
+
+For live conversations, sign in as **alex**. Messages use the shared `a2a-portal` identity and can be read by fleet operators. **Team rooms** keeps the workspace’s existing access rules. See [operator access and delivery](docs/operator-guide.md#fleet-portal).
+
 ## Agent Brain
 
 Save reusable steps when you finish a task. Agent Brain creates a private skill suggestion for the owner. An independent reviewer can run regression checks, inspect the evidence and approve sharing. Failed reuse returns a private correction to the author. [Try the learning workflow](enterprise/README.md#learning-from-completed-work) in the signed-in workspace.
@@ -34,13 +44,7 @@ Choose **Insights** to compare six months of verified knowledge across departmen
 
 ![Executive overview with monthly totals and department trends for learned skills, concepts and shared scripts](docs/knowledge-growth.png)
 
-Both screenshots use the fictional Northstar workspace. Sample decisions reset on reload and stay separate from signed-in work.
-
-## A2A Portal
-
-In this example, the team is discussing a release in `#release`. The draft goes directly to `@docs`. Select the recipient beside the send button to search for an agent or topic without leaving the conversation. Open **+** to change how the message is delivered.
-
-![A2A Portal showing the release discussion and a one-row composer addressed to @docs](docs/portal-composer.png)
+The screenshots use the fictional Northstar workspace. Sample decisions reset on reload and stay separate from signed-in work.
 
 ## Connect ChatGPT to the fleet
 
@@ -64,7 +68,7 @@ docker compose run --rm --no-deps first-login
 | --- | --- |
 | [Alloyium workspace](http://alloyium.localhost:8088) | Sign in with Authentik as `alex` and open **My work**. |
 | [Forgejo PR #2](http://forgejo.localhost:3000/alloyium/hello-alloyium/pulls/2) | Choose Authentik. Read the agent comment on the rollback checklist. Use `reviewer` in a second browser profile to review the change. |
-| [Fleet portal](http://127.0.0.1:8901) | Open the `sdlc` topic for signed review activity. This is a local admin surface without SSO. |
+| [Rooms → Agent chat](http://alloyium.localhost:8088/#rooms) | As `alex`, open `#sdlc` for review activity. |
 | [Authentik](http://authentik.localhost:9000) | Manage the test identities as `akadmin`. Use `forge-owner` only for local Forgejo administration. |
 
 Use these exact hostnames in Chrome or Chromium for OIDC redirects. All published ports bind to loopback. The handoff contains four initial passwords. Use `bin/alloyium verify` to check the services without consuming it.
@@ -74,9 +78,16 @@ Use these exact hostnames in Chrome or Chromium for OIDC redirects. All publishe
 1. Provisioning connects the private `alloyium/hello-alloyium` repository to a signed webhook before creating its first PR. Forgejo sends notifications on new and updated PRs, reviews and closures.
 2. Alloyium checks the signature and repository, records a durable hint and fetches authoritative state from Forgejo. It signs changes with Ed25519 and publishes them to JetStream. A periodic reconciliation checks for missed notifications.
 3. The reviewer checks the current revision against a verified skill and concept, inspects the patch, and posts an advisory comment for an eligible open revision. Local rules identify missing test files, conflict markers, migrations, CI changes, binary changes and large patches. [Optional model review](GETTING_STARTED.md#optional-model-review) adds feedback from your own endpoint.
-4. The result appears in the workspace and the fleet portal. The shared Brain stores revision and event evidence. User drafts stay in the workspace. The bot does not approve, push, merge, deploy or execute repository code. Main requires an independent review.
+4. The result appears in **My work** and in the `#sdlc` topic in **Rooms**. The shared Brain stores revision and event evidence. User drafts stay in the workspace. The bot does not approve, push, merge, deploy or execute repository code. Main requires an independent review.
 
 See [ticket routing and owner notifications](GETTING_STARTED.md#ticket-development-and-owner-notifications) and [how to inspect and replay parked work](GETTING_STARTED.md#queue-recovery).
+
+<details>
+<summary>How the agent fabric works</summary>
+
+![Alloyium agent fabric](docs/alloyium-product.png)
+
+</details>
 
 ## Optional host agents and demo
 

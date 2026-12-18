@@ -37,6 +37,8 @@ Object.assign(glyphs, {
   find: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
   down: "M6 9l6 6 6-6",
   add: "M12 4v16M4 12h16",
+  expand: "M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7",
+  dock: "M3 4h18v16H3zM14 4v16",
   send: "M12 20V4m-8 8 8-8 8 8",
   attach: "M21 12l-8 8a6 6 0 1 1-8-9l8-8a4 4 0 0 1 6 6L10 18a2 2 0 0 1-3-3l8-8",
   script: "M3 3h18v18H3zM7 8l4 4-4 4M13 16h4",
@@ -123,7 +125,7 @@ function topbar(data, session, sample) {
   </header>`
 }
 
-export function assistant(chat, page, open, scope, pending, charts) {
+export function assistant(chat, page, open, scope, pending, charts, canChat) {
   const result = chat?.result
   const sources = result?.sources || []
   const primary = sources[0]
@@ -148,6 +150,7 @@ export function assistant(chat, page, open, scope, pending, charts) {
     : `<div class="stack"><h3>What would you like to know?</h3>${prompts.map((q) => btn(q, "prompt", q)).join("")}</div>`
   return `<aside class="${open ? "open" : ""}" aria-label="Ask Alloyium">
     <div class="line"><h2>${icon("Ask")} Ask Alloyium</h2>
+    ${canChat ? `<button class="plain" data-act="dockChat" aria-label="Open agent chat" title="Open agent chat">${icon("Rooms")} <span>Chat</span></button>` : ""}
     <button class="plain" data-act="clear" aria-label="New conversation" title="New conversation">${icon("add")}</button>${btn("Close", "ask", "", "mobile")}</div>
     ${meta([page, primary?.title || "Private answer"])}
     <div id="chat" aria-live="polite">${messages}</div>

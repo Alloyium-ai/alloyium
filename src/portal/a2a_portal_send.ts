@@ -87,7 +87,7 @@ export function buildPortalSendArgs(input: unknown): PortalSendBuildResult {
   }
 
   if (o.ttl_ms != null) {
-    if (!Number.isInteger(o.ttl_ms)) return { ok: false, error: 'bad_ttl' }
+    if (typeof o.ttl_ms !== 'number' || !Number.isInteger(o.ttl_ms)) return { ok: false, error: 'bad_ttl' }
     args.ttl_ms = o.ttl_ms
   }
 
@@ -98,19 +98,38 @@ export function buildPortalSendArgs(input: unknown): PortalSendBuildResult {
   return { ok: true, args, sendMode, chatContext }
 }
 
+function writeRequest(text: string): Record<string, any> | null {
+  try {
+    const body = JSON.parse(text)
+    if (!['codex.job.request.v1', 'codex.session.input.v1'].includes(body?.schema)) return null
+    return ['workspace-write', 'danger-full-access'].includes(String(body.sandbox ?? '')) ? body : null
+  } catch {
+    return null
+  }
+}
+
+function withCwdRef(body: Record<string, any>, cwdRef: string): string {
+  const outbound: Record<string, any> = { ...body, cwd_ref: cwdRef }
+  delete outbound.cwd
+  return JSON.stringify(outbound)
+}
+
+/** Size the wrapped request before queueing. The target supplies its selector at publish time. */
+export function portalSendBodyBytes(text: string): number {
+  const body = writeRequest(text)
+  if (!body) return Buffer.byteLength(text, 'utf8')
+  // Reserve the longest valid selector unless the request already pins one.
+  const ref = isValidCwdRef(body.cwd_ref) ? body.cwd_ref : 'x'.repeat(96)
+  return Buffer.byteLength(withCwdRef(body, ref), 'utf8')
+}
+
 /** Replace a portal-local cwd with the selected target's path-free admission selector. */
 export function bindPortalTargetCwdRef(
   args: Record<string, any>,
   capabilities: Record<string, any>,
 ): { ok: true; args: Record<string, any> } | { ok: false; error: string } {
-  let body: Record<string, any>
-  try {
-    body = JSON.parse(String(args.body ?? ''))
-  } catch {
-    return { ok: true, args }
-  }
-  if (!['codex.job.request.v1', 'codex.session.input.v1'].includes(body.schema)) return { ok: true, args }
-  if (!['workspace-write', 'danger-full-access'].includes(String(body.sandbox ?? ''))) return { ok: true, args }
+  const body = writeRequest(String(args.body ?? ''))
+  if (!body) return { ok: true, args }
   if (capabilities?.ok !== true || (body.schema === 'codex.job.request.v1' && capabilities?.can_accept_jobs !== true)) {
     return { ok: false, error: 'target_not_ready' }
   }
@@ -120,9 +139,7 @@ export function bindPortalTargetCwdRef(
     : null
   if (!cwdRef) return { ok: false, error: 'target_selector_unavailable' }
   if (body.cwd_ref && body.cwd_ref !== cwdRef) return { ok: false, error: 'target_selector_conflict' }
-  const outbound = { ...body, cwd_ref: cwdRef }
-  delete outbound.cwd
-  return { ok: true, args: { ...args, body: JSON.stringify(outbound) } }
+  return { ok: true, args: { ...args, body: withCwdRef(body, cwdRef) } }
 }
 
 export function isDirectPortalRequest(args: PortalSendArgs, mode: PortalSendMode, peers: ReadonlySet<string>): boolean {

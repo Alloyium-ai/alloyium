@@ -11,6 +11,7 @@ import { tick } from "./workspace.ts"
 import { prepareChecks } from "./skill-checks.ts"
 import { authenticate } from "./agent.ts"
 import { canSeeProject, currentProject } from "./sdlc.ts"
+import { canChat, fleetChat } from "./fleet-chat.ts"
 import { drain, expireRuns, processTenants } from "./compute.ts"
 const config = settings(),
   db = connect()
@@ -63,7 +64,8 @@ const server = createServer(async (req, res) => {
         ),
       )
     }
-    if (!post && path === "/auth/login") return await auth.login(res)
+    if (!post && path === "/auth/login")
+      return await auth.login(res, url.searchParams.get("view") === "rooms")
     if (!post && path === "/auth/callback")
       return await auth.complete(req, res, url)
     if (post && path === "/auth/backchannel") {
@@ -120,7 +122,6 @@ const server = createServer(async (req, res) => {
     const tenant = user.data.tenant
     must(tenant && post && path.startsWith("/api/"))
     const op = path.slice(5) as Action
-    must(Object.hasOwn(actions, op))
     if (
       [
         "grant",
@@ -163,6 +164,25 @@ const server = createServer(async (req, res) => {
         write,
       )
     const installation = config.sdlc
+    const chatEnabled = process.env.ALLOYIUM_WORKSPACE_CHAT === "1"
+    // This route is session-only. It is deliberately absent from the agent
+    // dispatcher and the assistant's action list.
+    if (path === "/api/fleet-chat") {
+      must(
+        chatEnabled && installation && installation.tenant === tenant,
+        "Chat unavailable",
+        403,
+      )
+      return json(
+        await fleetChat(body, () =>
+          invoke((s, a) => {
+            must(canChat(s, a, installation), "Chat unavailable", 403)
+            return a.member
+          }, false),
+        ),
+      )
+    }
+    must(Object.hasOwn(actions, op))
     if (op === "query" && installation && tenant === installation.tenant) {
       actions.query.parse(body)
       const allowed = await invoke(
@@ -174,9 +194,15 @@ const server = createServer(async (req, res) => {
       return json(
         await invoke((s, a) => {
           const result = dispatch(s, a, op, body)
-          return project && canSeeProject(s, a, installation)
-            ? { ...result, project }
-            : result
+          return {
+            ...result,
+            ...(project && canSeeProject(s, a, installation)
+              ? { project }
+              : {}),
+            ...(chatEnabled && canChat(s, a, installation)
+              ? { fleetChat: true }
+              : {}),
+          }
         }, false),
       )
     }

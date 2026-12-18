@@ -1,0 +1,443 @@
+/* The transcript has a single scroll surface, including in the side panel. */
+.room-title,
+.room-title > div,
+.fleet-bar,
+.fleet-dock,
+.fleet-compose,
+.fleet-by,
+.fleet-scope,
+.fleet-chat button,
+.fleet-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.room-title,
+.fleet-bar {
+  justify-content: space-between;
+}
+.room-title {
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.room-title > div {
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  gap: 2px;
+}
+.room-title button {
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+.room-title [aria-pressed="true"],
+.room-title button:hover {
+  background: #163f3d;
+  color: var(--mint);
+}
+.frame main:has(#fleet-slot) {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--top));
+  min-height: 480px;
+}
+#fleet-slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.frame aside.docked > :not(.fleet-chat),
+#fleet-slot .fleet-dock,
+.fleet-chat [hidden] {
+  display: none;
+}
+.fleet-chat {
+  margin: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  padding: 0 20px;
+  container-type: inline-size;
+  font-size: 14px;
+}
+aside .fleet-chat {
+  padding: 0;
+  min-height: 340px;
+}
+.fleet-dock {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.fleet-dock {
+  gap: 14px;
+}
+aside button[data-act="dockChat"],
+aside button[data-act="undock"] {
+  color: var(--mint);
+  font-size: 13px;
+  font-weight: 550;
+}
+@media (max-width: 350px) {
+  aside button[data-act="dockChat"] span {
+    display: none;
+  }
+  .fleet-dock {
+    gap: 4px;
+  }
+}
+.fleet-bar {
+  min-height: 62px;
+  border-bottom: 1px solid var(--line);
+}
+.fleet-bar [data-chat="view"] {
+  margin-right: auto;
+}
+aside [data-act="besideWork"] {
+  display: none;
+}
+.fleet-chat .fleet-bar [data-act="besideWork"] {
+  padding: 5px;
+  flex: none;
+}
+.fleet-chat .fleet-bar [data-act="besideWork"] svg {
+  color: var(--muted);
+  height: 19px;
+}
+.fleet-warning:not(:empty) {
+  font-size: 13px;
+  color: var(--gold);
+  padding-top: 8px;
+}
+.fleet-bar button.plain {
+  padding: 6px 0;
+  font-size: 18px;
+  color: var(--ink);
+  gap: 10px;
+}
+.fleet-bar button strong {
+  color: var(--mint);
+}
+.fleet-bar strong,
+.fleet-compose span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fleet-state {
+  font-size: 12px;
+  color: var(--muted);
+  flex-shrink: 0;
+  gap: 6px;
+}
+.fleet-state.connected::before {
+  content: "";
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+.fleet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding: 10px 0;
+}
+.fleet-empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  height: 100%;
+  color: var(--muted);
+}
+.fleet-message {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 13px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.fleet-avatar {
+  display: grid;
+  place-items: center;
+  font-weight: 650;
+  border-radius: 11px;
+  width: 36px;
+  height: 36px;
+  margin-top: 1px;
+  background: #15413e;
+  color: var(--mint);
+}
+.fleet-avatar.sky {
+  background: #193849;
+  color: var(--blue);
+}
+.fleet-avatar.amber {
+  background: #43392b;
+  color: var(--gold);
+}
+.fleet-by {
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.fleet-by strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.fleet-by time {
+  font-size: 12px;
+  color: var(--muted);
+}
+.fleet-by span {
+  font-size: 11px;
+  color: var(--mint);
+  background: #15413e;
+  border-radius: 6px;
+  padding: 2px 7px;
+  text-transform: capitalize;
+}
+.fleet-message p {
+  white-space: pre-wrap;
+  color: #d2e4e4;
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 4px 0 0;
+}
+.fleet-feedback {
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fleet-feedback:not(:empty) {
+  padding: 8px 0;
+}
+.fleet-bottom {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.fleet-picker,
+.fleet-settings {
+  background: var(--well);
+  border: 1px solid #38605f;
+  border-radius: 13px;
+  padding: 12px;
+  margin: 5px 0 10px;
+  overflow: auto;
+  flex-shrink: 1;
+}
+.fleet-picker {
+  display: flex;
+  flex-direction: column;
+}
+.fleet-picker input {
+  background: var(--base);
+  padding: 9px 12px;
+  flex: none;
+}
+#fleet-matches {
+  overflow: auto;
+  max-height: min(26dvh, 260px);
+  margin-top: 6px;
+  overscroll-behavior: contain;
+}
+#fleet-matches:empty::before {
+  content: "No matching topics or agents";
+  display: block;
+  color: var(--muted);
+  padding: 6px;
+}
+#fleet-matches button {
+  width: 100%;
+  padding: 9px 10px;
+  background: transparent;
+  border-color: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#fleet-matches small {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+#fleet-matches button:hover,
+#fleet-matches button[aria-selected="true"] {
+  background: #20534f;
+  color: var(--mint);
+}
+.fleet-settings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.fleet-settings label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.fleet-settings label:last-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  grid-column: 1/-1;
+}
+.fleet-settings select {
+  padding: 7px 6px;
+}
+.fleet-compose {
+  background: var(--base);
+  padding: 10px;
+  border: 1px solid #365859;
+  border-radius: 14px;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+.fleet-compose:focus-within {
+  border-color: #59998c;
+}
+.fleet-compose .plain {
+  padding: 6px;
+}
+.fleet-compose button {
+  justify-content: center;
+  flex-shrink: 0;
+}
+.fleet-compose .changed,
+.fleet-compose [aria-expanded="true"] {
+  color: var(--gold);
+  background: #43392b;
+}
+.fleet-compose [data-chat="to"] {
+  max-width: 32%;
+  color: var(--mint);
+  background: #153c39;
+  border: 0;
+  padding: 8px 10px;
+  gap: 3px;
+}
+.fleet-compose [data-chat="to"] svg {
+  width: 15px;
+}
+.fleet-compose textarea {
+  field-sizing: content;
+  flex: 1;
+  background: transparent;
+  border: none;
+  resize: none;
+  color: var(--ink);
+  padding: 6px;
+  max-height: 110px;
+  line-height: 1.5;
+  font-size: 15px;
+}
+.fleet-compose .primary {
+  padding: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+.fleet-compose .primary:disabled {
+  cursor: default;
+}
+.fleet-compose .primary svg {
+  width: 22px;
+  height: 22px;
+}
+.fleet-scope {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 10px 0 14px;
+  line-height: 1.4;
+}
+.fleet-scope svg {
+  width: 15px;
+  height: 15px;
+}
+aside .fleet-scope {
+  padding-bottom: 0;
+}
+@container (max-width:430px) {
+  .fleet-compose {
+    gap: 4px;
+    padding: 6px;
+  }
+  .fleet-compose .plain {
+    padding: 3px;
+  }
+  .fleet-compose [data-chat="to"] {
+    font-size: 13px;
+    padding: 8px 6px;
+  }
+  .fleet-compose textarea {
+    padding: 3px;
+    font-size: 14px;
+  }
+  .fleet-compose .primary {
+    height: 34px;
+    width: 34px;
+  }
+  .fleet-message {
+    gap: 10px;
+    padding: 10px 0;
+  }
+  .fleet-message p {
+    font-size: 14px;
+  }
+  .fleet-avatar {
+    height: 30px;
+    width: 30px;
+  }
+  .fleet-settings {
+    grid-template-columns: 1fr;
+  }
+  .fleet-settings label {
+    display: grid;
+    grid-template-columns: 1fr 52%;
+    align-items: center;
+  }
+  .fleet-settings select {
+    font-size: 14px;
+    padding: 6px;
+  }
+  .fleet-bar {
+    min-height: 52px;
+  }
+  .fleet-scope {
+    font-size: 11px;
+  }
+}
+@media (max-width: 710px) {
+  .frame main:has(#fleet-slot) {
+    height: calc(100dvh - 116px);
+    min-height: 410px;
+    padding: 12px 10px;
+  }
+  .room-title {
+    margin-bottom: 12px;
+  }
+  .room-title button {
+    padding: 8px 9px;
+  }
+  #fleet-slot .fleet-chat {
+    padding: 0 11px;
+  }
+  .frame aside .line:has([data-act="dockChat"]) {
+    gap: 3px;
+  }
+}
