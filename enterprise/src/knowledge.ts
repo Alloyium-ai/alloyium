@@ -27,6 +27,7 @@ import {
   ceiling,
   complete,
   covers,
+  coversRevision,
   fingerprint,
   has,
   human,
@@ -239,7 +240,7 @@ export function submit(
         (prior.logical === d.logical || d.refs.includes(prior.id)) &&
           priorReadable(s, a, { ...d, restoredFrom }) &&
           priorReadable(s, { member: q.reviewer }, { ...d, restoredFrom }) &&
-          covers(s, prior.scope, p),
+          coversRevision(s, prior.scope, p),
         "Keep the previous procedure accessible to the author, verifier and audience",
         422,
       )
@@ -401,6 +402,11 @@ function activate(s: Space, a: Actor, r: Release) {
     bump(s)
   }
   must(complete(s, r))
+  if (automatic(r)) {
+    const trial = s.trials.findLast((t) => t.candidate === r.id)
+    must(trial?.automation?.checksum)
+    r.publishedTrialChecksum = trial.automation.checksum
+  }
   r.status = "active"
   r.published = Date.now()
   r.publisher = a.member

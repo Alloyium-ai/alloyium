@@ -106,9 +106,16 @@ export function covers(s: Space, child: Scope, parent: Scope) {
     wider(child.groups, parent.groups) &&
     wider(child.jobs, parent.jobs) &&
     (parent.visibility === "restricted" ||
-      // A grant for the parent unit may be exact and exclude its branches.
       (child.visibility === "department_shared" &&
-        child.responsible === parent.responsible))
+        under(s, child.responsible, parent.responsible)))
+  )
+}
+// A dependency is checked again on every read. A learned successor can
+// stand alone, so it must not add readers with exact portfolio grants.
+export function coversRevision(s: Space, prior: Scope, next: Scope) {
+  return (
+    covers(s, prior, next) &&
+    (next.visibility === "restricted" || prior.responsible === next.responsible)
   )
 }
 export function fingerprint(r: Snapshot) {
@@ -274,7 +281,7 @@ export function priorReadable(
       restored.logical !== r.logical ||
       restored.owner !== r.owner ||
       restored.status !== "superseded" ||
-      !covers(s, restored.scope, prior.scope) ||
+      !coversRevision(s, restored.scope, prior.scope) ||
       !historicalAccess(s, a, restored)
     )
       return false

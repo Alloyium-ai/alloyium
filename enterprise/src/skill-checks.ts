@@ -120,18 +120,39 @@ function restorationBaseline(s: Space, r: Release) {
   )
     return get(s.releases, r.restoredFrom)
 }
-function evidence(s: Space, r: Release) {
+function passingTrial(s: Space, r: Release) {
   const trial = latest(s, r.id)
+  if (trial?.passed && trial.by === r.reviewer && trial.digest === r.digest)
+    return trial
+}
+function evidence(s: Space, r: Release) {
+  const trial = passingTrial(s, r)
   const meta = trial?.automation
   if (
-    !trial?.passed ||
+    !trial ||
     !meta ||
-    trial.by !== r.reviewer ||
-    trial.digest !== r.digest ||
+    (r.publishedTrialChecksum !== undefined &&
+      r.publishedTrialChecksum !== meta.checksum) ||
     meta.checksum !== checksum(trial)
   )
     return
   return { trial, meta, phrases: [...meta.inherited, ...meta.required] }
+}
+function publishedEvidence(s: Space, r: Release) {
+  if (!r.published) return
+  // Legacy scripts had manual cases with explicit baselines. Never downgrade
+  // a publication that was bound to an automated trial.
+  if (r.kind === "script" && !r.learning && r.publishedTrialChecksum === undefined) {
+    const trial = passingTrial(s, r)
+    if (
+      trial &&
+      trial.automation === undefined &&
+      trial.cases.length &&
+      trial.cases.every((c) => c.pass && typeof c.base === "boolean")
+    )
+      return { trial, phrases: [] }
+  }
+  return evidence(s, r)
 }
 // Only inherit from the same skill. Recovery needs intact evidence from
 // both the selected version and the withdrawn publication it replaces.
@@ -140,15 +161,9 @@ function history(s: Space, r: Release) {
   if (!parent || parent.logical !== r.logical)
     return { inherited: [], previousPhrases: [] }
   const baseline = restorationBaseline(s, r)
-  const prior = evidence(s, parent)
-  const selected = baseline ? evidence(s, baseline) : prior
-  if (
-    !parent.published ||
-    !prior ||
-    !selected ||
-    (baseline && !baseline.published)
-  )
-    return
+  const prior = publishedEvidence(s, parent)
+  const selected = baseline ? publishedEvidence(s, baseline) : prior
+  if (!prior || !selected) return
   return {
     baseline,
     previous: selected.trial,
