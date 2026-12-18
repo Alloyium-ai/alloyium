@@ -36,6 +36,7 @@ import {
   publishable,
   reviewable,
   sourceUpdate,
+  teammate,
   under,
 } from "./policy.ts"
 export { recipe }
@@ -554,7 +555,7 @@ export function receipt(
     t.owner === a.member &&
       t.release === ref &&
       t.state === "done" &&
-      (!a.delegation || a.delegation.task === task),
+      teammate(s, a, t.unit),
   )
   if (beforeMinutes !== undefined || afterMinutes !== undefined)
     must(

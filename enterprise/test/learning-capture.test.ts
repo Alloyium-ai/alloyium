@@ -17,6 +17,7 @@ import { fingerprint } from "../src/policy.ts"
 import { recipeCaseNames } from "../src/recipe-checks.ts"
 import { example } from "../src/seed.ts"
 import { projection } from "../src/workspace.ts"
+import { procedure as formProcedure } from "../web/learning.js"
 
 const procedure = {
   title: "Check the import",
@@ -167,6 +168,19 @@ test("proposal permission is separate from completion and cannot override a priv
     assert.equal(task.state, "done")
     assert.ok(!s.drafts.some((d) => d.learning))
   }
+})
+
+test("the form and signed capture reject steps outside replay limits after normalization", () => {
+  const { s, task, finish } = delegated()
+  for (const step of ["e\u0301x", "\ufb03".repeat(81)]) {
+    const steps = ["Check row counts", step]
+    assert.throws(() =>
+      formProcedure({ skillTitle: procedure.title, steps: steps.join("\n") }),
+    )
+    assert.throws(() => finish({ procedure: { ...procedure, steps } }))
+  }
+  assert.equal(task.state, "running")
+  assert.ok(!s.drafts.some((d) => d.learning))
 })
 
 test("invalid or cancelled procedures never save a draft or silently complete the task", () => {
@@ -353,4 +367,53 @@ test("measured reuse requires both valid durations and a successful skill outcom
   feedback(measured)
   assert.equal(s.receipts[0].beforeMinutes, 8)
   assert.equal(s.receipts[0].afterMinutes, 10)
+})
+
+test("delegated completion leaves feedback to the human task owner", () => {
+  const { s, owner, task, concept, finish } = delegated()
+  const agent = { ...owner, delegation: s.delegations[0] }
+  const feedback = {
+    id: concept.id,
+    task: task.id,
+    ok: true,
+    basis: "Verified the completed import",
+  }
+  finish({})
+  assert.throws(() => dispatch(s, agent, "feedback", feedback), { status: 404 })
+  dispatch(s, owner, "feedback", feedback)
+  assert.equal(s.receipts.length, 1)
+})
+
+test("feedback requires current access to the consuming unit even when the skill remains visible", () => {
+  const { s, owner, reviewer, unit, propose, approve } = fixture()
+  const release = approve(propose(s.drafts.find((d) => d.kind === "skill")!))
+  const branch = s.units.find((u) => u.parent === unit)!.id
+  const seat = { member: reviewer.member, unit: branch, groups: [], jobs: [] }
+  dispatch(s, owner, "seat", seat)
+  const task = dispatch(s, reviewer, "task", {
+    unit: branch,
+    title: "Branch import",
+    release: release.id,
+  }) as { id: string }
+  dispatch(s, reviewer, "finish", { id: task.id, result: "Complete" })
+  dispatch(s, owner, "seat", { ...seat, remove: true })
+  const view = projection(s, reviewer)
+  assert.ok(view.releases.some((r) => r.id === release.id))
+  assert.ok(!view.tasks?.some((t) => t.id === task.id))
+  const feedback = { id: release.id, task: task.id, basis: "Branch evidence" }
+  const timed = { ...feedback, ok: true, beforeMinutes: 12, afterMinutes: 5 }
+  const events = s.events.length
+  assert.throws(() => dispatch(s, reviewer, "feedback", timed), {
+    status: 404,
+  })
+  assert.throws(
+    () => dispatch(s, reviewer, "feedback", { ...feedback, ok: false }),
+    { status: 404 },
+  )
+  assert.equal(s.receipts.length, 0)
+  assert.equal(s.events.length, events)
+  assert.ok(!s.drafts.some((d) => d.origin === "feedback/" + release.id))
+  dispatch(s, owner, "seat", seat)
+  dispatch(s, reviewer, "feedback", timed)
+  assert.equal(s.receipts[0].unit, branch)
 })

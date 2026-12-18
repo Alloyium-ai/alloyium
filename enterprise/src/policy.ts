@@ -106,8 +106,9 @@ export function covers(s: Space, child: Scope, parent: Scope) {
     wider(child.groups, parent.groups) &&
     wider(child.jobs, parent.jobs) &&
     (parent.visibility === "restricted" ||
+      // A grant for the parent unit may be exact and exclude its branches.
       (child.visibility === "department_shared" &&
-        under(s, child.responsible, parent.responsible)))
+        child.responsible === parent.responsible))
   )
 }
 export function fingerprint(r: Snapshot) {

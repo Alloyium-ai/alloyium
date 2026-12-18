@@ -18,6 +18,8 @@ import { ceiling, person } from "./policy.ts"
 
 export const normalize = (x: string) =>
   x.normalize("NFKC").trim().toLowerCase().replace(/\s+/gu, " ")
+export const validStepLength = (normalized: string) =>
+  normalized.length >= 3 && normalized.length <= 240
 export const distinct = (steps: string[]) =>
   new Set(steps.map(normalize)).size === steps.length
 export const procedure = z.strictObject({
@@ -29,7 +31,8 @@ export const procedure = z.strictObject({
         .trim()
         .min(3)
         .max(240)
-        .regex(/^[^\r\n\p{Cc}]+$/u),
+        .regex(/^[^\r\n\p{Cc}]+$/u)
+        .refine((step) => validStepLength(normalize(step))),
     )
     .min(2)
     .max(12)

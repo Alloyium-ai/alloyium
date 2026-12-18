@@ -138,6 +138,60 @@ test("only a current, authorized machine trial on the exact snapshot can pass re
   assert.throws(() => accept(q, passed.id))
 })
 
+test("a successor and a recovery both require intact published trials", async () => {
+  const { s, a, b, q, accept, checks, propose } = setup()
+  const extend = (parent: string, body: string) =>
+    propose(
+      save(s, a, {
+        parent,
+        title: procedure.title,
+        body,
+        kind: "skill",
+        refs: [],
+      }),
+    )
+  const original = procedure.steps.join("\n")
+  accept(q, (await checks(q)).id)
+  const v2 = extend(q.id, original + "\nVerify the archive")
+  const first = await checks(v2, ["Verify the archive"])
+  accept(v2, first.id)
+  const v3 = extend(v2.id, original + "\nVerify the archive\nCompare totals")
+  const second = await checks(v3, ["Compare totals"])
+  function rejectDamagedEvidence(
+    candidate: typeof q,
+    source: Trial,
+    trial: Trial,
+  ) {
+    const current = get(s.releases, candidate.id)
+    assert.ok(checksCurrent(s, current))
+    const saved = structuredClone(source)
+    source.automation!.required = []
+    assert.throws(() => prepareChecks(s, b, candidate), { status: 422 })
+    assert.ok(!checksCurrent(s, current))
+    assert.throws(() => accept(candidate, trial.id))
+    Object.assign(source, saved)
+    const index = s.trials.indexOf(source)
+    s.trials.splice(index, 1)
+    assert.throws(() => prepareChecks(s, b, candidate), { status: 422 })
+    assert.ok(!checksCurrent(s, current))
+    s.trials.splice(index, 0, source)
+  }
+  rejectDamagedEvidence(v3, first, second)
+  accept(v3, second.id)
+  withdraw(s, a, { ...v3, reason: "Incorrect comparison" })
+  const restore = rollback(s, a, {
+    ...v2,
+    reviewer: b.member,
+    reason: "Recover the archive check",
+  })
+  const restored = await checks(restore)
+  rejectDamagedEvidence(restore, first, restored)
+  rejectDamagedEvidence(restore, second, restored)
+  accept(restore, restored.id, [
+    { phrase: "Compare totals", reason: "The comparison was incorrect." },
+  ])
+})
+
 test("only exact bundled script bytes qualify for the executable suite", () => {
   const { s, b, propose } = setup()
   const q = propose(s.drafts.find((d) => d.kind === "script")!)
@@ -248,6 +302,59 @@ test("split publication requires fresh evidence and resource-specific reviewer a
   reviewer.denies = []
   publish(s, publisher, { ...q, trialId: renewed.id })
   assert.equal(r.status, "active")
+})
+
+test("a learned revision cannot add exact portfolio readers by moving the responsible unit", async () => {
+  const { s, a, b, other, unit, task, accept, checks } = setup()
+  const branch = s.units.find((u) => u.parent === unit)!.id
+  s.grants.push({
+    id: id(),
+    member: other.member,
+    unit,
+    role: "portfolio_reader",
+    exact: true,
+    expires: Date.now() + 60_000,
+    approved: "steward",
+    by: "admin",
+    source: "bootstrap",
+  })
+  const t = task()
+  dispatch(s, a, "finish", {
+    id: t.id,
+    result: "Reconciled",
+    procedure: { ...procedure, steps: [...procedure.steps, "Check totals"] },
+  })
+  function share(d: Draft, responsible: string) {
+    return submit(s, a, {
+      draft: d.id,
+      etag: d.etag,
+      reviewer: b.member,
+      evidence: "Verify independently",
+      scope: {
+        unit,
+        responsible,
+        visibility: "department_shared",
+        descendants: true,
+        groups: [],
+        jobs: [],
+      },
+    })
+  }
+  const original = s.drafts.find((d) => d.origin === "task/" + t.id)!
+  const first = share(original, branch)
+  accept(first, (await checks(first)).id)
+  assert.ok(!canRead(s, other, get(s.releases, first.id)))
+  const next = save(s, a, {
+    parent: first.id,
+    title: original.title,
+    kind: "skill",
+    body: original.body,
+    refs: [],
+  })
+  assert.throws(() => share(next, unit), /Keep the previous procedure/)
+  const revision = share(next, branch)
+  accept(revision, (await checks(revision)).id)
+  assert.ok(!canRead(s, other, get(s.releases, revision.id)))
 })
 
 test("a fork cannot take a previous department's reviewer checks across an access change", async () => {
