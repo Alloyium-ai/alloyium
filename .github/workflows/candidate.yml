@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 35
     env:
       COMPOSE_PROJECT_NAME: oss-${{ github.run_id }}-${{ github.run_attempt }}
-      SOURCE: 68b36e88ce6b2afd9b64f0d2f946b74603748b3e
+      SOURCE: 9ccdca08a3bf2a5c7c379f6609e757934218532d
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
