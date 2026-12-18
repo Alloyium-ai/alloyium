@@ -128,6 +128,8 @@ export function fingerprint(r: Snapshot) {
     project,
   } = r
   return digest({
+    learning: r.learning,
+    restoredFrom: r.restoredFrom,
     id,
     logical,
     owner,
@@ -208,6 +210,84 @@ export function canRead(
     canRead(s, a, get(s.releases, ref), action, new Set(seen).add(r.id)),
   )
 }
+// Check historical evidence only within the review flow. Never put a retired
+// release back in the library or bypass a deny on it or its dependencies.
+function historicalAccess(s: Space, a: Actor, prior: Release) {
+  if (a.delegation || !prior.published) return false
+  const lineage = new Set([prior.id])
+  let source = prior.learning?.forkOf
+  while (source) {
+    const old = s.releases.find((r) => r.id === source)
+    if (!old?.published || lineage.has(source)) return false
+    if (old.status === "active") break
+    lineage.add(source)
+    source = old.learning?.forkOf
+  }
+  // In this local policy view only the pinned source chain can be retired.
+  // All other dependencies must still be active, intact and readable.
+  const view: Space = {
+    ...s,
+    releases: s.releases.map((r) =>
+      lineage.has(r.id) ? { ...r, status: "active" } : r,
+    ),
+  }
+  return canRead(view, a, get(view.releases, prior.id))
+}
+export function sourceUpdate(s: Space, a: Actor, r: Release) {
+  if (
+    r.status !== "withdrawn" ||
+    !r.learning?.forkOf ||
+    s.releases.findLast((x) => x.logical === r.logical && x.published)?.id !==
+      r.id
+  )
+    return
+  const source = get(s.releases, r.learning.forkOf)
+  const next = s.releases.find(
+    (x) => x.logical === source.logical && x.status === "active",
+  )
+  if (
+    next?.learning &&
+    next.id !== source.id &&
+    next.owner === source.owner &&
+    next.learning.dependency === source.learning?.dependency &&
+    digest(next.learning.checkpoints) ===
+      digest(source.learning?.checkpoints) &&
+    canRead(s, a, next) &&
+    historicalAccess(s, a, r)
+  )
+    return next.id
+}
+export function priorReadable(
+  s: Space,
+  a: Actor,
+  r: Pick<
+    Snapshot,
+    "owner" | "logical" | "learning" | "parent" | "restoredFrom"
+  >,
+) {
+  if (!r.learning || !r.parent) return true
+  const prior = get(s.releases, r.parent)
+  if (r.restoredFrom) {
+    const restored = get(s.releases, r.restoredFrom)
+    if (
+      restored.logical !== r.logical ||
+      restored.owner !== r.owner ||
+      restored.status !== "superseded" ||
+      !covers(s, restored.scope, prior.scope) ||
+      !historicalAccess(s, a, restored)
+    )
+      return false
+  }
+  if (canRead(s, a, prior)) return true
+  if (
+    prior.status !== "withdrawn" ||
+    prior.logical !== r.logical ||
+    prior.owner !== r.owner
+  )
+    return false
+  if (r.restoredFrom) return historicalAccess(s, a, prior)
+  return !!r.learning.forkOf && sourceUpdate(s, a, prior) === r.learning.forkOf
+}
 export function privateRead(s: Space, a: Actor, r: Draft) {
   const m = person(s, a)
   return (
@@ -223,6 +303,18 @@ export function reviewable(s: Space, a: Actor, r: Release) {
     r.status === "review" &&
     complete(s, r) &&
     has(s, a, "review.decide", r.scope.responsible, r.id) &&
+    priorReadable(s, a, r) &&
+    priorReadable(s, { member: r.owner }, r) &&
+    r.refs.every((ref) => canRead(s, a, get(s.releases, ref)))
+  )
+}
+export function publishable(s: Space, a: Actor, r: Release) {
+  return (
+    !a.delegation &&
+    r.status === "verified" &&
+    ![r.owner, r.reviewer].includes(a.member) &&
+    has(s, a, "release.activate", r.scope.responsible, r.id) &&
+    priorReadable(s, a, r) &&
     r.refs.every((ref) => canRead(s, a, get(s.releases, ref)))
   )
 }

@@ -553,3 +553,84 @@ main.overview {
     margin-left: 0;
   }
 }
+
+/* The same report appears full width and in the narrower Insights pane. */
+.ov-learning {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.ov-learning > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+}
+.ov-learning h2 {
+  color: var(--ink);
+  margin: 0;
+  font-size: clamp(17px, 1.35vw, 25px);
+}
+.ov-learning dl {
+  display: grid;
+  margin: 14px 0 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--line);
+  overflow: hidden;
+}
+.ov-learning dl:has(> :nth-child(5)) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.ov-learning dl > div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  padding: 16px;
+  background: var(--card);
+}
+.ov-learning dt {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ov-learning dd {
+  margin: 8px 0 0;
+  color: var(--mint);
+  font-weight: 680;
+  font-size: clamp(24px, 2vw, 36px);
+  letter-spacing: -0.025em;
+}
+.ov-learning small,
+.ov-table small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 450;
+  color: var(--muted);
+}
+.ov-table small {
+  color: var(--mint);
+}
+@container (max-width: 1110px) {
+  .ov-learning dl:has(> :nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 720px) {
+  .ov-learning dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 550px) {
+  .ov-learning dl:has(> :nth-child(5)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ov-learning dl > div {
+    padding: 12px;
+  }
+}

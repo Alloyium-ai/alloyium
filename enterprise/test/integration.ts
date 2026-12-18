@@ -2,7 +2,7 @@
 import { Pool } from "pg"
 import assert from "node:assert/strict"
 import { generateKeyPairSync } from "node:crypto"
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
@@ -11,20 +11,36 @@ import { setTimeout as wait } from "node:timers/promises"
 import { example } from "../src/seed.ts"
 import { access, connect, transaction, scoped, tenants } from "../src/store.ts"
 import { get, hash, id, must, token } from "../src/model.ts"
-import { submit, evaluate, review } from "../src/knowledge.ts"
+import { dispatch } from "../src/actions.ts"
+import { submit, review } from "../src/knowledge.ts"
 import { operate } from "../src/workspace.ts"
 import { catalogDigest } from "../src/compute.ts"
 import { historyQuery, swarmHistory } from "../src/history.ts"
 import { envelope } from "../src/agent.ts"
 import { backup, restore } from "../src/transfer.ts"
 
-must(
-  process.env.DISPOSABLE_TEST === "yes" &&
-    process.env.ADMIN_DATABASE_URL &&
-    process.env.DATABASE_URL,
-)
-const admin = new Pool({ connectionString: process.env.ADMIN_DATABASE_URL })
+function testDatabase() {
+  if (process.env.DISPOSABLE_TEST === "compose") {
+    const { database, password } = JSON.parse(
+      readFileSync("/state/admin/bootstrap.json", "utf8"),
+    )
+    const application = new URL(database)
+    application.username = "alloyium"
+    application.password = password
+    process.env.DATABASE_URL = application.href
+    return database as string
+  }
+  must(
+    process.env.DISPOSABLE_TEST === "yes" &&
+      process.env.ADMIN_DATABASE_URL &&
+      process.env.DATABASE_URL,
+  )
+  return process.env.ADMIN_DATABASE_URL
+}
+const admin = new Pool({ connectionString: testDatabase() })
 const db = connect()
+delete process.env.ADMIN_DATABASE_URL
+delete process.env.DATABASE_URL
 const users = ["alex", "reviewer", "finance"].map((username) => ({
   username,
   id: id(),
@@ -48,14 +64,11 @@ const candidate = submit(s, a, {
   reviewer: b.member,
   evidence: "Known fixture with one blocker",
 })
-evaluate(s, b, {
-  ...candidate,
-  cases: [{ name: "isolated", base: true, pass: true }],
-  evidence: "Expected result reproduced",
-})
+await dispatch(s, b, "runChecks", candidate)
 review(s, b, {
   ...candidate,
   approve: true,
+  trialId: s.trials.at(-1)?.id,
   reason: "Pinned read recipe matched",
 })
 const { privateKey, publicKey } = generateKeyPairSync("ed25519", {
@@ -83,6 +96,8 @@ const delegation = (
     minutes: 10,
     task,
     actions: [
+      "learning.propose",
+      "task.complete",
       "compute.read",
       "script.run",
       "knowledge.read",
@@ -211,7 +226,23 @@ try {
     blocked: [{ task: 1, by: [2] }],
   })
   assert.ok(status.evidence_ref)
-  console.log("Signed agent replay defense and end-to-end MCP read passed")
+  await access(
+    db,
+    s.id,
+    (space) => {
+      const discoveries = space.drafts.filter(
+        (d) => d.learning?.source === "report",
+      )
+      assert.equal(discoveries.length, 1)
+      assert.equal(discoveries[0].owner, b.member)
+      assert.deepEqual(discoveries[0].refs, [candidate.id])
+      assert.ok(!JSON.stringify(discoveries).includes("epic_id"))
+    },
+    false,
+  )
+  console.log(
+    "Signed agent replay defense, end-to-end MCP read and private report discovery passed",
+  )
   const owner = await browser(s.members[1].identity, s.id)
   const author = await browser(s.members[0].identity, s.id)
   const second = await browser(s.members[1].identity, other.id)

@@ -93,6 +93,7 @@ export function fixture() {
     review(s, b, {
       id: r.id,
       digest: r.digest,
+      trialId: s.trials.findLast((t) => t.candidate === r.id)?.id,
       reason: "All expected checks passed",
       approve: true,
     })
@@ -102,12 +103,31 @@ export function fixture() {
     accept(r)
     return r
   }
-  return { s, a, b, f, admin, scope, unit, propose, testRun, accept, publish }
+  const publishScript = async () => {
+    const r = propose("script")
+    await dispatch(s, b, "runChecks", { id: r.id, digest: r.digest })
+    accept(r)
+    return r
+  }
+  return {
+    s,
+    a,
+    b,
+    f,
+    admin,
+    scope,
+    unit,
+    propose,
+    testRun,
+    accept,
+    publish,
+    publishScript,
+  }
 }
-test("all six kinds, immutable snapshots, scoped search and aggregate counts", () => {
-  const { s, a, b, f, publish, unit } = fixture()
+test("all six kinds, immutable snapshots, scoped search and aggregate counts", async () => {
+  const { s, a, b, f, publish, publishScript, unit } = fixture()
   for (const k of kinds) {
-    const r = publish(k)
+    const r = k === "script" ? await publishScript() : publish(k)
     assert.ok(canRead(s, b, r))
     assert.ok(!canRead(s, f, r))
     const draft = s.drafts.find((d) => d.logical === r.logical)!
@@ -166,9 +186,9 @@ test("a changed snapshot, self review, unsafe evidence, hidden link or failed tr
     }),
   )
 })
-test("withdrawal invalidates parents, assistant evidence and cached messages", () => {
-  const { s, a, b, unit, publish } = fixture(),
-    script = publish("script"),
+test("withdrawal invalidates parents, assistant evidence and cached messages", async () => {
+  const { s, a, b, unit, publish, publishScript } = fixture(),
+    script = await publishScript(),
     concept = publish("concept"),
     r = publish("skill", [script.id, concept.id])
   const room = operate(s, b, { op: "room", name: "Team", unit }) as {
@@ -186,9 +206,9 @@ test("withdrawal invalidates parents, assistant evidence and cached messages", (
   assert.equal(projection(s, b).rooms![0].messages.length, 0)
   assert.notEqual(ground(s, b, "Inspect").version, before.version)
 })
-test("two distinct protected grant authorizers, portfolio read only and revocation", () => {
-  const { s, a, f, admin, publish, unit } = fixture(),
-    r = publish("script")
+test("two distinct protected grant authorizers, portfolio read only and revocation", async () => {
+  const { s, a, f, admin, publish, publishScript, unit } = fixture(),
+    r = await publishScript()
   const g = operate(s, a, {
     op: "grant",
     member: f.member,
@@ -318,8 +338,8 @@ test("schedule does not double-dispatch and loses authority after a change", () 
   assert.equal(s.tasks.length, 1)
 })
 test("compact tool schema, exact digest, idempotency, cancellation and no arbitrary source", async () => {
-  const { s, b, f, publish } = fixture(),
-    r = publish("script")
+  const { s, b, f, publish, publishScript } = fixture(),
+    r = await publishScript()
   const q = {
     catalog_digest: catalogDigest,
     idempotency_key: id(),
@@ -595,7 +615,7 @@ test("new enterprise is clean and signed imports resume without promoting legacy
   assert.equal(projection(s, { member: s.members[1].id }).drafts.length, 0)
   assert.equal(s.releases.length, 0)
 })
-test("independent readers from two departments must qualify on a single job and membership", () => {
+test("independent readers from two departments must qualify on a single job and membership", async () => {
   const { s, a, f, b, admin, publish, scope } = fixture()
   const finance = s.members[2].seats[0].unit
   const people = s.units.find(
@@ -645,12 +665,19 @@ test("independent readers from two departments must qualify on a single job and 
         reviewer: b.member,
         evidence: "Test procedure",
       })
-      evaluate(s, b, {
+      if (kind === "script") await dispatch(s, b, "runChecks", snap)
+      else
+        evaluate(s, b, {
+          ...snap,
+          evidence: "Verified expected result",
+          cases: [{ name: "behavior", base: true, pass: true }],
+        })
+      review(s, b, {
         ...snap,
-        evidence: "Verified expected result",
-        cases: [{ name: "behavior", base: true, pass: true }],
+        trialId: s.trials.at(-1)?.id,
+        reason: "Checks passed",
+        approve: true,
       })
-      review(s, b, { ...snap, reason: "Checks passed", approve: true })
       const r = get(s.releases, snap.id)
       assert.ok(canRead(s, cto, r))
       assert.equal(canRead(s, cfo, r), unit === finance)

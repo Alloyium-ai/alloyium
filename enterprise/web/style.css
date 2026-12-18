@@ -1177,3 +1177,83 @@ button.source:hover {
     padding-inline: 4px;
   }
 }
+
+/* Skill capture and review evidence */
+.learning-panel {
+  border: 1px solid var(--line);
+  background: var(--base);
+  border-radius: 12px;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+}
+.learning-panel summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 620;
+  color: var(--mint);
+}
+.learning-panel svg {
+  margin: 0 5px 0 3px;
+}
+.learning-panel details[open] > summary,
+details.learning-panel[open] > summary,
+.learning-panel textarea {
+  margin-bottom: 6px;
+}
+.learning-panel p {
+  font-size: 13px;
+}
+.learning-panel .stack,
+.learning-panel form {
+  gap: 8px;
+}
+.learning-panel h3 {
+  flex: 1;
+}
+.check-results {
+  padding: 0;
+  margin: 0;
+  font-size: 14px;
+  list-style: none;
+}
+.check-results li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+.check-results span:first-child {
+  flex: 1;
+}
+.check-results .failed {
+  color: #ffb59e;
+  background: #482b29;
+}
+.held-decision:disabled {
+  cursor: not-allowed;
+}
+.exclusions {
+  border-left: 3px solid var(--gold);
+  padding-left: 12px;
+}
+.exclusions h4,
+.omissions {
+  margin: 0;
+}
+.exclusions ul {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+.exclusions li,
+.omissions dt,
+.omissions dd {
+  white-space: pre-wrap;
+}
+.omissions dd {
+  margin: 3px 0 0;
+  color: var(--muted);
+}
+.omissions dd + dt {
+  margin-top: 12px;
+}

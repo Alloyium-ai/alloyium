@@ -24,6 +24,10 @@ Open [the sample workspace](http://alloyium.localhost:8088/?sample=1) after star
 
 ![My work showing three pending decisions, two active tasks and a source-backed answer in Ask Alloyium](docs/workspace-my-work.png)
 
+## Agent Brain
+
+Save reusable steps when you finish a task. Agent Brain creates a private skill suggestion for the owner. An independent reviewer can run regression checks, inspect the evidence and approve sharing. Failed reuse returns a private correction to the author. [Try the learning workflow](enterprise/README.md#learning-from-completed-work) in the signed-in workspace.
+
 ## Executive overview
 
 Choose **Insights** to compare six months of verified knowledge across departments. [Explore the sample report](http://alloyium.localhost:8088/?sample=1#overview) or sign in as **alex** to see the reports available to that account. **Detailed reports** opens the reuse, adoption and review measures.

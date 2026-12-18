@@ -48,9 +48,50 @@ Select **Insights** and then **Detailed reports** to compare UTC month-end stock
 
 ## Verification and improvements
 
-A private draft has an owner and a whole-content revision. A submission freezes the content, dependency digests, responsible unit, audience and reviewer. The assigned reviewer cannot be the author. A script or follow-up revision requires an independent evaluation. Use Evaluate to record named checks and evidence. All checks must pass and a successor must include the prior regression suite. A failed independent use creates one private correction for the owner without copying the consumer's task text. A replacement stays private until reviewed. Withdrawing a revision disables its dependents. To roll back, request a new review of the earlier approved revision in Reviews.
+A private draft has an owner and a whole-content revision. A submission freezes the content, dependency digests, responsible unit, audience and reviewer. The assigned reviewer cannot be the author. Use **Run checks** for scripts and generated skills, or **Evaluate** to record evidence for other items. Revisions require independent evaluation and the preceding regression checks. Withdrawing a revision disables its dependents. To roll back, request a new review of the earlier approved revision in Reviews.
 
 Data access is re-evaluated on requests, tool calls and delivery. The portal refreshes every four seconds. Previously downloaded material cannot be recalled from an external recipient. The isolated source profile has no public exports of knowledge and no general-purpose shell.
+
+## Learning from completed work
+
+1. In the signed-in workspace, create a task as **alex**. Open the task, enter the outcome and expand **Save a reusable skill**. Provide a separate title and 2–12 distinct steps of 3–240 characters each. Keep customer data and credentials out of those fields. Completing a plain task without steps creates no suggestion.
+2. Open **Agent Brain → Private**. Review the suggestion and add safeguards on separate lines. The task title, result and source ID stay out of the submitted release. A second completion with the same ordered steps and dependency does not overwrite edits or add another draft.
+3. Submit the procedure with evidence, an audience and an independent verifier. In a separate browser profile as **reviewer**, open the assignment and choose **Run checks**. A verifier may also require up to eight distinct phrases per review, with a total of 40 across the revision history. A missing phrase fails the check. For a trial, require a phrase absent from the steps, inspect the failure, then correct the requirement and rerun.
+4. Review the procedure itself. Automated checks compare normalized steps against the original sequence and test reviewer requirements. They cannot establish that following arbitrary instructions will succeed. The reviewer must judge those instructions and explicitly approve or reject the exact revision. A separate publisher is required when split publication is enabled.
+5. Use the published skill on another task. On completion, choose **Feedback**. Successful reuse can include a pair of measured durations in minutes. **Needs correction** creates one private draft for the original author. It contains the approved content without the consumer's task text or notes.
+
+When improving a procedure, keep the recorded steps in order and add safeguards on separate lines, up to 32 steps total. A failed procedure requires a body change. Revisions of generated skills may keep or narrow their audience. If the original steps themselves are wrong, withdraw the unsafe skill and record a new successful procedure.
+
+- To recover from a bad revision, withdraw it and open the earlier approved version in **Agent Brain → Reviews**. Choose **Restore for review**. The restoration keeps the most recent audience. After withdrawal, the selected version supplies the checks. Requirements introduced in any later version are excluded so a harmful step cannot block recovery. The verifier sees the excluded phrases. Keep a safeguard by copying it into **Additional checks** and rerunning. Approval requires a separate recorded reason for every remaining omission. Restoring while a newer revision is still active keeps all its requirements.
+- A copy made by a different owner is a fork. It depends on an exact source version and has its own reviewer requirements. Replacing the source withdraws dependent copies. When a replacement is available, the fork owner can select **Reviews → Inspect → Update source**, compare the new instructions with their copy and save a private revision. The fork keeps its history. Reuse stays disabled until the revision passes checks and independent review. With no active replacement, the copy stays withdrawn.
+
+### Agent capture and executable evidence
+
+An agent needs both `task.complete` and `learning.propose` on its assignment to include a procedure in a signed `finish` request. This is an example request body for that operation.
+
+```json
+{
+  "id": "TASK_ID",
+  "result": "Rehearsal completed",
+  "procedure": {
+    "title": "Resume a paused import",
+    "steps": ["Check the last committed row", "Skip existing records", "Reconcile the totals"]
+  }
+}
+```
+
+The owner receives a private draft. A salted digest links the source task or run to the submission in the audit history. The random salt and raw source ID stay in the original private draft. The agent receives no new read, review or publication rights. No model key is needed. A successful run of the approved blocker report can also produce a private skill automatically for its operator. Delegated runs require the same proposal grant. Only the reusable operation and dependency are captured. Board rows, prompts and execution output stay out of the draft.
+
+For the bundled script and skills derived from its report, **Run checks** also executes the pinned recipe in a restricted subprocess against eight synthetic boards. The grader keeps expected outputs separate. Inputs cover open, completed, duplicate, inbound, unrelated, missing and multiple prerequisites, plus an entirely completed board. A crashed runner cannot pass a missing-dependency test. The workspace never executes a submitted free-text skill or arbitrary script.
+
+### API and upgrade notes
+
+- To update a withdrawn fork, supply its ID as `parent` and its advertised `sourceUpdate` ID as `source` to `POST /api/save`. The server verifies the active replacement, the owner's access to the old and new versions, and the fork's last published revision. It pins the new dependency on the private draft.
+- `POST /api/runChecks` accepts `id`, `digest` and optional `required` phrases for a generated skill. Omission retains the current reviewer's additions. An empty list clears only those additions. Signed delegates cannot call this endpoint.
+- For recovery after withdrawal, the trial lists later requirements in `automation.excluded`. A verifier can add them back to `required` in addition to the eight new phrases, up to 40 total. If exclusions remain, `review` approval requires `omissions` in the exact displayed order. Each entry has the original `phrase` and a `reason` of 8–300 characters. The decision records the explanations and the audit log binds them to the trial. A change in the recovery baseline invalidates a prior approval.
+- Use the latest passing trial's `id` as `trialId` on `review` approval and on `publish` for scripts and learned skills. These records require automatically generated evidence. Existing ordinary drafts retain the reviewer-recorded `evaluate` flow. Existing published items remain available. Pending script approvals must run the new suite.
+- The server checks the candidate, evaluator, dependencies and access again when recording results. Checks that race a revision, authorization change or newer result cannot overwrite it. A stale verified item must be rechecked by its verifier before activation. The trial checksum detects inconsistent records. It is unkeyed and assumes a trusted database. A database administrator could rewrite a trial and recompute it.
+- Feedback accepts paired `beforeMinutes` and `afterMinutes` from 1 to 10,080 for successful skills. **Insights** reports the first submitted learned skills, automated coverage of generated skill and script submissions, revisions blocked by regressions and published improvements by responsible unit. A rollback is excluded from improvements. Reuse success counts independent feedback only. Time saved is a self-reported net difference for timed successes. Missing measurements stay unknown. Both consuming and responsible units require reuse access.
 
 ## Agents and MCP
 
