@@ -21,7 +21,10 @@ import { appendFile } from 'node:fs/promises'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { A2AChannel, inboxSubject, normalizeA2ASubjectPrefix, topicSubject } from './src/transport/a2a-channel.ts'
-import { ENCRYPTED_DIRECT_PLACEHOLDER, portalMessageFromDirectInjection, readPortalHistoryLines, upsertPortalMessage, type PortalMessage as Msg } from './src/portal/a2a_portal_messages.ts'
+import {
+  ENCRYPTED_DIRECT_PLACEHOLDER, portalMessageFromDirectInjection, readPortalHistoryLines,
+  canRestoreDirectBody, verifiedDirectHistoryLine, upsertPortalMessage, type PortalMessage as Msg,
+} from './src/portal/a2a_portal_messages.ts'
 import { bindPortalTargetCwdRef, buildPortalDefaultCwd, buildPortalRealtimeStreamTopic, buildPortalSendArgs, buildPortalThreadKey, formatPortalRenderedBody, isCodexJobRecipient, isCodexSessionRecipient, isDirectPortalRequest, isSelfPortalRecipient, portalSendBodyBytes, routePortalCodexTarget, wrapPlainCodexRealtimeInput, wrapPlainCodexRequest, type PortalSendBuildResult } from './src/portal/a2a_portal_send.ts'
 import { findTerminalPortalReply, isTerminalPortalReplyBody, portalReplyOutcome, watchForReply } from './src/portal/a2a_portal_reply_watch.ts'
 import { computeFleet, disabledTaskboardTotals, launcherParentAgent, type Fleet, type FleetActivityMessage, type FleetPresence, type FleetTaskboardTotals, type RawPresence } from './src/portal/a2a_portal_hosts.ts'
@@ -239,7 +242,7 @@ function channelOf(subject: string): { name: string; kind: 'topic' | 'dm' } | nu
   return null
 }
 
-function record(m: Msg, persist = true, meta: { subject?: string; verified?: boolean } = {}): 'inserted' | 'updated' | 'duplicate' {
+function record(m: Msg, meta: { subject?: string; verified?: boolean } = {}): 'inserted' | 'updated' | 'duplicate' {
   let ch = channels.get(m.channel)
   if (!ch) { ch = { name: m.channel, kind: m.kind, msgs: [], lastT: 0, lastFrom: '' }; channels.set(m.channel, ch) }
   // Only the verified callback may replace a wildcard tap observation.
@@ -250,7 +253,6 @@ function record(m: Msg, persist = true, meta: { subject?: string; verified?: boo
   ch.lastT = latest.t; ch.lastFrom = latest.from
   channelsCache = null
   fleetCache = null
-  if (persist) { try { Bun.write(Bun.file(STORE), '', {}); } catch {} }
   broadcastSse({ kind: 'msg', channel: m.channel, message: m })
   const event = portalEventFromMessage(m, PORTAL_AGENT_ID, { subject: meta.subject })
   if (result === 'updated') {
@@ -557,8 +559,16 @@ async function loadHistory() {
     const lines = await readPortalHistoryLines(file)
     for (const l of lines) {
       try {
-        const m = JSON.parse(l) as Msg
-        record(m, false)
+        const { verifiedDirect, ...m } = JSON.parse(l) as Msg & { verifiedDirect?: unknown }
+        const previous = m.kind === 'dm' && channels.get(m.channel)?.msgs.find(item => item.id === m.id)
+        if (previous && canRestoreDirectBody(
+          previous,
+          m, verifiedDirect, PORTAL_AGENT_ID, inboxSubject(A2A_SUBJECT_PREFIX, PORTAL_AGENT_ID),
+          key => portalEventStore?.readByDedupKey(key) ?? null,
+        )) {
+          // Never send notifications or settle a pending request during restore.
+          previous.body = m.body
+        } else record(m)
         ingestAciMessage(m)
       } catch {}
     }
@@ -582,7 +592,7 @@ async function onMessage(subject: string, data: Uint8Array) {
   // de-dup before persisting
   const existing = channels.get(m.channel)
   if (existing && existing.msgs.some((x) => x.id === m.id)) return
-  record(m, false, { subject })
+  record(m, { subject })
   append(JSON.stringify(m))
   ingestAciMessage(m, rawEnvelope)
 }
@@ -590,7 +600,8 @@ async function onMessage(subject: string, data: Uint8Array) {
 async function onVerifiedPortalDirect(content: string, attrs: Record<string, string>): Promise<void> {
   const message = portalMessageFromDirectInjection(content, attrs, PORTAL_AGENT_ID, A2A_SUBJECT_PREFIX)
   if (!message) return
-  const result = record(message, false, { subject: attrs.subject, verified: true })
+  const result = record(message, { subject: attrs.subject, verified: true })
+  if (result !== 'duplicate') append(verifiedDirectHistoryLine(message))
   verifiedPortalDirectMessages.set(message.id, message)
   while (verifiedPortalDirectMessages.size > CAP * 4) verifiedPortalDirectMessages.delete(verifiedPortalDirectMessages.keys().next().value!)
   let parsed: any
@@ -607,7 +618,6 @@ async function onVerifiedPortalDirect(content: string, attrs: Record<string, str
     reconcilePortalTerminalReply(message)
   }
   if (result === 'duplicate') return
-  append(JSON.stringify(message))
   ingestAciMessage(message)
 }
 
@@ -3072,6 +3082,7 @@ async function shutdown(code = 0) {
       if (publicStorage) publicStorage.close()
       else { aciArchive?.close(); portalEventStore?.close(); portalRecovery?.close(); portalOutbox?.close() }
       await nc?.drain().catch(() => {})
+      await appendQueue
       if (observerTransportTimer) clearTimeout(observerTransportTimer)
       await portalListener?.close()
       publicPeer?.close()

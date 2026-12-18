@@ -1,6 +1,10 @@
+import { PortalEventStore } from '../src/portal/portal_event_store.ts'
+import { portalEventFromMessage } from '../src/portal/portal_events.ts'
 import { describe, expect, test } from 'bun:test'
 import {
   ENCRYPTED_DIRECT_PLACEHOLDER,
+  canRestoreDirectBody,
+  verifiedDirectHistoryLine,
   readPortalHistoryLines,
   portalMessageFromDirectInjection,
   upsertPortalMessage,
@@ -57,4 +61,41 @@ describe('portal encrypted direct-message projection', () => {
     expect(upsertPortalMessage(messages, { ...base, body: 'verified correction', from: 'agent-1' }, true)).toBe('updated')
     expect(messages[0].body).toBe('verified correction')
   })
+})
+
+describe('restoring verified direct replies', () => {
+  const subject = 'alloyium.a2a.agent.a2a-portal.inbox'
+  const reply = { ...base, body: 'Verified receipt' }
+
+  test('new callback records retain local provenance even without an event database', () => {
+    const { verifiedDirect, ...message } = JSON.parse(verifiedDirectHistoryLine(reply))
+    const unavailable = () => { throw Error('unexpected lookup') }
+    expect(canRestoreDirectBody(base, message, verifiedDirect, base.to, subject, unavailable)).toBe(true)
+    expect(canRestoreDirectBody(base, message, 'true', base.to, subject, unavailable)).toBe(false)
+    expect(canRestoreDirectBody(reply, message, true, base.to, subject, unavailable)).toBe(false)
+    expect(message).toEqual(reply)
+  })
+
+  for (const body of [reply.body, '{"schema":"example.delta.v1"}']) {
+    test('unmarked history requires an exact verified event for ' + body, () => {
+      const store = new PortalEventStore()
+      try {
+        const incoming = { ...reply, body }
+        const input = portalEventFromMessage(incoming, base.to, { subject })
+        const allowed = (m = incoming, route = subject) =>
+          canRestoreDirectBody(base, m, undefined, base.to, route, key => store.readByDedupKey(key))
+        store.append(input)
+        expect(allowed()).toBe(false)
+        store.append({
+          ...input, dedup_key: input.dedup_key + ':verified',
+          payload: { ...(input.payload as object), update: true },
+        })
+        expect(allowed()).toBe(true)
+        expect(allowed({ ...incoming, body: 'other text' })).toBe(false)
+        expect(allowed(incoming, 'other.inbox')).toBe(false)
+        expect(allowed({ ...incoming, corr: 'other' })).toBe(false)
+        expect(allowed({ ...incoming, from: 'unrelated' })).toBe(false)
+      } finally { store.close() }
+    })
+  }
 })

@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
+import { portalEventFromMessage, type PortalEventEnvelope } from './portal_events.ts'
+
 export const ENCRYPTED_DIRECT_PLACEHOLDER = '[encrypted direct message]'
 
 export type PortalMessage = {
@@ -70,4 +73,37 @@ export function upsertPortalMessage(messages: PortalMessage[], incoming: PortalM
     return 'updated'
   }
   return 'duplicate'
+}
+
+// Only the locally verified callback writes this marker. A passive observation
+// is built from an explicit field list, never by spreading a wire envelope.
+export function verifiedDirectHistoryLine(message: PortalMessage): string {
+  return JSON.stringify({ ...message, verifiedDirect: true })
+}
+
+// Replay affects the displayed conversation only. Historical messages must
+// never satisfy a live reply watcher or authorize any action.
+export function canRestoreDirectBody(
+  previous: PortalMessage | undefined,
+  incoming: PortalMessage,
+  marker: unknown,
+  portalAgentId: string,
+  subject: string,
+  readEvent: (key: string) => PortalEventEnvelope | null,
+): boolean {
+  if (!previous || previous.body !== ENCRYPTED_DIRECT_PLACEHOLDER ||
+      incoming.body === ENCRYPTED_DIRECT_PLACEHOLDER || typeof incoming.body !== 'string' ||
+      incoming.kind !== 'dm' || incoming.channel !== '@' + portalAgentId ||
+      incoming.to !== portalAgentId || !incoming.from || !incoming.id || !incoming.ts || !incoming.type) return false
+  for (const key of ['id', 'from', 'to', 'channel', 'kind', 'type', 'ts', 'corr', 'thread'] as const) {
+    if ((previous[key] ?? null) !== (incoming[key] ?? null)) return false
+  }
+  if (marker !== undefined) return marker === true
+
+  // Older journals carried no provenance. Require the corresponding verified
+  // update in the local event database, including the exact, unredacted body.
+  const expected = portalEventFromMessage(incoming, portalAgentId, { subject })
+  const event = readEvent(expected.dedup_key + ':verified')
+  return event?.source === 'a2a' && event.event_type === expected.event_type &&
+    isDeepStrictEqual(event.payload, { ...(expected.payload as object), update: true })
 }
