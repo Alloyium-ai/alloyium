@@ -32,7 +32,7 @@ jobs:
           sha256sum --quiet -c SHA256SUMS
           (cd enterprise && sha256sum --quiet -c SHA256SUMS)
           docker compose config -q
-          docker compose up --build -d --wait --wait-timeout 600
+          docker compose up -d --wait
           bin/alloyium verify
           docker compose exec -T a2a-core bun portable/check.ts --write-test
           event="$(docker compose exec -T forge-events bun portable/event-check.ts hook-open)"
@@ -53,7 +53,7 @@ jobs:
           event="$(docker compose exec -T forge-events bun portable/event-check.ts hook-changed)"
           docker compose exec -T sdlc-review bun portable/event-check.ts changed "$event"
           docker compose down
-          docker compose up -d --wait --wait-timeout 600
+          docker compose up -d --wait
           bin/alloyium verify
           docker compose exec -T a2a-core bun portable/check.ts --read-test
           sha256sum --quiet -c SHA256SUMS
