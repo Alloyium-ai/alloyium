@@ -429,6 +429,56 @@ test("agent pins, release references and unsent questions survive view changes",
   await expect(page.locator(".pinned")).not.toContainText("Atlas")
 })
 
+test("report history and private skill drafts stay separate from an open agent chat", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const query = await visit(page, "/", "alex", async (route) => {
+    const cmd = route.request().postDataJSON()
+    expect(cmd.op).toBe("view")
+    expect(JSON.stringify(cmd)).not.toContain("Private procedure")
+    return route.fulfill({
+      json: {
+        options: [{ target: "#sdlc" }],
+        target: "#sdlc",
+        enabled: true,
+        messages: [],
+      },
+    })
+  })
+  if (!query?.me) throw Error("Expected a member projection")
+  await page.route("**/api/swarmHistory", (route) =>
+    route.fulfill({ json: { items: [], next_cursor: null } }),
+  )
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  await button("Open agent chat").click()
+  const draft = page.getByLabel("Message to agent or topic")
+  await draft.fill("Question for the team")
+  query.drafts.push({
+    id: "report-suggestion",
+    logical: "new-skill",
+    etag: "v1",
+    title: "Private procedure",
+    kind: "skill",
+    body: "Read the report.",
+    owner: query.me,
+    refs: [],
+    updated: Date.now(),
+    learning: { source: "report", checkpoints: [] },
+  })
+  await page.clock.fastForward(4000)
+  await expect(page.getByText("From blocker report")).toBeVisible()
+  await button("Report history").click()
+  await expect(page.getByRole("dialog")).toContainText("No reports")
+  await page.keyboard.press("Escape")
+  await button("Edit draft").click()
+  await expect(page.getByRole("dialog")).toContainText("Edit private draft")
+  await page.keyboard.press("Escape")
+  await expect(draft).toHaveValue("Question for the team")
+  await expect(page.locator(".fleet-chat")).not.toContainText("Private procedure")
+})
+
 test("agent chat moves between My work and Rooms while keeping private questions separate", async ({
   page,
 }) => {
