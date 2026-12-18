@@ -65,7 +65,7 @@ export function createFleetChat(request, sample, revoke) {
       <div class="fleet-compose">
         <button class="plain" data-chat="settings" title="Delivery settings" aria-label="Delivery settings" aria-expanded="false">${icon("add")}</button>
         <button data-chat="to" aria-label="Choose recipient" aria-describedby="fleet-recipient" aria-expanded="false"><span id="fleet-recipient">To</span> ${icon("down")}</button>
-        <textarea rows="1" maxlength="8000" placeholder="Write a message…" aria-label="Message to agent or topic"></textarea>
+        <textarea rows="1" maxlength="8192" placeholder="Write a message…" aria-label="Message to agent or topic"></textarea>
         <button class="primary" data-chat="send" aria-label="Send message" aria-describedby="fleet-recipient" disabled>${icon("send")}</button>
       </div>
       <div class="fleet-warning" role="alert"></div>
@@ -101,6 +101,7 @@ export function createFleetChat(request, sample, revoke) {
   let options = [],
     target,
     recipient,
+    explicitRecipient = false,
     enabled = false,
     pending = false,
     disposed = false,
@@ -131,9 +132,13 @@ export function createFleetChat(request, sample, revoke) {
       controls.some((c) => c.selectedIndex > 0),
     )
     const missing = recipient && !options.some((o) => o.target === recipient)
+    const tooLong = new TextEncoder().encode(draft.value).byteLength > 8192
+    // A view can check one outbox ID. Keep the next draft editable while we wait.
     submit.disabled =
       pending ||
+      Boolean(tracking) ||
       !enabled ||
+      tooLong ||
       !draft.value.trim() ||
       invalid ||
       !recipient ||
@@ -145,7 +150,9 @@ export function createFleetChat(request, sample, revoke) {
       ? submit.title + " in delivery settings."
       : missing
         ? "This recipient is no longer available. Choose another."
-        : ""
+        : tooLong
+          ? "Shorten the message to 8,192 UTF-8 bytes or less."
+          : ""
   }
   function closePanel() {
     if (!panel) return
@@ -197,8 +204,12 @@ export function createFleetChat(request, sample, revoke) {
   function choose(next, browse = panel === "view") {
     if (!next || pending) return
     closePanel()
-    recipient = next
-    if (!tracking) feedback.textContent = ""
+    // Browsing only supplies a default for a fresh, unaddressed draft.
+    if (!browse) {
+      recipient = next
+      explicitRecipient = true
+    } else if (!explicitRecipient && !draft.value) recipient = next
+    clearFeedback()
     if (browse && target !== next) {
       target = next
       transcript.textContent = ""
@@ -237,13 +248,17 @@ export function createFleetChat(request, sample, revoke) {
         const { dest, body } = tracking
         tracking = undefined
         if (view.delivery === "unknown") {
-          feedback.textContent =
-            "Delivery to " +
-            dest +
-            " is unconfirmed. Check before sending again."
+          unconfirmed(dest)
         } else if (view.delivery === "failed") {
           feedback.textContent = "Could not publish to " + dest + "."
           if (!draft.value && recipient === dest) draft.value = body
+          else {
+            feedback.insertAdjacentHTML(
+              "beforeend",
+              '<details><summary>Show unsent message</summary><textarea readonly aria-label="Unsent message"></textarea></details>',
+            )
+            feedback.querySelector("textarea").value = body
+          }
         } else {
           receipt("Published to ", dest)
         }
@@ -292,8 +307,21 @@ export function createFleetChat(request, sample, revoke) {
       }
     }
   }
+  function clearFeedback() {
+    if (!pending && !tracking && !feedback.querySelector("details"))
+      feedback.textContent = ""
+  }
+  function unconfirmed(dest) {
+    feedback.textContent =
+      "Delivery to " + dest + " is unconfirmed. Check before sending again."
+  }
   function receipt(prefix, dest) {
     feedback.textContent = prefix + dest
+    if (tracking)
+      feedback.insertAdjacentHTML(
+        "beforeend",
+        '. Waiting for confirmation before the next send. <button class="link" data-chat="stop" title="The message may still arrive">Stop tracking</button>',
+      )
     if (dest !== target) {
       feedback.insertAdjacentHTML(
         "beforeend",
@@ -309,7 +337,6 @@ export function createFleetChat(request, sample, revoke) {
     const settings = Object.fromEntries(controls.map((c) => [c.name, c.value]))
     closePanel()
     pending = true
-    tracking = undefined
     controlsState()
     feedback.textContent = "Sending to " + dest + "…"
     try {
@@ -321,7 +348,10 @@ export function createFleetChat(request, sample, revoke) {
       })
       if (disposed) return
       if (result.status !== (sample ? "sample" : "queued")) throw Error()
-      if (draft.value === body) draft.value = ""
+      if (draft.value === body) {
+        draft.value = ""
+        explicitRecipient = false
+      }
       if (!sample) tracking = { id: result.id, dest, body }
       receipt(sample ? "Added to sample " : "Queued for ", dest)
       load()
@@ -342,6 +372,13 @@ export function createFleetChat(request, sample, revoke) {
     const action = button?.dataset.chat
     if (action === "send") return send()
     if (action === "retry") return load()
+    if (action === "stop" && tracking) {
+      unconfirmed(tracking.dest)
+      tracking = undefined
+      controlsState()
+      draft.focus()
+      return
+    }
     if (action === "jump") return choose(button.dataset.destination, true)
     if (action) return openPanel(action)
     if (!e.target.closest(".fleet-settings,.fleet-picker")) closePanel()
@@ -380,7 +417,7 @@ export function createFleetChat(request, sample, revoke) {
     }
   }
   draft.oninput = () => {
-    if (!pending && !tracking) feedback.textContent = ""
+    clearFeedback()
     controlsState()
   }
   el.onchange = (e) => {

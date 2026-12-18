@@ -14,7 +14,7 @@ export function canChat(s: Space, a: Actor, cfg: Installation) {
 }
 
 const own = "a2a-portal"
-const destination = z.string().regex(/^[@#][a-z0-9-]{1,96}$/)
+const destination = z.string().regex(/^[@#][a-z0-9-]{1,64}$/)
 const sendId = z.string().regex(/^portal-send-[a-f0-9-]{36}$/)
 const snapshot = z.strictObject({
   op: z.literal("view"),
@@ -24,7 +24,7 @@ const snapshot = z.strictObject({
 const send = z.strictObject({
   op: z.literal("send"),
   target: destination,
-  body: z.string().min(1).max(8000),
+  body: z.string().min(1).max(8192),
   type: z.enum(["msg", "request"]),
   send_mode: z.enum(["chat", "session", "job", "one-off"]),
   direct_encryption: z.enum(["off", "opportunistic", "required"]),
@@ -32,7 +32,6 @@ const send = z.strictObject({
 const command = z.discriminatedUnion("op", [snapshot, send])
 
 type Entry = { target: string; online?: boolean }
-const label = /^[a-z0-9-]{1,96}$/
 const message = z.object({
   id: z.string().min(1).max(256),
   from: z.string().min(1).max(128),
@@ -83,6 +82,11 @@ export async function fleetChat(
   const actor = await authorize()
   if (input.op === "send") {
     must(input.body.trim(), "Enter a message.", 422)
+    must(
+      Buffer.byteLength(input.body, "utf8") <= 8192,
+      "Shorten the message to 8,192 UTF-8 bytes or less.",
+      422,
+    )
     safeBody(input.body)
     must(
       input.target.startsWith("@") || input.direct_encryption === "off",
@@ -108,6 +112,11 @@ export async function fleetChat(
         : {}),
     })
     if (!response.ok) {
+      if (payload && response.status === 413)
+        throw new Fault(
+          "Shorten the message to fit the portal's delivery size limit.",
+          422,
+        )
       if (payload && response.status >= 400 && response.status < 500)
         throw new Fault(
           "The portal refused this message. Check the recipient and delivery settings.",
@@ -138,9 +147,9 @@ export async function fleetChat(
         entries.set(target, { target })
     }
     for (const p of peers.presence) {
-      if (typeof p?.id !== "string" || !label.test(p.id) || p.id === own)
-        continue
+      if (typeof p?.id !== "string" || p.id === own) continue
       const target = "@" + p.id
+      if (!destination.safeParse(target).success) continue
       entries.set(target, { target, online: p.online === true })
     }
     const options = [...entries.values()]

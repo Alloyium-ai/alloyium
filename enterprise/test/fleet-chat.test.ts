@@ -203,6 +203,39 @@ test("rejects spoofed, unavailable and malformed destinations and settings befor
   )
   assert.ok(!calls.some((c) => c.method === "POST"))
 })
+test("transport limits apply to directory names and UTF-8 bytes before queueing", async () => {
+  const name = "a".repeat(64)
+  const { request, calls } = portal({
+    channels: { channels: [{ kind: "topic", name: name + "x" }] },
+    presence: { presence: [{ id: name }, { id: name + "x" }] },
+    ["dm/" + name + "?limit=80"]: { messages: [] },
+  })
+  const target = "@" + name
+  const view = await fleetChat({ op: "view" }, authorize, request)
+  assert.ok("options" in view)
+  assert.deepEqual(view.options, [{ target, online: false }])
+  const body = "界".repeat(2730) + "ab"
+  assert.equal(Buffer.byteLength(body), 8192)
+  await fleetChat({ ...draft, target, body }, authorize, request)
+  const count = calls.length
+  for (const change of [
+    { target: target + "x" },
+    { target: "#" + name + "x" },
+    { body: body + "c" },
+    { body: "界".repeat(3000) },
+  ]) {
+    await assert.rejects(
+      fleetChat({ ...draft, target, ...change }, authorize, request),
+    )
+  }
+  assert.equal(calls.length, count)
+  const wrapped = portal({ send: new Response("private", { status: 413 }) })
+  await assert.rejects(fleetChat(draft, authorize, wrapped.request), {
+    status: 422,
+    message: /Shorten the message/,
+  })
+})
+
 test("access is checked again after directory and history requests", async () => {
   for (const command of [draft, { op: "view" }]) {
     const { request, calls } = portal()

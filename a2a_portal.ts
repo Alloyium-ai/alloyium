@@ -22,7 +22,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { A2AChannel, inboxSubject, normalizeA2ASubjectPrefix, topicSubject } from './src/transport/a2a-channel.ts'
 import { ENCRYPTED_DIRECT_PLACEHOLDER, portalMessageFromDirectInjection, readPortalHistoryLines, upsertPortalMessage, type PortalMessage as Msg } from './src/portal/a2a_portal_messages.ts'
-import { bindPortalTargetCwdRef, buildPortalDefaultCwd, buildPortalRealtimeStreamTopic, buildPortalSendArgs, buildPortalThreadKey, formatPortalRenderedBody, isCodexJobRecipient, isCodexSessionRecipient, isDirectPortalRequest, isSelfPortalRecipient, routePortalCodexTarget, wrapPlainCodexRealtimeInput, wrapPlainCodexRequest, type PortalSendBuildResult } from './src/portal/a2a_portal_send.ts'
+import { bindPortalTargetCwdRef, buildPortalDefaultCwd, buildPortalRealtimeStreamTopic, buildPortalSendArgs, buildPortalThreadKey, formatPortalRenderedBody, isCodexJobRecipient, isCodexSessionRecipient, isDirectPortalRequest, isSelfPortalRecipient, portalSendBodyBytes, routePortalCodexTarget, wrapPlainCodexRealtimeInput, wrapPlainCodexRequest, type PortalSendBuildResult } from './src/portal/a2a_portal_send.ts'
 import { findTerminalPortalReply, isTerminalPortalReplyBody, portalReplyOutcome, watchForReply } from './src/portal/a2a_portal_reply_watch.ts'
 import { computeFleet, disabledTaskboardTotals, launcherParentAgent, type Fleet, type FleetActivityMessage, type FleetPresence, type FleetTaskboardTotals, type RawPresence } from './src/portal/a2a_portal_hosts.ts'
 import { PortalLangChainAgent, PORTAL_LANGCHAIN_CHANNEL } from './src/portal/portal_langchain_agent.ts'
@@ -1020,6 +1020,8 @@ function preparePortalSend(built: Extract<PortalSendBuildResult, { ok: true }>, 
   const args = isDirectPortalRequest(routedArgs, built.sendMode, DIRECT_CHAT_PEERS) ? routedArgs : wantsSession
     ? wrapPlainCodexRealtimeInput(routedArgs, { sessionId: threadKey, threadKey, cwd, streamTopic: buildPortalRealtimeStreamTopic(threadKey), force: built.sendMode === 'session', sandbox: CODEX_SANDBOX, approvalPolicy: CODEX_APPROVAL_POLICY })
     : wrapPlainCodexRequest(routedArgs, `portal-codex-${randomUUID()}`, { threadKey, cwd, force: built.sendMode === 'job', sandbox: CODEX_SANDBOX, approvalPolicy: CODEX_APPROVAL_POLICY, replyTo: PORTAL_AGENT_ID })
+  const limit = sendChannel?.getMaxSendBytes() ?? Number(process.env.A2A_MAX_SEND_BYTES ?? 8192)
+  if (portalSendBodyBytes(args.body) > limit) throw { status: 413, body: { ok: false, error: 'body_too_large' } }
   return {
     schema: 'portal.send.outbox.v1',
     send_id: sendId,

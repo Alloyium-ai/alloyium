@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { bindPortalTargetCwdRef, buildPortalDefaultCwd, buildPortalRealtimeStreamTopic, buildPortalSendArgs, buildPortalThreadKey, formatPortalRenderedBody, isCodexJobRecipient, isCodexSessionRecipient, isDirectPortalRequest, isSelfPortalRecipient, normalizePortalRecipient, routePortalCodexTarget, wrapPlainCodexRealtimeInput, wrapPlainCodexRequest } from '../src/portal/a2a_portal_send.ts'
+import { bindPortalTargetCwdRef, buildPortalDefaultCwd, buildPortalRealtimeStreamTopic, buildPortalSendArgs, buildPortalThreadKey, formatPortalRenderedBody, isCodexJobRecipient, isCodexSessionRecipient, isDirectPortalRequest, isSelfPortalRecipient, normalizePortalRecipient, portalSendBodyBytes, routePortalCodexTarget, wrapPlainCodexRealtimeInput, wrapPlainCodexRequest } from '../src/portal/a2a_portal_send.ts'
 
 describe('a2a portal send helpers', () => {
   test('routes plain requests directly to an enrolled host peer in auto and one-off mode', () => {
@@ -64,6 +64,26 @@ describe('a2a portal send helpers', () => {
       schema: 'codex.job.request.v1', sandbox: 'danger-full-access', cwd_ref: 'cwd-target-default',
     })
     expect(bindPortalTargetCwdRef(args, { ok: true, can_accept_jobs: true })).toEqual({ ok: false, error: 'target_selector_unavailable' })
+  })
+
+  test('preflights UTF-8 bytes including JSON escaping, wrappers and target selectors', () => {
+    expect(portalSendBodyBytes('界'.repeat(2730) + 'ab')).toBe(8192)
+    const args = { to: 'codex-gw', type: 'request' as const, body: '"'.repeat(4000) }
+    const caps = {
+      ok: true, can_accept_jobs: true,
+      execution_policy: { admission: { ready: true, default_state: 'one', cwd_ref: 'x'.repeat(96) } },
+    }
+    for (const wrapped of [
+      wrapPlainCodexRequest(args, 'job-1'),
+      wrapPlainCodexRealtimeInput(args, { sessionId: 'session-1' }),
+    ]) {
+      const bound = bindPortalTargetCwdRef(wrapped, caps)
+      expect(bound.ok).toBe(true)
+      if (!bound.ok) return
+      const bytes = portalSendBodyBytes(wrapped.body)
+      expect(bytes).toBeGreaterThan(8192)
+      expect(bytes).toBe(Buffer.byteLength(bound.args.body))
+    }
   })
 
   test('detects self recipients after UI normalization', () => {

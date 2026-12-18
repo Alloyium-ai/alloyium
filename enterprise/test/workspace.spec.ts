@@ -355,6 +355,36 @@ test("agent chat moves between My work and Rooms while keeping private questions
   await expect(button("Choose conversation")).toHaveText("#release")
 })
 
+test("browsing sample conversations respects drafts and explicit recipients", async ({
+  page,
+}) => {
+  await visit(page, "/?sample=1#rooms")
+  const recipient = page.getByLabel("Choose recipient")
+  const draft = page.getByLabel("Message to agent or topic")
+  const browse = async (name: RegExp) => {
+    await page.getByLabel("Choose conversation").click()
+    await page.getByRole("option", { name }).click()
+  }
+  await browse(/@docs/)
+  await expect(recipient).toHaveText("@docs")
+  await draft.fill("界".repeat(3000))
+  await expect(page.getByLabel("Send message")).toBeDisabled()
+  await expect(page.getByRole("alert")).toContainText("8,192 UTF-8 bytes")
+  await draft.fill("Check this privately")
+  await browse(/#engineering/)
+  await expect(recipient).toHaveText("@docs")
+  await expect(draft).toHaveValue("Check this privately")
+  await draft.press("Control+Enter")
+  await expect(page.getByRole("log")).not.toContainText("Check this privately")
+  await page.getByRole("button", { name: "View conversation" }).click()
+  await expect(page.getByRole("log")).toContainText("Check this privately")
+
+  await recipient.click()
+  await page.getByRole("option", { name: /@docs/ }).click()
+  await browse(/#release/)
+  await expect(recipient).toHaveText("@docs")
+})
+
 test("small screens keep the compose controls in reach and require an explicit encryption change", async ({
   page,
 }) => {
@@ -476,6 +506,92 @@ test("late history cannot overwrite a chosen agent, failed sends keep drafts and
   await page.getByLabel("Send message").click()
   await expect(page.locator(".fleet-chat")).toHaveCount(0)
   await expect(page.locator("main")).toContainText("Messages are scoped")
+})
+
+test("a queued send keeps its receipt and leaves the next draft editable", async ({
+  page,
+}) => {
+  const options = ["#sdlc", "@atlas", "@docs"].map((target) => ({ target }))
+  const sent: string[] = []
+  await visit(page, "/#rooms", "alex", async (route) => {
+    const cmd = route.request().postDataJSON()
+    if (cmd.op === "send") {
+      sent.push(cmd.target)
+      return route.fulfill({
+        json: { status: "queued", id: "test-" + sent.length },
+      })
+    }
+    const target = cmd.target || "#sdlc"
+    const delivery =
+      cmd.tracking === "test-1"
+        ? target === "@docs"
+          ? "failed"
+          : "queued"
+        : cmd.tracking === "test-2"
+          ? "published"
+          : undefined
+    return route.fulfill({
+      json: { options, target, enabled: true, messages: [], delivery },
+    })
+  })
+  const recipient = page.getByLabel("Choose recipient")
+  const draft = page.getByLabel("Message to agent or topic")
+  const send = page.getByLabel("Send message")
+  const status = page.locator(".fleet-feedback")
+  await recipient.click()
+  await page.getByRole("option", { name: /@docs/ }).click()
+  await draft.fill("First message")
+  await send.click()
+  await expect(status).toContainText("Queued for @docs")
+  await recipient.click()
+  await page.getByRole("option", { name: /@atlas/ }).click()
+  await draft.fill("Next message")
+  await expect(send).toBeDisabled()
+  await draft.press("Control+Enter")
+  await page.getByRole("button", { name: "View conversation" }).click()
+  await expect(status).toContainText("Could not publish to @docs")
+  await expect(recipient).toHaveText("@atlas")
+  await expect(draft).toHaveValue("Next message")
+  await draft.fill("Next message edited")
+  await page.getByText("Show unsent message").click()
+  await expect(page.getByLabel("Unsent message")).toHaveValue("First message")
+  await expect(draft).toHaveValue("Next message edited")
+  expect(sent).toEqual(["@docs"])
+  await send.click()
+  await expect(status).toContainText("Published to @atlas")
+  expect(sent).toEqual(["@docs", "@atlas"])
+})
+
+test("operators can stop tracking a stalled send without retrying or losing edits", async ({
+  page,
+}) => {
+  const history = {
+    options: [{ target: "#sdlc" }],
+    target: "#sdlc",
+    enabled: true,
+    messages: [],
+  }
+  let sent = 0
+  await visit(page, "/#rooms", "alex", async (route) => {
+    const cmd = route.request().postDataJSON()
+    if (cmd.op === "send") {
+      sent++
+      return route.fulfill({ json: { status: "queued", id: "stalled" } })
+    }
+    return route.fulfill({ json: { ...history, delivery: "publishing" } })
+  })
+  const draft = page.getByLabel("Message to agent or topic")
+  const send = page.getByLabel("Send message")
+  await draft.fill("Waiting for delivery")
+  await send.click()
+  await expect(draft).toHaveValue("")
+  await draft.fill("Next message")
+  await expect(send).toBeDisabled()
+  await page.getByRole("button", { name: "Stop tracking" }).click()
+  await expect(page.locator(".fleet-feedback")).toContainText("unconfirmed")
+  await expect(draft).toHaveValue("Next message")
+  await expect(send).toBeEnabled()
+  expect(sent).toBe(1)
 })
 
 test("outbox failures restore the sent draft and late receipts preserve new edits", async ({
