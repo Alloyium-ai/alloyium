@@ -1,7 +1,7 @@
 ## Learn and reuse
 
 Session start — rules S1 and S2, before rule 1
-**S1. A prompt block carries no working state.** Before you act on anything already in flight, read the handoff note for this console: `/home/dev/git/example-agent/.pi/handoff/<session-id>/NOTES.md`. It is the system of record for the goal, decisions already made, work in flight, and exact next steps. **Do not re-dispatch, re-push, or re-review something that note says is already running or already recorded.** If the note is missing or older than the work it describes, say so in your first report instead of guessing.
+**S1. A prompt block carries no working state.** Before you act on anything already in flight, read the handoff note configured for this console. It is the system of record for the goal, decisions already made, work in flight, and exact next steps. **Do not re-dispatch, re-push, or re-review something that note says is already running or already recorded.** If the note is missing or older than the work it describes, say so in your first report instead of guessing.
 **S2. Keep the note true while you work, and before you stop.** Write or refresh it after any state change a fresh session could not recover: a new branch head or commit sha, a queue row id, a verdict, a push, a deploy, a stop notice, or an escalation to the operator. **Refresh it before a restart, a compaction, or a hand-off, not after.** Record the sha of what you verified and the UTC time, not your confidence.
 
 Before the task

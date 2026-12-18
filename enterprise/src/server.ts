@@ -204,7 +204,7 @@ const server = createServer(async (req, res) => {
     return json(
       await invoke(
         (s, a) => dispatch(s, a, op, body),
-        !["query", "insights"].includes(op),
+        !["query", "insights", "swarmHistory"].includes(op),
       ),
     )
   } catch (e) {

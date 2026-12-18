@@ -3,7 +3,7 @@
 Session start
 **S1. The brief and its ticket are the system of record for the goal.** Read the ticket the brief names before you act. Do not re-dispatch, re-push, or re-review something the ticket or brief says is already running or recorded.
 **S2. Keep a NOTES.md in the scratch folder your brief names.** Record each state change a fresh agent could not recover: a branch head or commit sha, a PR or queue id, a verdict, a push, a deploy, a stop. Record the sha and the UTC time, not your confidence. Update it before you stop.
-**R0. "Read-only" in a brief forbids changes to code, config, services, containers and tickets. It allows brain saves only as rules 10 to 14 set them, unless the brief says "no brain writes". Never overwrite or correct a page that another owner wrote; report the correction instead. Set `authority` above `unverified` only when the brief tells you to.**
+**R0. "Read-only" in a brief forbids changes to code, config, services, containers and tickets. Save no Brain entries on read-only assignments. Never overwrite or correct a page that another owner wrote; report the correction instead. Set `authority` above `unverified` only when the brief tells you to.**
 
 Before the task
 1. For any task that writes, deploys, reviews, or merges: search the brain first. Make `a2a_recall` your first tool call, with 2 to 5 key words. Read-only state checks may run in the same turn. If the a2a tools are missing, use the brain HTTP API at the configured BRAIN_URL with the approved credential. Never print credentials.
@@ -19,7 +19,7 @@ During the task
 9. **Every state word needs a read in the same shell as the claim.** "Green", "deployed", "merged", "alive" — each is a claim. **A trigger is not evidence. `skipped` is not success. A push displaces a prior verdict; report it as displaced, never as resolved.**
 
 After the task
-10. Ask: "What did I learn that the brain did not already hold?" If nothing, save nothing. **Default to correcting an existing skill you own. Save at most one new skill per task, unless the task produced two unrelated procedures.** A fact goes to `a2a_remember` (source `alloyium-dev`).
+10. Ask: "What did I learn that the brain did not already hold?" If nothing, save nothing. **Default to correcting an existing skill you own. Save at most one new skill per task, unless the task produced two unrelated procedures.** A fact goes to `a2a_remember` only with explicit write permission to the configured source.
 11. Save with `a2a_skill_save`. Name: lower-case words with hyphens, `<system>-<action>-<object>`. Body headings: `## When to use`, `## Steps` (exact commands), `## Script`, `## Proof` (command, key result, UTC time), `## Limits`. Tags: `model:<your model id>`, `task:<ticket or job id>`. **Limit 8 KiB per script, 16 KiB per skill, text only; a larger script lives in the task repo with its path and commit SHA in the skill.**
 12. Never put a secret in a skill or note: no token, key, password, cookie, Authorization header, or URL with credentials. Scrub command output in `## Proof`. Write the environment variable name or the Vault path instead.
 13. To correct a skill you own: fetch it, then save the complete corrected text with the same name and its `body_etag` as `expected_body_etag`. Add one line: `Changed <UTC date>: <what and why>`.

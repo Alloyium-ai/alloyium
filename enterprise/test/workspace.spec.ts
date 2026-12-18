@@ -96,6 +96,7 @@ async function visit(page: Page, path: string, viewer?: "alex" | "reviewer") {
     throw new Error("Unexpected workspace request " + req.method() + " " + key)
   })
   await page.goto(path)
+  return state?.query
 }
 
 async function fits(page: Page) {
@@ -109,6 +110,125 @@ async function fits(page: Page) {
 
 test.afterEach(async ({ page }) => {
   expect(await page.pageErrors()).toEqual([])
+})
+
+test("My work opens report history on demand and clears it on access loss", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const query = await visit(page, "/", "alex")
+  if (!query?.me) throw Error("Expected a member projection")
+  let revoked = false
+  await page.route("**/api/swarmHistory", async (route) => {
+    expect(route.request().method()).toBe("POST")
+    expect(route.request().postDataJSON()).toEqual({})
+    if (revoked)
+      return route.fulfill({ status: 404, json: { error: "Unavailable" } })
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            run_id: "run1",
+            state: "succeeded",
+            reads: 3,
+            coverage: "recorded",
+            attempt_id: "attempt1",
+            evidence_ref: "e".repeat(64),
+            events: ["queued", "started", "succeeded"].map((kind) => ({
+              kind,
+              occurred_at: "2026-11-16T14:05:00Z",
+            })),
+          },
+        ],
+        next_cursor: null,
+      },
+    })
+  })
+  await page.getByRole("button", { name: "Report history" }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("listitem")).toHaveCount(3)
+  await expect(dialog).toContainText("3 board reads")
+  await dialog.getByText("Run references").click()
+  await expect(dialog).toContainText("Attempt attempt1")
+  await page.setViewportSize({ width: 360, height: 800 })
+  await fits(page)
+  // A workspace poll must not dismiss the independently authorized history.
+  query.rooms.push({
+    id: "room",
+    name: "Updates",
+    unit: query.units[0].id,
+    messages: [],
+  })
+  const poll = page.waitForResponse("**/api/query")
+  await page.clock.fastForward(4000)
+  await poll
+  await expect(dialog).toBeVisible()
+  revoked = true
+  await page.clock.fastForward(5000)
+  await expect(dialog).toContainText("Report history unavailable.")
+  await expect(dialog).not.toContainText("attempt1")
+})
+
+test("task history preserves the outcome draft through paging and stops on access changes", async ({
+  page,
+}) => {
+  await page.clock.install()
+  const query = await visit(page, "/", "alex")
+  if (!query?.me) throw Error("Expected a member projection")
+  query.tasks.push({
+    id: "task1",
+    title: "Review outstanding blockers",
+    owner: query.me,
+    unit: query.units[0].id,
+    agent: "agent1",
+    state: "running",
+    created: Date.now(),
+  })
+  const cursor = "c".repeat(64)
+  await page.route("**/api/swarmHistory", async (route) => {
+    const body = route.request().postDataJSON()
+    expect(body.task_id).toBe("task1")
+    if (body.cursor) expect(body.cursor).toBe(cursor)
+    return route.fulfill({
+      json: {
+        items: [
+          {
+            parent_task_id: "task1",
+            run_id: "run1",
+            compute_run_id: body.cursor ? "old" : "new",
+            agent_id: "agent1",
+            state: body.cursor ? "succeeded" : "running",
+            events: [],
+          },
+        ],
+        next_cursor: body.cursor ? null : cursor,
+      },
+    })
+  })
+  await page.clock.fastForward(4000)
+  await page.locator(".open-task").click()
+  const dialog = page.getByRole("dialog")
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true })
+  const outcome = dialog.getByLabel("Outcome", { exact: true })
+  const resolution = dialog.getByLabel("Resolution")
+  await outcome.fill("Waiting for approval")
+  await resolution.selectOption("yes")
+  await button("Report history").click()
+  await button("Older reports").click()
+  await expect(dialog).toContainText("Report old")
+  await button("Newest reports").click()
+  await expect(dialog).toContainText("Report new")
+  await button("Hide history").click()
+  await expect(dialog).not.toContainText("Report new")
+  await expect(outcome).toHaveValue("Waiting for approval")
+  await expect(resolution).toHaveValue("yes")
+  await button("Report history").click()
+  await expect(button("Older reports")).toBeVisible()
+  query.epoch++
+  await page.clock.fastForward(5000)
+  await expect(dialog).toBeHidden()
+  await expect(page.locator("#report-history, #edit")).toHaveCount(0)
 })
 
 test("My work search and review sources operate without contacting the service in sample mode", async ({

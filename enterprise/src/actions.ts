@@ -13,6 +13,7 @@ import {
 } from "./knowledge.ts"
 import { workspace, operate } from "./workspace.ts"
 import { code, descriptors } from "./compute.ts"
+import { historyQuery, swarmHistory } from "./history.ts"
 import { live } from "./policy.ts"
 import { prepareChecks, runChecks } from "./skill-checks.ts"
 export const actions = {
@@ -21,6 +22,7 @@ export const actions = {
   ...workspace,
   ask: z.strictObject({ question: z.string().trim().min(2).max(1200) }),
   feedback: knowledge.feedback,
+  swarmHistory: historyQuery,
   code: z.strictObject({
     tool: key,
     arguments: z.record(z.string(), z.unknown()),
@@ -31,6 +33,8 @@ export function dispatch(s: Space, a: Actor, op: Action, body: unknown) {
   must(live(s, a) && Object.hasOwn(actions, op))
   if (a.delegation) must(["query", "finish", "code", "save"].includes(op))
   switch (op) {
+    case "swarmHistory":
+      return swarmHistory(s, a, actions.swarmHistory.parse(body))
     case "save":
       return save(s, a, actions.save.parse(body))
     case "submit":

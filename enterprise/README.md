@@ -107,6 +107,16 @@ Create a task assigned to that agent, open it and choose **Delegate**. Select ex
 
 Use Node 24.12 or later with `npm ci --ignore-scripts` for the optional stdio client. Configure the MCP client command as `node src/mcp.ts /absolute/path/to/agent.json`. The four tools search, run, check and cancel. For the bundled blocker example, submit the exact script in alex's drafts and record a passing independent evaluation. Grant `knowledge.read`, `knowledge.discover`, `compute.read` and `script.run` on that revision in Engineering. Use project 1 and epic 1. The run requires the catalog digest from search and the approved revision ID and digest. The supported program is exactly `src/blockers.mjs`. Only IDs, enumerated statuses and typed edges enter the child process. The script reads a local example board, while code and snippet releases are text. Arbitrary generated programs and live external tools are disabled.
 
+### Workspace report history
+
+Open **My work → Report history** to see your standalone and delegated read recipes, newest first. Open an assigned task and choose **Report history** to narrow the list. Expand **Run references** for the attempt and evidence IDs. The view refreshes every five seconds while open. It is empty until you run a report on a configured board. The integrated Forgejo example does not seed a board.
+
+The read-only `POST /api/swarmHistory` action accepts a JSON body, your current browser session, origin and CSRF header. Use `{}` for the latest ten reports. Optional filters are `task_id` for the parent workspace task, `run_id` for a history root, `limit` from 1 to 25 and `cursor` from the previous page's `next_cursor`. Omit the cursor to refresh from the newest report. A stale cursor returns 409. Signed agents cannot read this endpoint. Every page checks current ownership, task access, script permissions, release visibility and board access.
+
+Reports submitted under one delegation share its ID as `run_id`. Each child uses its compute UUID as `task_id` and `compute_run_id`. Standalone reports use their compute UUID for all three. Use `compute_run_id` for the existing status and cancel tools. Replaying a submission with the same idempotency key preserves the original IDs.
+
+History derives from the tenant's existing PostgreSQL workspace rows, follows their backup and retention policy and needs no schema migration. A report has one queue entry, at most one worker claim and one terminal outcome. The claim records an attempt ID independent of its private lease. Older reports can show **Partial history**. Unknown board reads, timestamps and harness versions stay null. The view excludes report bodies, prompts and worker logs. It does not track external fleet runs, costs or retries outside the workspace queue.
+
 ## Configuration and administration
 
 The default bootstrap generates independent values in named volumes. Only the portal and Keycloak publish ports. No Docker socket or home directory is mounted. Keep the volumes paired through upgrades. The browser backend uses OIDC authorization code, S256 PKCE, signed ID tokens, hashed sessions and origin plus CSRF checks. The trial uses a loopback HTTP issuer and development-mode Keycloak. External deployments require an HTTPS origin and issuer, a confidential client with exact redirects and a separately managed identity database.

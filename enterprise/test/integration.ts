@@ -10,11 +10,12 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { setTimeout as wait } from "node:timers/promises"
 import { example } from "../src/seed.ts"
 import { access, connect, transaction, scoped, tenants } from "../src/store.ts"
-import { get, id, must } from "../src/model.ts"
+import { get, hash, id, must, token } from "../src/model.ts"
 import { dispatch } from "../src/actions.ts"
 import { submit, review } from "../src/knowledge.ts"
 import { operate } from "../src/workspace.ts"
 import { catalogDigest } from "../src/compute.ts"
+import { historyQuery, swarmHistory } from "../src/history.ts"
 import { envelope } from "../src/agent.ts"
 import { backup, restore } from "../src/transfer.ts"
 
@@ -109,6 +110,31 @@ const dir = mkdtempSync(join(tmpdir(), "alloyium-trial-")),
   path = join(dir, "client.json")
 const origin = process.env.TEST_ORIGIN ?? "http://localhost:8080"
 const client = new Client({ name: "verify", version: "1" })
+// Mint disposable browser sessions only in this test database. Exercise the
+// HTTP session, origin, CSRF, tenant selection and authorization checks.
+const sessions: string[] = []
+async function browser(subject: string, tenant: string) {
+  const cookie = token(),
+    csrf = token()
+  sessions.push(hash(cookie))
+  await db.query(
+    "INSERT INTO sessions(key,subject,data,expires) VALUES($1,$2,$3,now()+interval '2 minutes')",
+    [hash(cookie), subject, { tenant, csrf, login: Date.now() }],
+  )
+  const name =
+    new URL(origin).protocol === "https:" ? "__Host-alloyium" : "alloyium-local"
+  return (body: object, nonce = csrf) =>
+    fetch(origin + "/api/swarmHistory", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: new URL(origin).origin,
+        Cookie: name + "=" + cookie,
+        "X-CSRF-Token": nonce,
+      },
+      body: JSON.stringify(body),
+    })
+}
 try {
   for (const tenant of [s, other])
     await transaction(admin, async (c) => {
@@ -172,7 +198,7 @@ try {
   }
   const search = await call("search", { query: "", detail: "summary" })
   assert.equal(search.catalog_digest, catalogDigest)
-  const run = await call("run", {
+  const payload = {
     catalog_digest: catalogDigest,
     inputs: { project_id: 1, epic_id: 1 },
     program: {
@@ -181,7 +207,10 @@ try {
       manifest_digest: candidate.digest,
     },
     idempotency_key: id(),
-  })
+  }
+  const run = await call("run", payload)
+  const replay = await call("run", payload)
+  assert.equal(replay.run_id, run.run_id)
   let status = run
   for (
     let n = 0;
@@ -214,6 +243,65 @@ try {
   console.log(
     "Signed agent replay defense, end-to-end MCP read and private report discovery passed",
   )
+  const owner = await browser(s.members[1].identity, s.id)
+  const author = await browser(s.members[0].identity, s.id)
+  const second = await browser(s.members[1].identity, other.id)
+  const filter = { task_id: task, run_id: delegation }
+  assert.equal((await owner(filter, "invalid")).status, 403)
+  assert.equal((await owner({ ...filter, tenant_id: other.id })).status, 422)
+  assert.equal((await author(filter)).status, 404)
+  assert.equal((await second(filter)).status, 404)
+  assert.equal(
+    (
+      await request(
+        envelope(s.id, delegation, "swarmHistory", filter, privateKey),
+      )
+    ).status,
+    404,
+  )
+  const response = await owner(filter)
+  assert.equal(response.status, 200)
+  const history = await response.json()
+  assert.equal(history.items.length, 1)
+  const item = history.items[0]
+  assert.equal(item.parent_task_id, task)
+  assert.equal(item.run_id, delegation)
+  assert.equal(item.compute_run_id, run.run_id)
+  assert.equal(item.reads, status.calls)
+  assert.equal(item.evidence_ref, status.evidence_ref)
+  assert.ok(item.attempt_id)
+  assert.equal(item.harness_digest, null)
+  assert.deepEqual(
+    item.events.map((event: { kind: string }) => event.kind),
+    ["queued", "started", "succeeded"],
+  )
+  assert.deepEqual(await (await owner(filter)).json(), history)
+  assert.doesNotMatch(
+    JSON.stringify(history),
+    /inspect blockers|blocked|lease|signature|resources/,
+  )
+  const sibling = await call("run", { ...payload, idempotency_key: id() })
+  assert.notEqual(sibling.run_id, run.run_id)
+  let next = sibling
+  for (
+    let n = 0;
+    n < 24 && ["queued", "running"].includes(String(next.state));
+    n++
+  ) {
+    await wait(350)
+    next = await call("status", { run_id: sibling.run_id })
+  }
+  assert.equal(next.state, "succeeded")
+  const together = await (await owner(filter)).json()
+  assert.equal(together.items.length, 2)
+  assert.equal(together.items[0].run_id, delegation)
+  assert.equal(together.items[0].task_id, sibling.run_id)
+  assert.ok(together.items[0].attempt_id)
+  assert.notEqual(together.items[0].attempt_id, item.attempt_id)
+  assert.deepEqual(together.items[1], item)
+  console.log(
+    "Owner-only authenticated history matched the persisted MCP report",
+  )
   const key = Buffer.from(id().replaceAll("-", ""))
   const data = await backup(db, s.id, key)
   const corrupted = Buffer.from(data)
@@ -222,10 +310,15 @@ try {
   const restored = restore(data, key)
   assert.equal(get(restored.releases, candidate.id).digest, candidate.digest)
   assert.equal(restored.delegations.length, 0)
+  assert.deepEqual(
+    swarmHistory(restored, b, historyQuery.parse(filter)),
+    together,
+  )
   await access(db, s.id, (space) =>
     operate(space, a, { op: "suspend", active: false, member: b.member }),
   )
   assert.equal((await client.listTools()).tools.length, 0)
+  assert.equal((await owner(filter)).status, 404)
   assert.equal(
     (await request(envelope(s.id, delegation, "query", {}, privateKey))).status,
     404,
@@ -235,6 +328,7 @@ try {
   )
 } finally {
   await client.close()
+  await db.query("DELETE FROM sessions WHERE key=ANY($1::text[])", [sessions])
   for (const tenant of [s, other])
     await transaction(admin, async (c) => {
       await scoped(c, tenant.id)

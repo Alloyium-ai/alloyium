@@ -108,6 +108,7 @@ function toast(text) {
 }
 modal.addEventListener("close", () => {
   if (modal.open) return // A search result may already have opened the next form.
+  $("#report-history")?.remove()
   const t = $("#toast")
   if (t) document.body.append(t)
   handler = null
@@ -489,6 +490,102 @@ function reviewQueue(project) {
       ),
   )
 }
+function historyItem(item) {
+  const task = lookup("tasks", item.parent_task_id)
+  const agent = lookup("agents", item.agent_id)
+  const release = lookup("releases", item.revision_ref)
+  const stages = {
+    queued: "Queued",
+    started: "Worker started",
+    succeeded: "Succeeded",
+    cancelled: "Cancelled",
+    failed: "Failed",
+    running: "Running",
+  }
+  const reason = {
+    claim: "Worker could not claim the report",
+    projection: "Could not read the board",
+    execution: "Report execution failed",
+    commit: "Could not save the report",
+    lease_expired: "Worker lease expired",
+    requested: "Cancellation requested",
+    access_changed: "Access changed",
+  }[item.reason]
+  const details = [
+    item.agent_id ? (agent?.name ?? "Delegated agent") : "You",
+    release?.title ?? "Read recipe",
+    item.reads == null ? "Read count unknown" : item.reads + " board reads",
+    reason,
+    item.coverage === "partial" ? "Partial history" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const timeline = item.events
+    .map(
+      (event) =>
+        `<li>${esc(stages[event.kind])} · ${esc(event.occurred_at ? new Date(event.occurred_at).toLocaleString() : "Time unknown")}</li>`,
+    )
+    .join("")
+  const refs = [
+    "Run " + item.run_id,
+    item.parent_task_id && "Report " + item.compute_run_id,
+    item.attempt_id && "Attempt " + item.attempt_id,
+    item.evidence_ref && "Evidence " + item.evidence_ref,
+  ]
+    .filter(Boolean)
+    .join("\n")
+  const title = item.parent_task_id
+    ? (task?.title ?? "Delegated report")
+    : "Standalone report"
+  return `<section class="card"><div class="line"><h3>${esc(title)}</h3>
+    ${tag(stages[item.state], item.state === "succeeded" ? "mint" : "gold")}</div>
+    ${note(details)}<ol>${timeline}</ol>
+    <details><summary>Run references</summary><pre>${esc(refs)}</pre></details></section>`
+}
+async function reportHistory(taskId, cursor) {
+  const content =
+    '<div id="report-history" class="stack" aria-live="polite">Loading reports…</div>'
+  // Keep the outcome form and its submit handler alive while browsing reports.
+  const slot = modal.open && $("#task-history")
+  if (slot) slot.innerHTML = content
+  else show("Report history", content)
+  const panel = $("#report-history")
+  panel.dataset.task = taskId
+  const current = () => modal.open && panel.isConnected
+  let last = ""
+  async function load() {
+    if (!current()) return
+    try {
+      const result = await api("swarmHistory", {
+        task_id: taskId || undefined,
+        cursor,
+      })
+      if (!current()) return
+      const snapshot = JSON.stringify(result)
+      if (snapshot !== last) {
+        last = snapshot
+        panel.innerHTML =
+          '<div class="line">' +
+          note("Your workspace reports · Newest first") +
+          btn(cursor ? "Newest reports" : "Refresh", "reportHistory", taskId) +
+          "</div>" +
+          (result.items.map(historyItem).join("") ||
+            note("No reports are available.")) +
+          (result.next_cursor
+            ? btn("Older reports", "olderReports", result.next_cursor)
+            : "")
+      }
+      // Reauthorize even a completed page while it is on screen.
+      setTimeout(load, 5000)
+    } catch {
+      if (current())
+        panel.innerHTML =
+          note("Report history unavailable.") +
+          btn("Try again", "reportHistory", taskId)
+    }
+  }
+  await load()
+}
 function privateSuggestions() {
   // A correction is a new draft under a previously published revision.
   const submitted = new Set(
@@ -529,7 +626,9 @@ function home() {
             row(
               t.title,
               t.result,
-              t.release ? btn("Feedback", "feedback", t.id) : "",
+              (t.agent && !sample
+                ? btn("History", "reportHistory", t.id)
+                : "") + (t.release ? btn("Feedback", "feedback", t.id) : ""),
               "Activity",
             ),
           )
@@ -1101,6 +1200,19 @@ async function click(action, id) {
       return
     case "details":
       return goTo("Insights")
+    case "toggleHistory": {
+      const slot = $("#task-history")
+      const toggle = modal.querySelector("[data-act=toggleHistory]")
+      slot.hidden = !slot.hidden
+      toggle.setAttribute("aria-expanded", String(!slot.hidden))
+      toggle.textContent = slot.hidden ? "Report history" : "Hide history"
+      if (slot.hidden) return slot.replaceChildren()
+      return reportHistory(id)
+    }
+    case "reportHistory":
+      return reportHistory(id)
+    case "olderReports":
+      return reportHistory($("#report-history").dataset.task, id)
     case "pin":
       return agentCard(id)
     case "togglePin": {
@@ -1421,6 +1533,9 @@ async function click(action, id) {
       return show(
         task.title,
         note(unit(task.unit) + " · " + task.state) +
+          (task.agent
+            ? `<button type="button" class="link" data-act="toggleHistory" data-id="${esc(id)}" aria-expanded="false" aria-controls="task-history">Report history</button><div id="task-history" hidden></div>`
+            : "") +
           (task.release
             ? btn("Open release", "read", task.release, "link")
             : "") +
@@ -1834,11 +1949,11 @@ async function refresh(background = false) {
     if (sourceVersion !== version) {
       generation++
       chat = ""
-      // An unrelated publication, chat message or draft must not erase a dirty form.
+      // Preserve drafts and self-refreshing reports across unrelated changes.
       if (
         background &&
         modal.open &&
-        !modal.querySelector("form, [data-act=cancelRun]")
+        !modal.querySelector("form, [data-act=cancelRun], #report-history")
       )
         modal.close()
     }

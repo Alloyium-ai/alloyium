@@ -291,6 +291,21 @@ dialog::backdrop {
 dialog .line:first-child {
   margin-bottom: 18px;
 }
+#report-history {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+#report-history ol {
+  margin: 12px 0;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+#report-history summary {
+  color: var(--mint);
+  cursor: pointer;
+  font-size: 14px;
+}
 pre,
 .copy {
   font:

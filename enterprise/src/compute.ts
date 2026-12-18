@@ -5,6 +5,7 @@ import type { Pool } from "pg"
 import catalog from "../config/mcp-tools.json" with { type: "json" }
 import {
   audit,
+  cancelRun,
   conflict,
   digest,
   get,
@@ -174,7 +175,7 @@ export function code(s: Space, a: Actor, tool: string, args: unknown) {
   )
   const b = authorized(s, row)
   if (index === 3 && ["queued", "running"].includes(row.state)) {
-    row.state = "cancelled"
+    cancelRun(row, "requested")
     audit(s, a, "compute.cancelled", row.id, b.unit)
   }
   return output(state(row))
@@ -325,6 +326,7 @@ export async function drain(
       authorized(s, r)
       r.state = "running"
       r.started = Date.now()
+      r.attempt = id()
       r.lease = lease
       return r
     })

@@ -50,7 +50,8 @@ jobs:
       - name: Test signed configuration, packaging and messaging
         run: |
           bun install --frozen-lockfile --ignore-scripts
-          bun test --timeout 30000 tests/source_layout.test.ts tests/companion*.test.ts tests/a2a-inbox-store.test.ts tests/agent_inbox_storage.test.ts tests/a2a-pure.test.ts tests/portable.test.ts
+          bun test --timeout 30000 tests/source_layout.test.ts tests/companion*.test.ts tests/a2a-inbox-store.test.ts tests/agent_inbox_storage.test.ts tests/a2a-pure.test.ts tests/portable.test.ts tests/doctor.test.ts tests/harness*.test.ts
+          bin/alloyium doctor source --strict --json
       - name: Exercise the public source archive without hosted credentials
         run: |
           mkdir "$RUNNER_TEMP/companion-source"
