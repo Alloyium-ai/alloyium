@@ -14,7 +14,7 @@ import {
   type Trial,
 } from "./model.ts"
 import { reviewable } from "./policy.ts"
-import { distinct, normalize } from "./learning.ts"
+import { distinct, normalize, validStepLength } from "./learning.ts"
 import {
   checkRecipe,
   recipe,
@@ -86,7 +86,7 @@ function procedureChecks(r: Release, phrases: string[]): Result[] {
         lines.length >= 2 &&
         lines.length <= 32 &&
         distinct(lines) &&
-        lines.every((x) => x.length >= 3 && x.length <= 240),
+        lines.every(validStepLength),
     },
     ...cases,
     ...phrases.map((phrase) => ({
@@ -120,45 +120,62 @@ function restorationBaseline(s: Space, r: Release) {
   )
     return get(s.releases, r.restoredFrom)
 }
-// Compare only with the same skill's latest publication. Restoring an older
-// version must never silently discard later safeguards.
-function priorPhrases(s: Space, r: Release) {
-  const trial = latest(s, r.parent)
+function evidence(s: Space, r: Release) {
+  const trial = latest(s, r.id)
+  const meta = trial?.automation
   if (
     !trial?.passed ||
-    !trial.automation ||
-    !r.parent ||
-    trial.digest !== get(s.releases, r.parent).digest
+    !meta ||
+    trial.by !== r.reviewer ||
+    trial.digest !== r.digest ||
+    meta.checksum !== checksum(trial)
   )
     return
-  return [...trial.automation.inherited, ...trial.automation.required]
+  return { trial, meta, phrases: [...meta.inherited, ...meta.required] }
+}
+// Only inherit from the same skill. Recovery needs intact evidence from
+// both the selected version and the withdrawn publication it replaces.
+function history(s: Space, r: Release) {
+  const parent = r.parent && get(s.releases, r.parent)
+  if (!parent || parent.logical !== r.logical)
+    return { inherited: [], previousPhrases: [] }
+  const baseline = restorationBaseline(s, r)
+  const prior = evidence(s, parent)
+  const selected = baseline ? evidence(s, baseline) : prior
+  if (
+    !parent.published ||
+    !prior ||
+    !selected ||
+    (baseline && !baseline.published)
+  )
+    return
+  return {
+    baseline,
+    previous: selected.trial,
+    inherited: selected.phrases,
+    previousPhrases: baseline ? prior.phrases : [],
+  }
 }
 function excluded(previous: string[], phrases: string[]) {
   const kept = new Set(phrases.map(normalize))
   return previous.filter((phrase) => !kept.has(normalize(phrase)))
 }
 export function checksCurrent(s: Space, r: Release) {
-  const trial = latest(s, r.id),
-    meta = trial?.automation
+  if (!automatic(r) || !matchesRecipe(s, r)) return false
+  const current = evidence(s, r)
+  const prior = history(s, r)
+  if (!current || !prior) return false
+  const { trial, meta, phrases } = current
   if (
-    !automatic(r) ||
-    !matchesRecipe(s, r) ||
-    !trial?.passed ||
-    !meta ||
-    trial.by !== r.reviewer ||
-    trial.digest !== r.digest ||
     meta.runner !== version ||
-    meta.restorationBaseline !== restorationBaseline(s, r)?.id ||
-    meta.checksum !== checksum(trial)
+    meta.restorationBaseline !== prior.baseline?.id ||
+    digest(meta.inherited) !== digest(prior.inherited)
   )
     return false
-  const phrases = [...meta.inherited, ...meta.required]
   if (meta.restorationBaseline) {
-    const previous = priorPhrases(s, r)
     if (
-      !previous ||
       !meta.excluded ||
-      digest(meta.excluded) !== digest(excluded(previous, phrases))
+      digest(meta.excluded) !== digest(excluded(prior.previousPhrases, phrases))
     )
       return false
     if (
@@ -184,21 +201,9 @@ function plan(s: Space, a: Actor, q: Request) {
   must(matchesRecipe(s, r), "Submit the current bundled recipe for review", 422)
   conflict(r.digest === q.digest)
   const before = latest(s, r.id)
-  const baseline = restorationBaseline(s, r)
-  // A fork is a different skill. Do not import the originating team's
-  // private reviewer annotations into it.
-  const previous =
-    r.parent && get(s.releases, r.parent).logical === r.logical
-      ? latest(s, baseline?.id ?? r.parent)
-      : undefined
-  const parent = previous?.automation
-  if (baseline)
-    must(
-      parent && previous?.passed && previous.digest === baseline.digest,
-      "Missing evidence for the last valid publication",
-      422,
-    )
-  const inherited = parent ? [...parent.inherited, ...parent.required] : []
+  const prior = history(s, r)
+  must(prior, "Missing or inconsistent evidence for a prior publication", 422)
+  const { baseline, previous, inherited, previousPhrases } = prior
   const requested = q.required ?? before?.automation?.required ?? []
   // A phrase the verifier added while the parent was active can now be
   // mandatory in the restored version. Run it once, as an inherited check.
@@ -214,8 +219,6 @@ function plan(s: Space, a: Actor, q: Request) {
     )
   }
   const phrases = [...inherited, ...required]
-  const previousPhrases = baseline ? priorPhrases(s, r) : []
-  must(previousPhrases, "The withdrawn release needs a recorded trial", 422)
   must(
     excluded(required, previousPhrases).length <= 8,
     "Add at most eight new phrases per review",

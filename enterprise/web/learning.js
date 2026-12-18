@@ -26,12 +26,10 @@ function lines(text) {
     .map((line) => line.trim())
     .filter(Boolean)
 }
-function distinct(values) {
-  const normalized = values.map((v) =>
-    v.normalize("NFKC").toLowerCase().replace(/\s+/gu, " "),
-  )
-  return new Set(normalized).size === values.length
-}
+const normalize = (v) =>
+  v.normalize("NFKC").trim().toLowerCase().replace(/\s+/gu, " ")
+const distinct = (values) => new Set(values.map(normalize)).size === values.length
+const invalidLength = (step) => step.length < 3 || step.length > 240
 export function procedure(f) {
   if (f.cancel === "yes" || (!f.skillTitle?.trim() && !f.steps?.trim())) return
   const title = f.skillTitle.trim(),
@@ -41,7 +39,7 @@ export function procedure(f) {
     steps.length < 2 ||
     steps.length > 12 ||
     !distinct(steps) ||
-    steps.some((s) => s.length < 3 || s.length > 240)
+    steps.some((s) => invalidLength(s) || invalidLength(normalize(s)))
   )
     throw Error("Enter 2–12 distinct steps with 3–240 characters per line.")
   return { title, steps }

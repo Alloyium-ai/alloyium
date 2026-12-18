@@ -543,10 +543,12 @@ function historyItem(item) {
     <details><summary>Run references</summary><pre>${esc(refs)}</pre></details></section>`
 }
 async function reportHistory(taskId, cursor) {
-  show(
-    "Report history",
-    '<div id="report-history" class="stack" aria-live="polite">Loading reports…</div>',
-  )
+  const content =
+    '<div id="report-history" class="stack" aria-live="polite">Loading reports…</div>'
+  // Keep the outcome form and its submit handler alive while browsing reports.
+  const slot = modal.open && $("#task-history")
+  if (slot) slot.innerHTML = content
+  else show("Report history", content)
   const panel = $("#report-history")
   panel.dataset.task = taskId
   const current = () => modal.open && panel.isConnected
@@ -1198,6 +1200,15 @@ async function click(action, id) {
       return
     case "details":
       return goTo("Insights")
+    case "toggleHistory": {
+      const slot = $("#task-history")
+      const toggle = modal.querySelector("[data-act=toggleHistory]")
+      slot.hidden = !slot.hidden
+      toggle.setAttribute("aria-expanded", String(!slot.hidden))
+      toggle.textContent = slot.hidden ? "Report history" : "Hide history"
+      if (slot.hidden) return slot.replaceChildren()
+      return reportHistory(id)
+    }
     case "reportHistory":
       return reportHistory(id)
     case "olderReports":
@@ -1523,7 +1534,7 @@ async function click(action, id) {
         task.title,
         note(unit(task.unit) + " · " + task.state) +
           (task.agent
-            ? btn("Report history", "reportHistory", id, "link")
+            ? `<button type="button" class="link" data-act="toggleHistory" data-id="${esc(id)}" aria-expanded="false" aria-controls="task-history">Report history</button><div id="task-history" hidden></div>`
             : "") +
           (task.release
             ? btn("Open release", "read", task.release, "link")
@@ -1938,11 +1949,11 @@ async function refresh(background = false) {
     if (sourceVersion !== version) {
       generation++
       chat = ""
-      // An unrelated publication, chat message or draft must not erase a dirty form.
+      // Preserve drafts and self-refreshing reports across unrelated changes.
       if (
         background &&
         modal.open &&
-        !modal.querySelector("form, [data-act=cancelRun]")
+        !modal.querySelector("form, [data-act=cancelRun], #report-history")
       )
         modal.close()
     }
