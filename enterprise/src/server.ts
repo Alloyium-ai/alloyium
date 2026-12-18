@@ -8,6 +8,7 @@ import { access, connect, settings, tenants } from "./store.ts"
 import { actions, dispatch, openapi, type Action } from "./actions.ts"
 import { answer, ground } from "./assistant.ts"
 import { tick } from "./workspace.ts"
+import { prepareChecks } from "./skill-checks.ts"
 import { authenticate } from "./agent.ts"
 import { canSeeProject, currentProject } from "./sdlc.ts"
 import { drain, expireRuns, processTenants } from "./compute.ts"
@@ -178,6 +179,12 @@ const server = createServer(async (req, res) => {
             : result
         }, false),
       )
+    }
+    if (op === "runChecks") {
+      const q = actions.runChecks.parse(body)
+      const run = await invoke((s, a) => prepareChecks(s, a, q), false)
+      const commit = await run()
+      return json(await invoke(commit))
     }
     if (op === "ask") {
       const q = actions.ask.parse(body).question

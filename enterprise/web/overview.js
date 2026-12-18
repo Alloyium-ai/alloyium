@@ -111,7 +111,13 @@ function comparison(rows, title, period, latest) {
     <tbody>${rows
       .map((row, index) => {
         const labels = row.series.map((m) => month(m.month))
-        return `<tr><th scope="row"><div><i>${icon(row.name)}</i>${text(row.name)}<span>${number(row.series.at(-1).stock)} total</span></div></th>
+        const current = row.series.at(-1)
+        const changes = current.learning?.improvements
+        const improved =
+          changes == null
+            ? ""
+            : `<small>${number(changes)} improved skill${changes === 1 ? "" : "s"}</small>`
+        return `<tr><th scope="row"><div><i>${icon(row.name)}</i>${text(row.name)}<span>${number(current.stock)} total${improved}</span></div></th>
         ${categories
           .map(([key, label]) => {
             const series = values(row, key)
@@ -211,5 +217,50 @@ export function overview(data, sample = false) {
       ${summary ? `<p>${icon("trend")}${summary}</p>` : ""}
       <span>${extra ? "Totals include other kinds of releases. " : ""}${sample ? "Each item counts once, in the department that created it." : "Counts reflect active releases in your authorized scopes."}</span>
     </div>
+    ${learningSummary(scope)}
   </main>`
+}
+
+// These are flows for the current month, separate from the library's stock.
+// A missing rate is different from 0%. Reuse is a separately granted report.
+export function learningSummary(chart) {
+  const latest = chart.series.at(-1)
+  const m = latest?.learning
+  if (!m) return ""
+  const rate = (n) =>
+    n == null
+      ? "—"
+      : n.toLocaleString("en-US", {
+          style: "percent",
+          maximumFractionDigits: 1,
+        })
+  const cell = (label, value, detail) =>
+    `<div><dt>${label}</dt><dd>${value}<small>${detail}</small></dd></div>`
+  const r = m.skillReuse
+  const reuse = r
+    ? cell(
+        "Skill reuse success",
+        rate(r.successRate),
+        r.attempts
+          ? `${count(r.successes)} of ${count(r.attempts)} independent attempt${r.attempts === 1 ? "" : "s"}`
+          : "No independent attempts",
+      ) +
+      cell(
+        "Time saved",
+        r.savedMinutes == null ? "—" : count(r.savedMinutes) + " min",
+        r.timed
+          ? `${count(r.timed)} timed receipt${r.timed === 1 ? "" : "s"} · self‑reported`
+          : "No timed receipts",
+      )
+    : ""
+  return `<section class="ov-learning" aria-label="Learning outcomes">
+    <div><h2>Learning outcomes</h2><span>${text(chart.name)} · ${month(latest.month, "long")} to date (UTC)</span></div>
+    <dl>
+      ${cell("Discovered skills", number(m.discoveredSkills), "First submissions from completed work")}
+      ${cell("Published improvements", number(m.improvements), "Revised skills shared after review")}
+      ${cell("Automated coverage", rate(m.coverage), `${count(m.checked)} of ${count(m.submissions)} eligible submission${m.submissions === 1 ? "" : "s"}`)}
+      ${cell("Regressions blocked", number(m.regressionsBlocked), "Revisions that lost a passing check")}
+      ${reuse}
+    </dl>
+  </section>`
 }
