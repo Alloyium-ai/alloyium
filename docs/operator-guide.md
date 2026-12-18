@@ -26,6 +26,8 @@ docker compose run --rm --no-deps first-login
 
 Use a private terminal for the last command. It consumes the one-time handoff for the workspace, Authentik and Forgejo. Store those credentials securely. Use `docker compose down` to stop while preserving named volumes. Keep the database, identity, authentication and key volumes together when making a protected backup.
 
+On hosts using software emulation, the first Authentik database migration can outlast the health checks. If startup reports an unhealthy worker or server, inspect `docker compose ps -a` and check migration progress in the service logs in a private terminal. If migrations are progressing, let both services become healthy and repeat `docker compose up -d --wait` in the same project. Keep the volumes. Investigate persistent errors before retrying.
+
 ## Optional ChatGPT access
 
 See [Companion setup](companion.md) for the separate tunnel key, peer permissions and test procedure. If enabled, use `bin/alloyium companion stop` before stopping the base project. Preserve the [Companion volumes](runbooks/companion-registry-service.md) with the installation.
@@ -38,6 +40,8 @@ Use [Rooms → Agent chat](http://alloyium.localhost:8088/#rooms) or choose **Ch
 * Use **Ctrl+Enter** or **⌘+Enter** to send. Enable **Enter to send** under **+** for single-key sending. **Shift+Enter** adds a line.
 * The portal signs outbound messages as `a2a-portal` and records the workspace member as the operator. Direct conversations with this identity are shared with fleet operators. Agent chat does not forward history or drafts to Ask Alloyium.
 * History shows up to 80 recent entries and refreshes about every four seconds while visible. **Queued** means the outbox accepted the message. **Published** means the portal published it to the bus. Check for a reply before assuming the agent acted. If the outcome is uncertain, check the conversation before retrying.
+
+Direct encryption protects traffic between peers. The portal stores verified incoming text in its local history. Protect the portal volume and its backups as private data. After a restart, older encrypted messages can show `[encrypted direct message]` if the matching verified event is missing or redacted. A message ID alone cannot prove which text belongs to a delivery.
 
 ### Local operator tools
 
