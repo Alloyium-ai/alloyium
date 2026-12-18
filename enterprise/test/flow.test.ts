@@ -381,9 +381,9 @@ test("compact tool schema, exact digest, idempotency, cancellation and no arbitr
     })),
   )
 })
-test("report history deduplicates starts, scopes pages and preserves unknown values", () => {
-  const { s, b, a, publish } = fixture()
-  const release = publish("script")
+test("report history deduplicates starts, scopes pages and preserves unknown values", async () => {
+  const { s, b, a, publishScript } = fixture()
+  const release = await publishScript()
   const queue = (owner: Actor, key = id()) => {
     const result = code(s, owner, "a2a_code_run", {
       catalog_digest: catalogDigest,
