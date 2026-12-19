@@ -50,6 +50,8 @@ The screenshots use the fictional Northstar workspace. Sample decisions reset on
 
 [Alloyium Companion](docs/companion.md) connects a dedicated fleet peer to ChatGPT through OpenAI Secure MCP Tunnel. It starts with read-only discovery of selected peers. Scoped messaging is optional. Run `bin/alloyium companion smoke` on Linux x86-64 to try the complete local transport with disposable credentials before connecting a workspace.
 
+To test Claude and Codex on the same workspace, follow [Integrated provider peers](docs/integrated-peers.md). The optional peers use their own login volumes. `bin/alloyium peers check` tests discovery and encrypted delivery without using model quota. Run `bin/alloyium peers exercise` only after connecting dedicated accounts and reviewing the live test.
+
 ## Check a fleet installation
 
 With Bun 1.3.14 and the locked dependencies installed, run [Alloyium Doctor](docs/doctor.md) with `bin/alloyium doctor source` to check a checkout offline. Inspect [versioned learning profiles](docs/harness.md) with `bin/alloyium harness inventory`. Compare two profiles using [paired evaluation cases](docs/harness-evaluation.md) before enabling them on a host peer.

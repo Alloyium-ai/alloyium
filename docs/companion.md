@@ -4,6 +4,8 @@ Companion gives a ChatGPT workspace a dedicated Alloyium peer over OpenAI Secure
 
 **Start with discovery.** The default policy lets the connector list the portal peer and inspect its public capabilities. It cannot read the inbox, send requests or run commands. [Reviewed messaging](#enable-reviewed-messaging) is a separate opt-in.
 
+To discover Claude and Codex in this workspace, first [start and check the integrated peers](integrated-peers.md). Configure the test connector with `--peer integration-claude --peer integration-codex` in place of the default portal selection. Expect exactly those two IDs. Discovery does not invoke either model. The separate `full-codex` project has its own network and registry.
+
 ## Check a clean installation
 
 Use a trusted Linux x86-64 host with Bash 5, GNU coreutils, GNU tar, flock, Docker Engine with BuildKit and a current Docker Compose plugin. Check that `docker compose version` and `docker buildx version` both work. Use the default integrated workspace in `compose.yaml`. The provider presets are a separate deployment. Use a clean checkout or verified source archive. Run every command at its root.

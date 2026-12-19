@@ -47,10 +47,18 @@ async function checkMcp(url: URL) {
     return
   }
   requireCheck(names === 'a2a_peer_capabilities,a2a_peer_detail,a2a_peers', 'catalog')
-  for (const name of ['a2a_peers', 'a2a_peer_detail', 'a2a_peer_capabilities']) {
-    const result = await rpc('tools/call', { name, arguments: name === 'a2a_peers' ? {} : { agent_id: 'a2a-portal' } })
+  // The integrated CI project runs the two signed peers on this same bus.
+  const expected = process.env.COMPANION_SMOKE_PEERS === '1' ? ['integration-claude', 'integration-codex'] : ['a2a-portal']
+  async function discover(name: string, ids: string[], args: object) {
+    const result = await rpc('tools/call', { name, arguments: args })
     const data = JSON.parse(result.content[0].text)
-    requireCheck(!result.isError && data.ok === true && data.peers.length === 1 && data.peers[0].id === 'a2a-portal', 'peer_filter')
+    requireCheck(!result.isError && data.ok === true && Array.isArray(data.peers) && data.peers.length === ids.length
+      && ids.every(id => data.peers.some((peer: { id: string }) => peer.id === id)), 'peer_filter')
+  }
+  await discover('a2a_peers', expected, {})
+  for (const id of expected) {
+    await discover('a2a_peer_detail', [id], { agent_id: id })
+    await discover('a2a_peer_capabilities', [id], { agent_id: id })
   }
   const denied = await rpc('tools/call', { name: 'a2a_send', arguments: {} })
   requireCheck(denied.isError === true && JSON.parse(denied.content[0].text).error === 'tunnel_tool_denied', 'denied_send')
