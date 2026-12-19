@@ -70,6 +70,8 @@ export type FileProjectionConsumerStateStoreOptions = {
   anchorPath?: string
   anchorKeyPath?: string
   allowBootstrap?: boolean
+  /** For a local volume shared between separate container PID namespaces. */
+  withAnchorLock?: <T>(anchor: string, timeoutMs: number, operation: () => Promise<T>) => Promise<T>
   lockTimeoutMs?: number
   lockRetryMs?: number
 }
@@ -79,6 +81,7 @@ export class FileProjectionConsumerStateStore implements ProjectionConsumerState
   private readonly anchorPath: string
   private readonly anchorKeyPath: string
   private readonly allowBootstrap: boolean
+  private readonly withAnchorLock: FileProjectionConsumerStateStoreOptions['withAnchorLock']
   private readonly lockTimeoutMs: number
   private readonly lockRetryMs: number
 
@@ -86,6 +89,7 @@ export class FileProjectionConsumerStateStore implements ProjectionConsumerState
     this.anchorPath = options.anchorPath ?? `${path}.anchor`
     this.anchorKeyPath = options.anchorKeyPath ?? `${keyPath}.anchor`
     this.allowBootstrap = options.allowBootstrap ?? true
+    this.withAnchorLock = options.withAnchorLock
     this.lockTimeoutMs = positiveInteger(options.lockTimeoutMs, 10_000)
     this.lockRetryMs = positiveInteger(options.lockRetryMs, 10)
   }
@@ -298,6 +302,7 @@ export class FileProjectionConsumerStateStore implements ProjectionConsumerState
   }
 
   private async withLock<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.withAnchorLock) return this.withAnchorLock(this.anchorPath, this.lockTimeoutMs, operation)
     // A killed reader must not strand an enrolled identity. Reuse the owner-proven
     // lock protocol; never reclaim a live owner, foreign namespace or legacy file.
     try {
