@@ -9,8 +9,8 @@ export async function withCompanionAnchorLock<T>(anchor: string, timeoutMs: numb
   const path = `${anchor}.lock`
   const handle = await open(path, constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600)
   try {
-    const info = await handle.stat()
-    if (!info.isFile() || info.uid !== process.getuid?.() || info.nlink !== 1 || (info.mode & 0o7777) !== 0o600) {
+    const info = await handle.stat({ bigint: true })
+    if (!info.isFile() || Number(info.uid) !== process.getuid?.() || info.nlink !== 1n || (info.mode & 0o7777n) !== 0o600n) {
       throw new Error('companion_anchor_lock_unsafe')
     }
     // FD 3 shares our open file description. Linux releases the lock on
@@ -18,8 +18,8 @@ export async function withCompanionAnchorLock<T>(anchor: string, timeoutMs: numb
     const result = await installCommand('/usr/bin/flock', ['--exclusive', '--timeout', String(timeoutMs / 1000), '3'], handle.fd)
     if (result === 1) throw new Error('runtime_config_consumer_state_lock_timeout')
     if (result !== 0) throw new Error('companion_anchor_lock_failed')
-    const current = await lstat(path)
-    if (current.dev !== info.dev || current.ino !== info.ino || current.nlink !== 1
+    const current = await lstat(path, { bigint: true })
+    if (current.dev !== info.dev || current.ino !== info.ino || current.nlink !== 1n
         || current.mode !== info.mode || current.uid !== info.uid) throw new Error('companion_anchor_lock_unsafe')
     return await operation()
   } finally { await handle.close() }
