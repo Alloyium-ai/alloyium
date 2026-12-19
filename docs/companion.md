@@ -17,6 +17,12 @@ The build downloads pinned images, Bun and Rust dependencies and [OpenAI tunnel-
 
 The test starts its own Docker project, uses disposable identities and a local control plane on an internal network, then removes the test project. It exercises actual MCP calls through the downloaded client, the Rust shim and the dedicated core. It checks discovery, a denied send, encrypted loopback messaging, and removal of the messaging grant after restart. It uses synthetic peers and does not test your OpenAI account or your running workspace.
 
+### Diagnosing a slow first start
+
+On a cold guest Docker allows a 45-second startup period and up to 20 seconds per health probe. Each smoke phase waits up to five minutes for the core. The hosted startup command allows up to seven minutes for the stack. Docker can report a failed check earlier if the retry limit is reached.
+
+If smoke fails, keep the probe times, exit codes and lifecycle state printed before cleanup. A nonzero exit indicates a failed check. A negative exit or a probe lasting the entire timeout warrants checking guest CPU and disk load. A `starting` marker can be normal while the core initializes. A `running` marker still requires a verified current policy and both owner locks. For repeated `companion_core_projection_unavailable` or `tunnel_projection_unavailable`, check the local authority's health and guest clock before retrying. Keep signature and freshness checks enabled. Never share a full Docker inspection, environment dump or unredacted logs.
+
 ## Start the fleet and build Companion
 
 For an isolated test alongside an existing installation, use a disposable VM with a fresh clone and no existing host credentials. The integrated workspace binds loopback ports 3000, 8088, 8901 and 9000 by default. Changing the Compose project name separates volumes and networks, but the host ports can still collide. The optional full-codex preset mounts host logins and is unnecessary for Companion.

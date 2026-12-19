@@ -19,7 +19,16 @@ function harness() {
 set -eu
 printf '%s\\n' "$*" >> "$TRACE"
 case "$*" in
-  *'ps -q '*|*'ps -a -q companion-init') echo test-container ;;
+  *'ps -q '*|*'ps -a -q companion-'*) echo test-container ;;
+  *'redis redis-cli SET '*) echo OK ;;
+  *'--pull never companion-core') exit 17 ;;
+  'inspect --format {{with .State.Health}}'*)
+    echo 'probe 2026-01-01T00:00:01Z 2026-01-01T00:00:21Z -1'
+    echo '{"event":"companion_core_probe","state":"running","updated_at":"2026-01-01T00:00:00.000Z"}'
+    echo "$PRIVATE_DATA" ;;
+  *'logs --tail 30 '*)
+    echo '{"error":"companion_core_preflight_failed","cause":"tunnel_projection_unavailable"}'
+    echo "$PRIVATE_DATA" ;;
   'inspect --format {{.Config.Image}}'*) echo alloyium-companion:1111111111111111111111111111111111111111 ;;
   'inspect '*) echo "$HEALTH" ;;
   'compose version'|'image inspect '*) ;;
@@ -130,5 +139,20 @@ test('messaging requires explicit peers and distinct reviews, then clears grants
     expect(run(explicit, 'dummy').exitCode).not.toBe(0)
     expect(run(configure, 'dummy').exitCode).toBe(0)
     expect(() => statSync(join(current, 'reviews.json'))).toThrow()
+  } finally { close() }
+})
+
+test('smoke retains a failed health status and reports only probe metadata before teardown', () => {
+  const { run, trace, close } = harness()
+  try {
+    const secret = 'fixture-only-' + crypto.randomUUID()
+    const probe = run(['smoke'], '', { PRIVATE_DATA: secret })
+    const output = probe.stdout.toString() + probe.stderr.toString()
+    expect(probe.exitCode, output).toBe(17)
+    expect(output).toContain('probe 2026-01-01T00:00:01Z 2026-01-01T00:00:21Z -1')
+    expect(output).toContain('"state":"running"')
+    expect(output).toContain('tunnel_projection_unavailable')
+    expect(output).not.toContain(secret)
+    expect(read(trace)).toContain(' down --timeout 8 -v --remove-orphans')
   } finally { close() }
 })

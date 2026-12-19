@@ -23,9 +23,11 @@ x-runtime: &runtime
 
 x-check: &ready
   interval: 5s
-  timeout: 4s
-  start_period: 15s
-  retries: 9
+  # A signed consumer may wait up to 10s for its state lock. Leave room
+  # for a cold Bun process, signature checks and the two owner lock probes.
+  timeout: 20s
+  start_period: 45s
+  retries: 6
 
 services:
   companion-init:
