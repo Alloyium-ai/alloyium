@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { containerCoreBootstrap } from '../src/companion/companion_container.ts'
 import { DEPLOYMENT_DEFINITIONS, materializeDeploymentEnv, resolveDeploymentContract,
   ensureRedisDeploymentSentinel, ensureNatsDeploymentSentinel } from '../deployment_contract.ts'
+import { withCompanionAnchorLock } from '../src/companion/companion_anchor_lock.ts'
 import { FileProjectionConsumerStateStore } from '../src/runtime/runtime_config_consumer.ts'
 import { canonicalJson, snapshotSha256, type RuntimeConfigSnapshot } from '../src/runtime/runtime_config_plane.ts'
 import { Ed25519ProjectionVerifier, parsePointer, parseSnapshot, RedisRuntimeConfigProjection,
@@ -94,7 +95,8 @@ export async function enrollConsumer(dir: string, writer: string, fresh: boolean
   if (fresh && await optionalFile(files.trust_file) === null) await writeTunnelPrivateFile(files.trust_file, trust)
   if (await readTunnelSecretFile(files.trust_file, 4096) !== trust) throw new Error('companion_trust_mismatch')
   const consumer = new FileProjectionConsumerStateStore(files.state_file, files.state_key_file,
-    { anchorPath: files.anchor_file, anchorKeyPath: files.anchor_key_file, allowBootstrap: false })
+    { anchorPath: files.anchor_file, anchorKeyPath: files.anchor_key_file, allowBootstrap: false,
+      withAnchorLock: withCompanionAnchorLock })
   await consumer.enroll({ create: fresh })
   return { redis_url: deployment.redisUrl, deployment_id: 'dev', ...files }
 }

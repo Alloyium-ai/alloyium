@@ -86,4 +86,6 @@ To revoke messaging, stop Companion, run `configure` without `--enable-messaging
 
 Use this profile on a single trusted Docker host. The default Compose network shares Redis and NATS with the local fleet. Keep untrusted containers off it. The signed configuration protects Companion grants but cannot make a shared Docker daemon or an unauthenticated local bus a multi-tenant boundary. Inbox content can persist in the local database even when hidden by a later grant. Treat the Docker volumes and backups as confidential.
 
+Local Companion uses Linux file locks on the Docker volumes. Leave the private `anchor.json.lock` files in place. The kernel releases a lock when the reader exits, including during a forced container restart. Stop the previous Companion containers before upgrading. An older installation that left a lock directory blocks startup. Preserve the volume and verify the previous owner has stopped before any manual recovery. Older readers cannot use volumes that have switched to file locks. Keep a pre-upgrade backup for rollbacks.
+
 See [operations and recovery](runbooks/companion-registry-service.md) for key rotation, upgrades, troubleshooting and shutdown.
