@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+ROOT="$(pwd -P)"
+fail() { echo "Integrated peers: $*" >&2; exit 1; }
+usage() {
+  cat <<'HELP'
+Usage: bin/alloyium peers COMMAND
+  build                Build both peers for this integrated workspace
+  login claude|codex   Sign in a dedicated account in a private terminal
+  start                Join the integrated bus, without calling a model
+  check                Test signed discovery and encrypted round trips offline
+  verify               Also check CLI authentication and Codex quota
+  exercise             Make one real model request to each peer (uses quota)
+  stop                 Stop and remove peer containers, preserving their data
+See docs/integrated-peers.md. Use a fresh VM and keep the same project name.
+HELP
+}
+engine() { docker --host "$socket" "$@"; }
+stack() { engine compose --env-file /dev/null -p "$project" -f compose.yaml -f compose.presets/peers.yaml "$@"; }
+peer() { stack exec -T "peer-$1" bun --no-env-file portable/integrated-peer.ts "${@:2}"; }
+verify() { peer codex verify; peer claude verify; }
+exercise() {
+  local challenge
+  challenge="$(peer "$2" arm)"
+  peer "$1" exercise "$challenge"
+}
+case "${1:-help}" in
+  help|-h|--help) usage; exit ;;
+  build|start|check|verify|exercise|stop) [[ $# = 1 ]] || fail "Expected a single command." ;;
+  login)
+    [[ $# = 2 && ( "$2" = claude || "$2" = codex ) ]] || fail "Specify claude or codex."
+    [[ -t 0 && -t 1 && -t 2 ]] || fail "Login requires a private interactive terminal." ;;
+  *) usage; exit 2 ;;
+esac
+# Pin a local daemon and the integrated project. Deployed peers share the
+# project's bus. Keep other Compose overlays and their containers untouched.
+project="${COMPOSE_PROJECT_NAME:-alloyium-workspace}"
+socket="${DOCKER_HOST:-unix:///var/run/docker.sock}"
+[[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail "Invalid project name."
+[[ "$socket" = unix:///* && "${DOCKER_CONTEXT:-default}" = default ]] || fail "Use a local Docker socket."
+unset DOCKER_CONTEXT COMPOSE_ENV_FILES COMPOSE_FILE COMPOSE_PROFILES
+export COMPOSE_REMOVE_ORPHANS=0 COMPOSE_IGNORE_ORPHANS=1
+ids="$(engine ps -aq --no-trunc --filter "label=com.docker.compose.project=$project")"
+declare -A running=()
+if [[ -n "$ids" ]]; then
+  mapfile -t containers <<< "$ids"
+  for id in "${containers[@]}"; do [[ "$id" =~ ^[a-f0-9]{64}$ ]] || fail "Invalid container ID."; done
+  format='{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.oneoff"}}|{{.State.Status}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}'
+  rows="$(engine inspect --type container --format "$format" "${containers[@]}")"
+  while IFS='|' read -r service once state origin files; do
+    case "$service" in
+      peer-*|codex-budget-init)
+        [[ "$files" = "$ROOT/compose.yaml,$ROOT/compose.presets/peers.yaml" ]] || fail "Unexpected peer stack." ;;
+      nats|redis|a2a-core)
+        [[ "$1" != stop ]] || continue
+        [[ "${files%%,*}" = "$ROOT/compose.yaml" ]] || fail "Expected the integrated workspace." ;;
+      *) continue ;;
+    esac
+    [[ "$origin" = "$ROOT" ]] || fail "This project belongs to another checkout."
+    if [[ "$state" = running && "${once,,}" = false ]]; then running[$service]=1; fi
+  done <<< "$rows"
+fi
+if [[ "$1" != stop ]]; then
+  for service in nats redis a2a-core; do
+    [[ "${running[$service]:-}" = 1 ]] || fail "Start the integrated workspace first ($service)."
+  done
+fi
+case "$1" in
+  build) stack build codex-budget-init peer-claude peer-codex ;;
+  login) stack run --no-deps --rm --pull never "peer-login-$2" ;;
+  start) stack up --no-build --wait --wait-timeout 240 peer-codex peer-claude ;;
+  check) peer codex check; peer claude check ;;
+  verify) verify ;;
+  exercise) verify; exercise codex claude; exercise claude codex ;;
+  stop) stack rm --stop --force peer-codex peer-claude codex-budget-init ;;
+esac

@@ -1066,6 +1066,7 @@ export type A2AChannelOpts = {
   signingKey?: SignKey
   signingSeed?: Uint8Array
   directEncryption?: DirectEncryptionMode
+  requireEncryptedInbox?: boolean // Reject plaintext before persistence for dedicated peers.
   protocolVersion?: string
   productVersion?: string
   app?: PeerAppMetadata
@@ -1207,6 +1208,7 @@ export class A2AChannel {
   private publicLauncherControlTimeoutMs?: number
   private workerLifecyclePreviousPrefixes = new Set<string>()
   private directEncryption: DirectEncryptionMode
+  private readonly requireEncryptedInbox: boolean
   private protocolVersion?: string
   private productVersion?: string
   private app: PeerAppMetadata
@@ -1380,6 +1382,7 @@ export class A2AChannel {
     const directEncryption = opts.directEncryption ?? e.A2A_DIRECT_ENCRYPTION ?? 'opportunistic'
     if (!isDirectEncryptionMode(directEncryption)) throw new Error(`invalid A2A_DIRECT_ENCRYPTION '${directEncryption}'`)
     this.directEncryption = directEncryption
+    this.requireEncryptedInbox = opts.requireEncryptedInbox === true
     this.protocolVersion = opts.protocolVersion ?? e.A2A_PROTOCOL_VERSION
     this.productVersion = opts.productVersion ?? e.A2A_PRODUCT_VERSION
     this.app = normalizePeerAppMetadata(opts.app) ?? peerAppMetadataFromEnv(e)
@@ -3848,6 +3851,8 @@ export class A2AChannel {
       if (vr === 'unavailable') return false
       if (vr !== 'ok') { this.counters.badsig++; log('warn', 'a2a_badsig', { from: env.from, subject }); return true }
     }
+
+    if (kind === 'direct' && this.requireEncryptedInbox && !env.enc) { this.counters.downgrade++; return true }
 
     // 3 · dedup (only ids that were successfully injected enter the LRU)
     if (this.dedup.has(env.id)) { this.counters.dup++; return true }
