@@ -137,6 +137,16 @@ function validate(cfg: Policy, raw: unknown): ProjectFeed {
 }
 
 const row = z.record(z.string(), z.unknown())
+// Public Taskboard v1 advertises a complete, revision-pinned list of epics,
+// including unassigned work. Legacy lists have no such completeness promise.
+const inventoryPage = z.object({
+  inventory_version: z.literal(1),
+  revision: z.string().regex(/^[a-f0-9]{32}$/),
+  total: z.int().nonnegative().max(maxRows),
+  offset: z.int().nonnegative(),
+  limit: positive.max(pageSize),
+  has_more: z.boolean(),
+})
 const rowId = z.union([
   positive,
   z
@@ -208,22 +218,35 @@ async function crawl(cfg: Policy, request: typeof fetch, signal: AbortSignal) {
   const allowed = cfg.projects === "all" ? undefined : new Set(cfg.projects)
   const projectIds = new Set<number>(),
     epicIds = new Set<number>()
-  async function pages(project?: number) {
-    const field = project === undefined ? "projects" : "epics"
-    const single = project !== undefined && epicPages === "single"
+  let revision: string | undefined
+  async function pages(scope: "projects" | "all" | number) {
+    const field = scope === "projects" ? "projects" : "epics"
+    const single = !revision && field === "epics" && epicPages === "single"
     let offset = 0,
       promised = false,
       total: number | undefined
     for (;;) {
       const url = new URL("/api/" + field, origin)
-      if (project !== undefined)
-        url.searchParams.set("project_id", String(project))
+      if (typeof scope === "number")
+        url.searchParams.set("project_id", String(scope))
+      if (revision) url.searchParams.set("revision", revision)
       if (!single) {
         url.searchParams.set("limit", String(pageSize))
         url.searchParams.set("offset", String(offset))
       }
       const raw = await read(url)
       const envelope = Array.isArray(raw) ? { [field]: raw } : row.parse(raw)
+      if (
+        revision ||
+        envelope.inventory_version !== undefined ||
+        envelope.revision !== undefined
+      ) {
+        const page = inventoryPage.parse(envelope)
+        if (field === "projects" && offset === 0) revision = page.revision
+        // Missing, changed or newly introduced metadata fails the entire
+        // crawl. Never splice responses from different database snapshots.
+        must(revision === page.revision && Array.isArray(envelope[field]))
+      }
       const rows = z
         .array(row)
         .max(single ? maxRows : pageSize)
@@ -239,8 +262,8 @@ async function crawl(cfg: Policy, request: typeof fetch, signal: AbortSignal) {
           !envelope.nextCursor &&
           !envelope.next,
       )
-      if (project !== undefined && envelope.project_id != null)
-        must(rowId.parse(envelope.project_id) === project)
+      if (field === "epics" && envelope.project_id != null)
+        must(rowId.parse(envelope.project_id) === scope)
       if (envelope.offset !== undefined) must(offset === envelope.offset)
       const limit =
         envelope.limit === undefined ? pageSize : positive.parse(envelope.limit)
@@ -255,7 +278,11 @@ async function crawl(cfg: Policy, request: typeof fetch, signal: AbortSignal) {
         total = count
       }
       for (const r of rows) {
-        if (project === undefined) {
+        if (revision) {
+          positive.parse(r.id)
+          must(typeof r.updated_at === "string")
+        }
+        if (scope === "projects") {
           const id = rowId.parse(r.project_id ?? r.id)
           if (r.id != null) must(rowId.parse(r.id) === id)
           must(!projectIds.has(id) && projectIds.size < maxRows)
@@ -270,8 +297,24 @@ async function crawl(cfg: Policy, request: typeof fetch, signal: AbortSignal) {
           const id = rowId.parse(r.id)
           must(!epicIds.has(id) && epicIds.size < maxRows)
           epicIds.add(id)
-          // Publication is durable. When the filtered list supplies no
-          // project identity, verify the epic itself before sharing its title.
+          if (revision) {
+            // Never infer membership from the query alone. Only a full,
+            // explicitly approved inventory may publish an unassigned epic.
+            const projectId = positive.nullable().parse(r.project_id)
+            must(scope === "all" || scope === projectId)
+            epics.push({
+              id,
+              projectId,
+              title: label(r.title, 512),
+              state: label(r.status, 48),
+              blocked: z.int().nonnegative().parse(r.blocked),
+              updated: timestamp(r),
+            })
+            continue
+          }
+          // Legacy filtered lists can omit identity. Confirm the epic
+          // itself before publishing its title to a unit.
+          must(typeof scope === "number")
           let epic = r
           if (
             r.project_id === null ||
@@ -284,14 +327,14 @@ async function crawl(cfg: Policy, request: typeof fetch, signal: AbortSignal) {
             epic = row.parse(detail.epic ?? detail)
             must(
               rowId.parse(epic.id) === id &&
-                rowId.parse(epic.project_id) === project,
+                rowId.parse(epic.project_id) === scope,
             )
           } else if (r.project_id !== undefined) {
-            must(rowId.parse(r.project_id) === project)
+            must(rowId.parse(r.project_id) === scope)
           }
           epics.push({
             id,
-            projectId: project,
+            projectId: scope,
             title: label(epic.title, 512),
             state: label(epic.status ?? epic.state, 48),
             updated: timestamp(epic),
@@ -318,13 +361,18 @@ async function crawl(cfg: Policy, request: typeof fetch, signal: AbortSignal) {
       // Keep walking by actual row count, even after a short nonempty page.
     }
   }
-  await pages()
-  let next = 0
-  await Promise.all(
-    Array.from({ length: Math.min(projects.length, 4) }, async () => {
-      while (next < projects.length) await pages(projects[next++].id)
-    }),
-  )
+  await pages("projects")
+  if (revision && cfg.projects === "all") {
+    // A full scan costs one request per page, even for many empty projects.
+    await pages("all")
+  } else {
+    let next = 0
+    await Promise.all(
+      Array.from({ length: Math.min(projects.length, 4) }, async () => {
+        while (next < projects.length) await pages(projects[next++].id)
+      }),
+    )
+  }
   signal.throwIfAborted()
   return validate(cfg, {
     tenant: cfg.tenant,

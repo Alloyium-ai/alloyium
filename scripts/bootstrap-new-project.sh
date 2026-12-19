@@ -453,30 +453,77 @@ done
 
 GIT_URL="$FORGEJO_URL/$ORG/$NAME.git"
 
-find_project_id() {
-  python3 -c '
-import json, sys
-name = sys.argv[1]
-d = json.load(sys.stdin)
-rows = d.get("projects", d) if isinstance(d, dict) else d
-matches = [p for p in (rows or []) if str(p.get("name", "")).casefold() == name.casefold()]
-if not matches:
-    raise SystemExit(3)
-if len(matches) != 1:
-    raise SystemExit(4)
-print(matches[0].get("id", ""))
-' "$NAME"
+# Only a complete, unambiguous lookup may return "not found" (3) and allow
+# creation. Keep legacy unpaged requests and pin v1 continuations to one revision.
+find_taskboard_id() {
+  local field="$1" label="$2" project="${3:-}" path url state
+  local offset=0 total=-1 revision=- match=0 last=0
+  path="$TASKBOARD_BASE/api/$field"
+  [[ -z "$project" ]] || path+="?project_id=$project"
+  while :; do
+    url="$path"
+    if [[ "$revision" != "-" ]]; then
+      if [[ -n "$project" ]]; then url+="&"; else url+="?"; fi
+      url+="limit=100&offset=$offset&revision=$revision"
+    fi
+    taskboard_request "$url" || return 1
+    [[ "$HTTP_CODE" == "200" ]] || return 1
+    state="$(printf '%s' "$HTTP_BODY" | python3 -c '
+import json, re, sys
+field, label, project, rev = sys.argv[1:5]
+offset, total, match, last = map(int, sys.argv[5:])
+data = json.load(sys.stdin)
+meta = data if isinstance(data, dict) else {}
+rows = meta.get(field, data)
+def require(ok):
+    if not ok:
+        raise SystemExit(1)
+require(isinstance(rows, list))
+require(not any(meta.get(k) for k in ("partial", "truncated", "error", "next", "next_cursor", "nextCursor", "hasMore")))
+require(meta.get("ok", True) is True and meta.get("complete", True) is True)
+require(meta.get("next_offset") is None and meta.get("nextOffset") is None)
+require(meta.get("offset", 0) == offset)
+if "inventory_version" in meta:
+    require(meta["inventory_version"] == 1 and meta.get("limit") == 100 and "offset" in meta)
+    require(type(meta.get("total")) is int and 0 <= meta["total"] <= 25000)
+    require(re.fullmatch("[a-f0-9]{32}", meta.get("revision", "")))
+    require(rev == "-" or (rev == meta["revision"] and total == meta["total"]))
+    rev, total = meta["revision"], meta["total"]
+    require(len(rows) == min(100, total - offset))
+    require(meta.get("has_more") is (offset + len(rows) < total))
+else:
+    require(rev == "-" and "revision" not in meta and not meta.get("has_more"))
+    require(meta.get("total", len(rows)) == len(rows))
+for row in rows:
+    key = "title" if project else "name"
+    require(isinstance(row, dict) and isinstance(row.get(key), str) and row[key].strip())
+    if rev != "-":
+        require(type(row.get("id")) is int and row["id"] > last)
+        require(not project or row.get("project_id") == int(project))
+        last = row["id"]
+    if project:
+        found = row["title"] == label and row.get("project_id") == int(project)
+    else:
+        found = row["name"].strip().casefold() == label.casefold()
+    if found:
+        require(not match and re.fullmatch("[1-9][0-9]*", str(row.get("id"))))
+        match = int(row["id"])
+print(offset + len(rows) if meta.get("has_more") else 0, total, rev, match, last)
+' "$field" "$label" "$project" "$revision" "$offset" "$total" "$match" "$last")" || return 1
+    read -r offset total revision match last <<< "$state" || return 1
+    [[ "$offset" == 0 ]] && break
+  done
+  [[ "$match" != 0 ]] || return 3
+  printf '%s\n' "$match"
 }
 
 step "9. create or verify the taskboard project"
-taskboard_request "$TASKBOARD_BASE/api/projects"
-[[ "$HTTP_CODE" == "200" ]] || die "could not list taskboard projects (HTTP $HTTP_CODE)"
-if pid="$(printf '%s' "$HTTP_BODY" | find_project_id 2>/dev/null)"; then
+if pid="$(find_taskboard_id projects "$NAME")"; then
   [[ -n "$pid" ]] || die "the existing taskboard project has no id"
   say "   project $pid already exists — create will be skipped"
 else
   find_code=$?
-  [[ "$find_code" == "3" ]] || die "the taskboard project name is ambiguous"
+  [[ "$find_code" == "3" ]] || die "taskboard project lookup was incomplete or ambiguous"
   project_payload="$(python3 -c '
 import json, sys
 print(json.dumps({"name": sys.argv[1], "git_url": sys.argv[2], "git_branch": "main", "description": sys.argv[3]}))
@@ -485,9 +532,7 @@ print(json.dumps({"name": sys.argv[1], "git_url": sys.argv[2], "git_branch": "ma
     -H 'Content-Type: application/json' --data-binary "$project_payload"
   project_write_code="$HTTP_CODE"
 
-  taskboard_request "$TASKBOARD_BASE/api/projects"
-  [[ "$HTTP_CODE" == "200" ]] || die "project create read-back failed (HTTP $HTTP_CODE)"
-  if ! pid="$(printf '%s' "$HTTP_BODY" | find_project_id 2>/dev/null)"; then
+  if ! pid="$(find_taskboard_id projects "$NAME")"; then
     die "taskboard project creation did not persist (write HTTP $project_write_code)"
   fi
   [[ -n "$pid" ]] || die "the created taskboard project has no id"
@@ -519,31 +564,13 @@ Output: \`docs/SPEC-v1.0.md\`, \`AGENTS.md\`, and repo scaffolding (.gitignore, 
 5. Full SoD: code-reviewer + security-auditor bound to the exact head; agent-orchestrator merges.
 6. If the spec makes an architecture or auth decision, run a fusion panel review BEFORE implementation."
 
-find_epic_id() {
-  python3 -c '
-import json, sys
-title = sys.argv[1]
-project_id = int(sys.argv[2])
-d = json.load(sys.stdin)
-rows = d.get("epics", d) if isinstance(d, dict) else d
-matches = [e for e in (rows or []) if e.get("title") == title and e.get("project_id") == project_id]
-if not matches:
-    raise SystemExit(3)
-if len(matches) != 1:
-    raise SystemExit(4)
-print(matches[0].get("id", ""))
-' "$EPIC_TITLE" "$pid"
-}
-
 step "10. create or verify the M0 specification epic"
-taskboard_request "$TASKBOARD_BASE/api/epics?project_id=$pid"
-[[ "$HTTP_CODE" == "200" ]] || die "could not list epics for project $pid (HTTP $HTTP_CODE)"
-if eid="$(printf '%s' "$HTTP_BODY" | find_epic_id 2>/dev/null)"; then
+if eid="$(find_taskboard_id epics "$EPIC_TITLE" "$pid")"; then
   [[ -n "$eid" ]] || die "the existing M0 epic has no id"
   say "   epic $eid already exists — create will be skipped"
 else
   find_code=$?
-  [[ "$find_code" == "3" ]] || die "the M0 epic title is ambiguous in project $pid"
+  [[ "$find_code" == "3" ]] || die "M0 epic lookup was incomplete or ambiguous in project $pid"
   epic_payload="$(python3 -c '
 import json, sys
 print(json.dumps({"title": sys.argv[1], "description": sys.argv[2], "priority": "High", "status": "Open", "project_id": int(sys.argv[3])}))
@@ -552,9 +579,7 @@ print(json.dumps({"title": sys.argv[1], "description": sys.argv[2], "priority": 
     -H 'Content-Type: application/json' --data-binary "$epic_payload"
   epic_write_code="$HTTP_CODE"
 
-  taskboard_request "$TASKBOARD_BASE/api/epics?project_id=$pid"
-  [[ "$HTTP_CODE" == "200" ]] || die "epic create read-back failed (HTTP $HTTP_CODE)"
-  if ! eid="$(printf '%s' "$HTTP_BODY" | find_epic_id 2>/dev/null)"; then
+  if ! eid="$(find_taskboard_id epics "$EPIC_TITLE" "$pid")"; then
     die "M0 epic creation did not persist (write HTTP $epic_write_code)"
   fi
   [[ -n "$eid" ]] || die "the created M0 epic has no id"

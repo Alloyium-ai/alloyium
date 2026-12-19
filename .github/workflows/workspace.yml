@@ -41,3 +41,36 @@ jobs:
         run: |
           export DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/docker.XXXXXX")"
           bin/compose-test
+  taskboard:
+    name: Taskboard to Alloyium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: atcsecure/openhands-taskboard
+          ref: 4aa364e0f331ff05bc2927757c6f4bb6ef7cc71f # projects and epics inventory v1
+          path: taskboard-source
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - name: Check the Taskboard image layout and export CLI
+        run: |
+          docker build -t taskboard:integration taskboard-source
+          docker run --rm --network none --tmpfs /app/data taskboard:integration \
+            sh -ec 'python catalog.py migrate --apply && python catalog.py export --help && python -c "import app; app.init_db(); app.app.openapi()"'
+      - name: Import a legacy SQLite board over HTTPS and verify the PostgreSQL workspace
+        run: |
+          python -m pip install -r taskboard-source/requirements.txt
+          npm --prefix enterprise ci --ignore-scripts --no-audit --no-fund
+          cd enterprise
+          export PATH="$(pg_config --bindir):$PATH"
+          node test/taskboard-integration.ts ../taskboard-source

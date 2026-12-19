@@ -326,6 +326,14 @@ function asTaskId(value: unknown): number | null {
   return n
 }
 
+// Imported Taskboard identities may exceed a signed 32-bit integer. Keep
+// exact numeric identity on inventory reads without changing write guards.
+function inventoryId(value: unknown, fallback?: number): number | null {
+  if (value === undefined || value === null || value === '') value = fallback
+  if (typeof value === 'string' && /^[1-9][0-9]*$/.test(value)) value = Number(value)
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
 function asNonNegativeId(value: unknown): number | null {
   if (value === undefined || value === null || value === '') return null
   const n = Number(value)
@@ -376,6 +384,11 @@ function epochMs(value: unknown): number {
   return iso ? Date.parse(iso) : 0
 }
 
+// Legacy taskboard timestamps omit a timezone. Both readers interpret them as UTC.
+export function newestTaskboardEpicFirst(a: TaskboardTicket, b: TaskboardTicket): number {
+  return epochMs(b.created_at) - epochMs(a.created_at)
+}
+
 function extractRows(parsed: unknown, keys: string[]): TaskboardTicket[] {
   if (Array.isArray(parsed)) return parsed.filter(isObject) as TaskboardTicket[]
   if (!isObject(parsed)) return []
@@ -384,6 +397,76 @@ function extractRows(parsed: unknown, keys: string[]): TaskboardTicket[] {
     if (Array.isArray(value)) return value.filter(isObject) as TaskboardTicket[]
   }
   return []
+}
+
+// The public Taskboard pins a whole inventory to one revision. An old server
+// can still return one plain array, but never accept a downgrade mid-crawl.
+function inventoryPage(raw: unknown, field: 'projects' | 'epics', offset: number, limit: number) {
+  if (Array.isArray(raw)) return null
+  if (!isObject(raw) || raw.partial || raw.truncated || raw.error || raw.complete === false || raw.ok === false
+    || (raw.inventory_version === undefined && raw.revision !== undefined)) throw new EpicReadError('inventory_page_invalid')
+  if (raw.inventory_version === undefined) return null
+  const list = raw[field]
+  if (raw.inventory_version !== 1 || typeof raw.revision !== 'string' || !/^[a-f0-9]{32}$/.test(raw.revision)
+    || !Array.isArray(list) || !list.every(isObject) || raw.limit !== limit || raw.offset !== offset
+    || !Number.isSafeInteger(limit) || limit <= 0 || limit > MAX_PROJECT_LIMIT
+    || !Number.isSafeInteger(raw.total) || raw.total < 0 || raw.total > 25_000
+    || list.length !== Math.min(limit, Math.max(0, raw.total - offset))
+    || raw.has_more !== (offset + list.length < raw.total)) {
+    throw new EpicReadError('inventory_page_invalid')
+  }
+  if (field === 'projects' && (list.some(p => !inventoryId(p.id) || (p.project_id !== undefined && p.project_id !== p.id))
+    || new Set(list.map(p => p.id)).size !== list.length)) throw new EpicReadError('inventory_page_inconsistent')
+  return { list: list as TaskboardTicket[], revision: raw.revision, total: raw.total as number, more: raw.has_more as boolean }
+}
+
+// Use the caller's bounded transport for every page. The project and revision
+// stay fixed and no continuation URL comes from an upstream response.
+export async function* taskboardInventoryPages(
+  scope: { field: 'projects' } | { field: 'epics'; projectId: number },
+  pageSize: number,
+  read: (params: Record<string, string>) => Promise<unknown>,
+  legacy: (raw: unknown) => TaskboardTicket[],
+) {
+  const limit = Math.min(MAX_PROJECT_LIMIT, pageSize)
+  const seen = new Set<number>()
+  let revision: string | undefined, total: number | undefined
+  for (;;) {
+    const offset = seen.size
+    // Legacy boards serve the entire project when pagination is omitted.
+    // Sending a limit before detecting v1 can silently truncate that list.
+    const query: Record<string, string> = scope.field === 'epics' ? { project_id: String(scope.projectId) } : {}
+    if (revision) Object.assign(query, { limit: String(limit), offset: String(offset), revision })
+    const response = await read(query)
+    const pageLimit = !revision && isObject(response) ? response.limit : limit
+    const page = inventoryPage(response, scope.field, offset, pageLimit)
+    if (!page && !revision) {
+      const rows = legacy(response)
+      if (isObject(response) && (response.has_more || response.hasMore || response.next
+        || response.next_cursor || response.nextCursor || response.next_offset != null || response.nextOffset != null
+        || (response.offset !== undefined && response.offset !== 0)
+        || (response.total !== undefined && response.total !== rows.length))) {
+        throw new EpicReadError('inventory_page_inconsistent')
+      }
+      yield { rows, versioned: false }
+      return
+    }
+    if (!page || (revision && (page.revision !== revision || page.total !== total))) {
+      throw new EpicReadError('inventory_page_inconsistent')
+    }
+    revision = page.revision
+    total = page.total
+    // A v1 server can default to a larger first page. Re-read under the
+    // caller's smaller item cap before admitting any of that page's rows.
+    if (page.list.length > limit) continue
+    for (const row of page.list) {
+      if (scope.field === 'epics' && row.project_id !== scope.projectId) throw new EpicReadError('epic_project_mismatch')
+      if (!Number.isSafeInteger(row.id) || row.id < 1 || seen.has(row.id)) throw new EpicReadError('inventory_page_inconsistent')
+      seen.add(row.id)
+    }
+    yield { rows: page.list, versioned: true }
+    if (!page.more) return
+  }
 }
 
 const DEPENDENCY_GROUP_KEYS = ['blocked_by', 'related_to', 'follows', 'blocking'] as const
@@ -1427,6 +1510,7 @@ export class TaskboardTools {
             created_since: { type: 'string', description: 'Optional ISO timestamp lower bound for epic created_at.' },
             created_within_hours: { type: 'number', minimum: 0.1, maximum: 720, description: 'Alternative lower bound. Defaults to 72 hours.' },
             limit: { type: 'integer', minimum: 1, maximum: MAX_LIMIT, description: 'Maximum epics to return. Defaults to 10.' },
+            offset: { type: 'integer', minimum: 0, maximum: 100000, description: 'Skip this many matching epics after sorting newest first. Defaults to 0.' },
             include_tasks: { type: 'boolean', description: 'When true, include per-epic task counts/status/sample.' },
             ttl_sec: { type: 'integer', minimum: 1, maximum: 900, description: 'Optional authorization lease TTL. Defaults to 300.' },
           },
@@ -1764,9 +1848,9 @@ export class TaskboardTools {
     try {
       switch (name) {
         case 'a2a_taskboard_recent_epics':
-          return this.result(await this.readEpics((budget) => this.recentEpics(args, budget)))
+          return this.result(await this.readInventory((budget) => this.recentEpics(args, budget)))
         case 'a2a_taskboard_epic_tasks':
-          return this.result(await this.readEpics((budget) => this.epicTasks(args, budget)))
+          return this.result(await this.readInventory((budget) => this.epicTasks(args, budget)))
         case 'a2a_taskboard_get_task':
           return this.result(await this.getTask(args))
         case 'a2a_taskboard_update_task':
@@ -1833,7 +1917,7 @@ export class TaskboardTools {
     return this.authorizeScope(`taskboard:project:${projectId}:read`, ttlSec)
   }
 
-  private async readEpics(work: (budget: EpicReadBudget) => Promise<Record<string, any>>): Promise<Record<string, any>> {
+  private async readInventory<T>(work: (budget: EpicReadBudget) => Promise<T>): Promise<T> {
     const startedAt = performance.now()
     if (this.runtimeConfigResolver !== undefined) {
       const policy = await this.readPolicy()
@@ -1863,38 +1947,43 @@ export class TaskboardTools {
   }
 
   private async recentEpics(args: Record<string, any>, budget: EpicReadBudget): Promise<Record<string, any>> {
-    const projectId = asProjectId(args.project_id, this.defaultProjectId)
+    const projectId = inventoryId(args.project_id, this.defaultProjectId)
     const limit = asLimit(args.limit, 10)
+    const offset = asOffset(args.offset)
     const withinHours = asWithinHours(args.created_within_hours, 72)
     const ttlSec = asTtlSec(args.ttl_sec, 300)
-    if (!projectId || !limit || !withinHours || !ttlSec) return { ok: false, error: 'bad_request' }
+    if (!projectId || !limit || offset === null || !withinHours || !ttlSec) return { ok: false, error: 'bad_request' }
 
     const createdSince = normalizeIsoish(args.created_since) ?? new Date(this.nowMs() - withinHours * 60 * 60 * 1000).toISOString()
     const authorization = await this.authorizeProjectRead(projectId, ttlSec)
     if (!authorization.ok) return { ok: false, error: authorization.error, detail: authorization.detail }
     if (!this.apiToken) return { ok: false, error: 'taskboard_token_unavailable', authorization }
 
-    const rows = extractRows(await this.fetchJson('/api/epics', { project_id: String(projectId) }, {}, budget), ['epics', 'data'])
+    const rows: TaskboardTicket[] = []
+    for await (const page of taskboardInventoryPages({ field: 'epics', projectId }, budget.policy.pageSize,
+      params => this.fetchJson('/api/epics', params, {}, budget), raw => extractRows(raw, ['epics', 'data']))) {
+      for (const row of page.rows) rows.push(row)
+    }
     let epicProjectScope = 'response'
     for (const epic of rows) {
       // Only this project-filtered list request may supply missing project metadata.
       // Detail reads and task rows still require their own matching project IDs.
       if (epic.project_id === undefined || epic.project_id === null) {
         epicProjectScope = 'request'
-      } else if (asTaskId(epic.project_id) !== projectId) {
+      } else if (inventoryId(epic.project_id) !== projectId) {
         throw new EpicReadError('epic_project_mismatch')
       }
     }
-    const skippedInvalidIds = rows.filter((epic) => asTaskId(epic.id) === null).length
-    const epics = rows.filter((epic) => asTaskId(epic.id) !== null)
+    const skippedInvalidIds = rows.filter((epic) => inventoryId(epic.id) === null).length
+    const matching = rows.filter((epic) => inventoryId(epic.id) !== null)
       .filter((epic) => epochMs(epic.created_at) >= Date.parse(createdSince))
-      .sort((a, b) => epochMs(b.created_at) - epochMs(a.created_at))
-      .slice(0, limit)
+      .sort(newestTaskboardEpicFirst)
+    const epics = matching.slice(offset, offset + limit)
 
     let taskSummaries = new Map<unknown, Record<string, unknown>>()
     if (args.include_tasks === true && epics.length) {
       for (const epic of epics) {
-        const { tasks, total } = await this.fetchEpicTasks(projectId, asTaskId(epic.id)!, budget)
+        const { tasks, total } = await this.fetchEpicTasks(projectId, inventoryId(epic.id)!, budget)
         taskSummaries.set(epic.id, { ...summarizeTasks(tasks), total })
       }
     }
@@ -1905,6 +1994,9 @@ export class TaskboardTools {
       epic_project_scope: epicProjectScope,
       created_since: createdSince,
       count: epics.length,
+      offset,
+      total: matching.length,
+      has_more: offset + epics.length < matching.length,
       ...(skippedInvalidIds ? { skipped_invalid_epic_ids: skippedInvalidIds } : {}),
       authorization,
       epics: epics.map((epic) => publicEpic(epic, taskSummaries.get(epic.id))),
@@ -1912,8 +2004,8 @@ export class TaskboardTools {
   }
 
   private async epicTasks(args: Record<string, any>, budget: EpicReadBudget): Promise<Record<string, any>> {
-    const projectId = asProjectId(args.project_id, this.defaultProjectId)
-    const epicId = asProjectId(args.epic_id, 0)
+    const projectId = inventoryId(args.project_id, this.defaultProjectId)
+    const epicId = inventoryId(args.epic_id, 0)
     const limit = asLimit(args.limit, MAX_LIMIT)
     const ttlSec = asTtlSec(args.ttl_sec, 300)
     if (!projectId || !epicId || !limit || !ttlSec) return { ok: false, error: 'bad_request' }
@@ -1922,9 +2014,9 @@ export class TaskboardTools {
     if (!authorization.ok) return { ok: false, error: authorization.error, detail: authorization.detail }
     if (!this.apiToken) return { ok: false, error: 'taskboard_token_unavailable', authorization }
 
-    // Validate the epic's project before querying its tasks; /api/tasks has no project filter.
+    // Check the parent before reading tasks, even for boards without a project filter.
     const epic = unwrapTicket(await this.fetchJson(`/api/epics/${epicId}`, {}, {}, budget), 'epic')
-    if (!isObject(epic) || asTaskId(epic.id) !== epicId || asTaskId(epic.project_id) !== projectId) {
+    if (!isObject(epic) || inventoryId(epic.id) !== epicId || inventoryId(epic.project_id) !== projectId) {
       throw new EpicReadError('epic_project_mismatch')
     }
     const page = await this.fetchEpicTasks(projectId, epicId, budget)
@@ -2127,7 +2219,9 @@ export class TaskboardTools {
 
     const params: Record<string, string> = { limit: String(limit), offset: String(offset) }
     if (nameFilter) params.name_filter = nameFilter
-    const projects = (await this.fetchRows('/api/projects', params, ['projects', 'items', 'data']))
+    const raw = await this.fetchJson('/api/projects', params)
+    const page = inventoryPage(raw, 'projects', offset, limit)
+    const projects = (page?.list ?? extractRows(raw, ['projects', 'items', 'data']))
       .filter((project) => !nameFilter || String(project.name ?? '').toLowerCase().includes(nameFilter.toLowerCase()))
       .slice(0, limit)
     return {
@@ -2136,6 +2230,7 @@ export class TaskboardTools {
       limit,
       offset,
       count: projects.length,
+      ...(page ? { total: page.total, has_more: page.more } : {}),
       projects: projects.map(publicProject),
     }
   }
@@ -2160,8 +2255,7 @@ export class TaskboardTools {
     if (!authorization.ok) return { ok: false, error: authorization.error, detail: authorization.detail }
     if (!this.apiToken) return { ok: false, error: 'taskboard_token_unavailable', authorization }
 
-    const existing = await this.fetchRows('/api/projects', { limit: String(MAX_PROJECT_LIMIT), offset: '0' }, ['projects', 'items', 'data'])
-    if (existing.some((project) => String(project.name ?? '').trim().toLowerCase() === name.toLowerCase())) {
+    if (await this.projectExists(name)) {
       return { ok: false, error: 'duplicate_project_name', authorization }
     }
 
@@ -2698,36 +2792,58 @@ export class TaskboardTools {
     }
   }
 
-  private async fetchRows(path: string, params: Record<string, string>, keys: string[]): Promise<TaskboardTicket[]> {
-    return extractRows(await this.fetchJson(path, params), keys)
+  private async projectExists(name: string): Promise<boolean> {
+    const check = async (budget?: EpicReadBudget) => {
+      const pages = taskboardInventoryPages({ field: 'projects' }, budget?.policy.pageSize ?? MAX_PROJECT_LIMIT,
+        params => {
+          // Standalone legacy clients without a crawl policy can only make one request.
+          if (!budget && params.revision) throw new EpicReadError('epic_read_configuration_required')
+          return this.fetchJson('/api/projects', params, {}, budget)
+        }, raw => {
+          const rows = isObject(raw) ? raw.projects ?? raw.items ?? raw.data : raw
+          if (!Array.isArray(rows) || !rows.every(isObject)) throw new EpicReadError('inventory_page_invalid')
+          return rows
+        })
+      for await (const page of pages) {
+        for (const row of page.rows) {
+          if (typeof row.name !== 'string' || !row.name.trim()) throw new EpicReadError('inventory_page_invalid')
+          if (row.name.trim().toLowerCase() === name.toLowerCase()) return true
+        }
+      }
+      return false
+    }
+    return this.runtimeConfigResolver !== undefined || this.opts.epicReadLimits || this.opts.readEpicReadLimits
+      ? this.readInventory(check) : check()
   }
 
   private async fetchEpicTasks(projectId: number, epicId: number, budget: EpicReadBudget): Promise<{ tasks: TaskboardTicket[]; total: number }> {
+    // Public Taskboard caps /api/tasks at 1000, independently of the crawl policy.
+    const pageSize = Math.min(1000, budget.policy.pageSize)
     // Configured crawl and aggregate request limits bound retries during concurrent edits.
     for (let attempt = 0; attempt < budget.maxCrawls; attempt++) {
       const tasks = new Map<number, TaskboardTicket>()
       let expectedTotal: number | undefined
       let changed = false
-      for (let offset = 0;; offset += budget.policy.pageSize) {
+      for (let offset = 0;; offset += pageSize) {
         const page = await this.fetchJson('/api/tasks', {
-          epic_id: String(epicId), limit: String(budget.policy.pageSize), offset: String(offset),
+          epic_id: String(epicId), limit: String(pageSize), offset: String(offset),
           sort_by: 'id', sort_order: 'asc', include_cancelled: 'true',
         }, {}, budget)
         if (!isObject(page) || !Array.isArray(page.tasks) || !Number.isSafeInteger(page.total) || page.total < 0
-          || page.limit !== budget.policy.pageSize || page.offset !== offset || page.tasks.length > budget.policy.pageSize) {
+          || page.limit !== pageSize || page.offset !== offset || page.tasks.length > pageSize) {
           throw new EpicReadError('task_page_envelope_invalid')
         }
         for (const task of page.tasks) {
-          if (!isObject(task) || asTaskId(task.epic_id) !== epicId) throw new EpicReadError('server_filter_ignored')
-          if (asTaskId(task.project_id) === null) throw new EpicReadError('task_project_id_missing')
-          if (asTaskId(task.project_id) !== projectId) throw new EpicReadError('task_project_mismatch')
-          const id = asTaskId(task.id)
+          if (!isObject(task) || inventoryId(task.epic_id) !== epicId) throw new EpicReadError('server_filter_ignored')
+          if (inventoryId(task.project_id) === null) throw new EpicReadError('task_project_id_missing')
+          if (inventoryId(task.project_id) !== projectId) throw new EpicReadError('task_project_mismatch')
+          const id = inventoryId(task.id)
           if (id === null) throw new EpicReadError('task_id_invalid')
           tasks.set(id, task)
         }
         if (expectedTotal === undefined) expectedTotal = page.total
         else if (expectedTotal !== page.total) { changed = true; break }
-        if (offset + page.tasks.length >= expectedTotal || page.tasks.length < budget.policy.pageSize) break
+        if (offset + page.tasks.length >= expectedTotal || page.tasks.length < pageSize) break
       }
       if (!changed && tasks.size === expectedTotal) return { tasks: [...tasks.values()], total: expectedTotal! }
       if (attempt + 1 === budget.maxCrawls) throw new EpicReadError(changed ? 'task_page_total_changed' : 'task_page_inconsistent')

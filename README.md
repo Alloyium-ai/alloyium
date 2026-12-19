@@ -30,7 +30,7 @@ Open [the sample workspace](http://alloyium.localhost:8088/?sample=1) after star
 
 ![Projects in the Northstar sample with linked epics, work needing attention and a handoff from Atlas](docs/workspace-projects.png)
 
-[Manage a shared project](docs/projects.md) or [import existing Taskboard projects and epics](docs/project-sync.md). The signed-in workspace picks up its own boards and enrolled repository automatically.
+[Manage a shared project](docs/projects.md) or [import existing Taskboard projects and epics](docs/project-sync.md). The signed-in workspace picks up its own boards and enrolled repository automatically. If you use the separate [public Taskboard](https://github.com/atcsecure/openhands-taskboard), you can bring in older boards, empty projects and closed epics through a private snapshot or a read-only HTTPS feed. External sync starts disabled.
 
 ## Agent chat
 
