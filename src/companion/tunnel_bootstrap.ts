@@ -2,6 +2,7 @@ import type { RedisClient } from 'bun'
 import { createResilientRedis } from '../transport/redis_client.ts'
 import { z } from 'zod'
 import { RuntimeConfigResolver } from '../runtime/runtime_config_plane.ts'
+import { withCompanionAnchorLock } from './companion_anchor_lock.ts'
 import { FileProjectionConsumerStateStore } from '../runtime/runtime_config_consumer.ts'
 import { RedisRuntimeConfigProvider } from '../runtime/runtime_config_projection.ts'
 import { FileRuntimeConfigProjectionVerifier } from '../runtime/runtime_config_trust.ts'
@@ -44,6 +45,7 @@ export async function openTunnelBootstrapValue(value: unknown, injected?: { redi
   const redis = injected?.redis ?? createResilientRedis(bootstrap.redis_url, { label: 'tunnel-policy' })
   const state = new FileProjectionConsumerStateStore(bootstrap.state_file, bootstrap.state_key_file, {
     anchorPath: bootstrap.anchor_file, anchorKeyPath: bootstrap.anchor_key_file, allowBootstrap: false,
+    ...(LOCAL_COMPANION ? { withAnchorLock: withCompanionAnchorLock } : {}),
   })
   const resolver = new RuntimeConfigResolver(new RedisRuntimeConfigProvider(redis, bootstrap.deployment_id,
     new FileRuntimeConfigProjectionVerifier(bootstrap.trust_file, 'projection_writers'), state), { requireLiveSourceObservation: options.requireLiveSourceObservation === true || bootstrap.source_observation_required === true })
