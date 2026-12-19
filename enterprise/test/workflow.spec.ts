@@ -137,6 +137,15 @@ test("author, reviewer and excluded department across sign-in, reuse and withdra
   expect(
     await f.evaluate(() => document.body.scrollWidth <= window.innerWidth),
   ).toBe(true)
-  await button(f, "Sign out").click()
+  // The click starts an async fetch. Check the session after the server
+  // acknowledges logout, without polling away a still-active session.
+  const logoutUrl = new URL("/auth/logout", f.url()).href
+  const [logout] = await Promise.all([
+    f.waitForResponse(
+      (r) => r.url() === logoutUrl && r.request().method() === "POST",
+    ),
+    button(f, "Sign out").click(),
+  ])
+  expect(logout.status()).toBe(200)
   expect((await f.request.get("/api/session")).status()).toBe(401)
 })
