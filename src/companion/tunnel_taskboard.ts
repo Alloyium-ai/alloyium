@@ -1,5 +1,5 @@
 import { readTunnelSecretFile } from './tunnel_secret_file.ts'
-import { sanitizeTaskboardText } from '../taskboard/taskboard_tools.ts'
+import { newestTaskboardEpicFirst, sanitizeTaskboardText, taskboardInventoryPages } from '../taskboard/taskboard_tools.ts'
 import type { TunnelPolicy, TunnelToolName } from './tunnel_policy.ts'
 
 type ScopeIssuer = { callTool(name: string, args: Record<string, unknown>): Promise<unknown> }
@@ -90,11 +90,23 @@ export class TunnelTaskboardReader {
       case 'a2a_taskboard_recent_epics': {
         const project = Number(args.project_id)
         if (!config.project_ids.includes(project)) throw new Error('tunnel_resource_denied')
-        const epics = rows(await get(`/api/epics?project_id=${project}`, `taskboard:project:${project}:read`), 'epics')
+        const allowed = new Set(config.epic_ids)
+        const candidates: Row[] = []
+        const pages = taskboardInventoryPages({ field: 'epics', projectId: project }, policy.limits.max_list_items,
+          params => get('/api/epics?' + new URLSearchParams(params), `taskboard:project:${project}:read`),
+          raw => rows(raw, 'epics'))
+        for await (const { rows: epics, versioned } of pages) {
+          for (const epic of epics) {
+            if (epic.project_id !== project) throw new Error('tunnel_resource_denied')
+            if (allowed.has(Number(epic.id))) candidates.push(epic)
+          }
+          if (versioned) {
+            candidates.sort(newestTaskboardEpicFirst)
+            candidates.splice(Number(args.limit))
+          }
+        }
         const exported: Row[] = []
-        for (const epic of epics) {
-          if (epic.project_id !== project) throw new Error('tunnel_resource_denied')
-          if (!config.epic_ids.includes(Number(epic.id))) continue
+        for (const epic of candidates) {
           exported.push(exportRow(await requireEpic(Number(epic.id), project)))
         }
         return { ok: true, epics: exported.slice(0, Number(args.limit)) }

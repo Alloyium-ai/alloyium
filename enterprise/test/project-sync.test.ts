@@ -445,3 +445,203 @@ test("a configured periodic reader imports on startup and again at the chosen in
     else process.env.ALLOYIUM_PROJECT_SYNC_FILE = old
   }
 })
+
+const revision = "de".repeat(16)
+const project = { id: 1, name: "Legacy", updated_at: old }
+const epic = {
+  id: 3,
+  project_id: 1,
+  title: "First",
+  status: "Open",
+  blocked: 1,
+  updated_at: old,
+}
+function inventoryPage(url: URL, rows: unknown[]) {
+  const offset = Number(url.searchParams.get("offset"))
+  const limit = Number(url.searchParams.get("limit"))
+  const field = url.pathname === "/api/projects" ? "projects" : "epics"
+  return {
+    inventory_version: 1,
+    revision,
+    limit,
+    offset,
+    total: rows.length,
+    has_more: offset + limit < rows.length,
+    [field]: rows.slice(offset, offset + limit),
+  }
+}
+
+test("public Taskboard imports every approved project and epic in one revision, including unassigned work", async (t) => {
+  const f = await fixture(t)
+  const projects = Array.from({ length: 110 }, (_, i) => ({
+    ...project,
+    id: i + 1,
+    description: "private description",
+  }))
+  const epics = Array.from({ length: 105 }, (_, i) => ({
+    ...epic,
+    id: i + 1,
+    status: i ? "Done" : "Open",
+    blocked: i ? 0 : 1,
+    project_id: i ? 110 : (null as number | null),
+    comments: "private comments",
+  }))
+  const calls: string[] = []
+  const request: typeof fetch = async (input) => {
+    const url = new URL(String(input))
+    assert.equal(url.searchParams.has("project_id"), false)
+    assert.equal(url.searchParams.get("limit"), "100")
+    const offset = url.searchParams.get("offset")
+    const first = url.pathname === "/api/projects" && offset === "0"
+    assert.equal(url.searchParams.get("revision"), first ? null : revision)
+    calls.push(url.pathname + " " + offset)
+    return Response.json(
+      inventoryPage(url, url.pathname === "/api/projects" ? projects : epics),
+    )
+  }
+  const { counts } = await f.run(request, false)
+  assert.deepEqual(counts, {
+    created: 110,
+    updated: 0,
+    linked: 104,
+    unlinked: 1,
+  })
+  assert.equal(f.state.writes, 0)
+  assert.deepEqual(calls, [
+    "/api/projects 0",
+    "/api/projects 100",
+    "/api/epics 0",
+    "/api/epics 100",
+  ])
+  await f.run(request)
+  const reg = f.state.space.portfolio!
+  assert.doesNotMatch(JSON.stringify(reg), /private|example-only|dedededede/)
+  assert.equal(reg.epics[0].projectId, undefined)
+  assert.equal(reg.epics[0].blocked, 1)
+  assert.equal(reg.epics[104].state, "Done")
+  assert.equal(reg.epics[104].projectId, reg.projects[109].id)
+  const stable = reg.epics.map((e) => e.id)
+  const changed = "2024-05-15T13:00:00Z"
+  projects[0].name = "Updated project"
+  projects[0].updated_at = changed
+  epics[0].project_id = 1
+  epics[0].blocked = 0
+  epics[0].updated_at = changed
+  epics[1].project_id = null
+  epics[1].status = "Blocked"
+  epics[1].updated_at = changed
+  await f.run(request)
+  await f.run(request)
+  const next = f.state.space.portfolio!
+  assert.equal(f.state.writes, 2)
+  assert.equal(next.projects[0].name, "Updated project")
+  assert.equal(next.epics[0].projectId, reg.projects[0].id)
+  assert.equal(next.epics[0].blocked, 0)
+  assert.equal(next.epics[1].state, "Blocked")
+  assert.equal(next.epics[1].projectId, undefined)
+  assert.deepEqual(
+    next.epics.map((e) => e.id),
+    stable,
+  )
+})
+
+test("a Taskboard with no assigned projects still supplies unlinked epics", async (t) => {
+  const f = await fixture(t)
+  await f.run(async (input) => {
+    const url = new URL(String(input))
+    return Response.json(
+      inventoryPage(
+        url,
+        url.pathname === "/api/projects" ? [] : [{ ...epic, project_id: null }],
+      ),
+    )
+  })
+  assert.equal(f.state.space.portfolio!.projects.length, 0)
+  assert.equal(f.state.space.portfolio!.epics[0].externalProject, null)
+})
+
+test("a scoped Taskboard sync reads only explicitly approved epic lists", async (t) => {
+  const f = await fixture(t)
+  await f.config({ projects: [1] })
+  const request =
+    (link: unknown): typeof fetch =>
+    async (input) => {
+      const url = new URL(String(input))
+      if (url.pathname === "/api/projects")
+        return Response.json(
+          inventoryPage(url, [
+            project,
+            { ...project, id: 2, name: "Excluded" },
+          ]),
+        )
+      assert.equal(url.pathname, "/api/epics")
+      assert.equal(url.searchParams.get("project_id"), "1")
+      assert.equal(url.searchParams.get("revision"), revision)
+      return Response.json(inventoryPage(url, [{ ...epic, project_id: link }]))
+    }
+  await f.run(request(1))
+  assert.equal(f.state.space.portfolio!.projects.length, 1)
+  assert.equal(f.state.space.portfolio!.epics[0].externalProject, 1)
+  for (const invalid of [null, undefined, 2])
+    await assert.rejects(f.run(request(invalid)))
+  assert.equal(f.state.writes, 1)
+})
+
+test("a changed revision, missing metadata or malformed membership leaves the previous inventory intact", async (t) => {
+  const f = await fixture(t)
+  const request =
+    (patch: object, phase: string = "/api/epics"): typeof fetch =>
+    async (input) => {
+      const url = new URL(String(input))
+      const page = inventoryPage(
+        url,
+        url.pathname === "/api/projects" ? [project] : [epic],
+      )
+      return Response.json(
+        url.pathname === phase ? { ...page, ...patch } : page,
+      )
+    }
+  await f.run(request({}))
+  const before = structuredClone(f.state.space)
+  for (const invalid of [
+    { inventory_version: undefined },
+    { inventory_version: 2 },
+    { revision: "bc".repeat(16) },
+    { revision: undefined },
+    { has_more: undefined },
+    { total: undefined },
+    { epics: [{ ...epic, project_id: undefined }] },
+    { epics: [{ ...epic, project_id: 2 }] },
+    { epics: [{ ...epic, blocked: -1 }] },
+    { epics: [{ ...epic, updated_at: undefined }] },
+  ])
+    await assert.rejects(f.run(request(invalid)))
+  await assert.rejects(f.run(request({ revision: "invalid" }, "/api/projects")))
+  await assert.rejects(
+    f.run(request({ inventory_version: undefined }, "/api/projects")),
+  )
+  await assert.rejects(
+    f.run(async (input) => {
+      const url = new URL(String(input))
+      if (url.pathname === "/api/epics")
+        return new Response(null, { status: 409 })
+      return Response.json(inventoryPage(url, [project]))
+    }),
+  )
+  assert.equal(f.state.writes, 1)
+  assert.deepEqual(f.state.space, before)
+})
+
+test("an empty versioned page cannot silently downgrade to a legacy inventory", async (t) => {
+  const f = await fixture(t)
+  await assert.rejects(
+    f.run(async (input) => {
+      const url = new URL(String(input))
+      return Response.json({
+        ...inventoryPage(url, []),
+        inventory_version: undefined,
+      })
+    }),
+  )
+  assert.equal(f.state.writes, 0)
+})
