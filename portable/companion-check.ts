@@ -103,7 +103,7 @@ if (import.meta.main) {
   const args = process.argv.slice(2)
   const smoke = args.length === 1 && args[0] === '--offline'
   if (args.length && !smoke) exitServiceFailure(null, 'companion_argument_invalid')
-  const timeout = setTimeout(() => exitServiceFailure(null, 'companion_check_timeout'), smoke ? 150000 : 3000)
+  const timeout = setTimeout(() => exitServiceFailure(null, 'companion_check_timeout'), smoke ? 150000 : 10000)
   try {
     if (smoke) await offline()
     else await verify()

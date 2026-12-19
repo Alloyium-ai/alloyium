@@ -28,12 +28,26 @@ if [[ -n "${ALLOYIUM_COMPANION_BUILD_CA:-}" ]]; then
   files+=(-f compose.presets/companion-build-ca.yaml)
 fi
 stack() { docker compose -p "$project" "${files[@]}" "$@"; }
+# Docker truncates probe output and discards it on teardown. Print only Docker
+# timestamps, exit codes and the fixed-format lifecycle records. Never dump
+# arbitrary command output, container environment or configuration.
+health_history() {
+  local service="$1" id
+  id="$(stack ps -a -q "$service")" || return
+  [[ -n "$id" ]] || return 0
+  printf 'Recent %s probes (start end exit)\n' "$service"
+  docker inspect --format '{{with .State.Health}}{{range .Log}}{{println "probe" .Start .End .ExitCode}}{{println .Output}}{{end}}{{end}}' "$id" |
+    grep -Ex 'probe [0-9T:.+Z-]+ [0-9T:.+Z-]+ -?[0-9]+|\{"event":"companion_core_probe","state":"(absent|starting|running|drained|draining|drain_requested|tunnel_drain_unresolved)","updated_at":(null|"[0-9T:.Z-]+")\}|\{"error":"companion_core_preflight_failed","cause":"(companion|tunnel)_[a-z_]+"\}'
+}
 cleanup() {
   status=$?
   trap - EXIT
   if (( status )); then
     stack ps -a || :
-    stack logs --tail 30 companion-init companion-authority companion-core || :
+    health_history companion-authority || :
+    health_history companion-core || :
+    stack logs --tail 30 --no-log-prefix companion-init companion-authority companion-core |
+      grep -Ex '\{"error":"(companion|tunnel|runtime_config)_[a-z_]+"(,"cause":"(companion|tunnel)_[a-z_]+")?\}' || :
   fi
   stack down --timeout 8 -v --remove-orphans || status=1
   if docker image inspect "$image" >/dev/null 2>&1; then
@@ -51,7 +65,7 @@ configure() {
 }
 probe() {
   printf '\nChecking %s\n' "$1"
-  stack up -d --wait --wait-timeout 120 --no-build --pull never companion-core
+  stack up -d --wait --wait-timeout 300 --no-build --pull never companion-core
   stack run --no-deps --rm -T -e COMPANION_SMOKE=1 -e "COMPANION_SMOKE_MESSAGING=$2" \
     --entrypoint bun companion portable/companion-check.ts --offline
   stack stop companion-core

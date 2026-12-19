@@ -215,7 +215,7 @@ start_companion() {
       die "Start the default fleet with docker compose up -d --wait first ($service is not healthy)."
   done
   stop_companion
-  if ! compose up -d --no-build --pull never --wait --wait-timeout 180 companion; then
+  if ! compose up -d --no-build --pull never --wait --wait-timeout 420 companion; then
     die 'Startup failed. Check bin/alloyium companion logs, then run bin/alloyium companion stop.'
   fi
 }

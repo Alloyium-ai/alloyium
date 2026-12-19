@@ -1,13 +1,9 @@
 #!/usr/bin/env bun
-import { openCompanionCoreReader } from '../src/companion/companion_core_runtime_config.ts'
-import { runA2ACore } from '../a2a_core.ts'
-import { containerCoreEnv, openContainerCore, ownCoreLifecycle, startContainerCore, writeCoreTunnelBootstrap } from '../src/companion/companion_container.ts'
-import { lifecycleStalePrefix, ownerServingAs, reportLifecycle, writeLifecycle } from '../src/companion/companion_lifecycle.ts'
+import { writeSync } from 'node:fs'
+import { lifecycleStalePrefix, lifecycleSummary, ownerServingAs, reportLifecycle, writeLifecycle } from '../src/companion/companion_lifecycle.ts'
 import { evidenceHealth } from '../src/companion/companion_evidence.ts'
 import { dirname } from 'node:path'
 import { serviceFailureCode } from '../src/companion/companion_failure.ts'
-import { openEventStore } from '../src/companion/companion_events_store.ts'
-import { CompanionEvents } from '../src/companion/companion_events.ts'
 
 /** Dedicated image entrypoint. A marker of an ended owner moves aside; every other unsafe marker holds the start in process. */
 export async function coreContainerMain(args: string[]): Promise<void> {
@@ -20,17 +16,33 @@ export async function coreContainerMain(args: string[]): Promise<void> {
     if (args.length === 4) {
       let bounds: { warn_bytes: number; max_bytes: number }
       if (args[2] === '--bootstrap') {
-        const reader = await openCompanionCoreReader(await openContainerCore(args[3]!))
+        // While PID 1 is establishing its signed floor, probing that same store races it
+        // and may leave a lock if Docker kills a slow probe. A marker can only deny here.
+        const marker = await lifecycleSummary(args[1]!)
+        writeSync(1, JSON.stringify({ event: 'companion_core_probe', ...marker }) + '\n')
+        if (marker.state !== 'running') throw new Error('companion_core_not_running')
+        const { openContainerCore } = await import('../src/companion/companion_container.ts')
+        const { openCompanionCoreReader } = await import('../src/companion/companion_core_runtime_config.ts')
+        const config = await openContainerCore(args[3]!)
+        if (config.core_lifecycle !== args[1]) throw new Error('companion_core_lifecycle_binding')
+        const reader = await openCompanionCoreReader(config)
         try { bounds = await reader.evidence() } finally { reader.close() }
       } else bounds = { warn_bytes: Number(args[2]), max_bytes: Number(args[3]) }
       const line = await evidenceHealth('core', dirname(args[1]!), lifecycleStalePrefix(args[1]!), bounds.warn_bytes, bounds.max_bytes)
-      if (line) process.stdout.write(`${JSON.stringify(line)}\n`)
+      writeSync(1, `${JSON.stringify(line)}\n`)
     }
     // A value that is no process number equals no recorded owner.
     if (!await ownerServingAs(args[1]!, pid)) throw new Error('companion_core_unhealthy')
     return
   }
   if (args.length !== 1) throw new Error('companion_argument_invalid')
+  // A health probe must not load the server, integration adapters or their startup hooks.
+  const { runA2ACore } = await import('../a2a_core.ts')
+  const { containerCoreEnv, openContainerCore, ownCoreLifecycle, startContainerCore, writeCoreTunnelBootstrap } =
+    await import('../src/companion/companion_container.ts')
+  const { openCompanionCoreReader, readCoreStartupProjection } = await import('../src/companion/companion_core_runtime_config.ts')
+  const { openEventStore } = await import('../src/companion/companion_events_store.ts')
+  const { CompanionEvents } = await import('../src/companion/companion_events.ts')
   const config = await openContainerCore(args[0]!)
   process.umask(0o077)
   Object.assign(process.env, containerCoreEnv(config))
@@ -38,14 +50,15 @@ export async function coreContainerMain(args: string[]): Promise<void> {
   const core = (async () => {
     const reader = await openCompanionCoreReader(config)
     try {
-      // Fail boot preflight before the lifecycle wait can retry an unavailable signed source.
-      await reader.evidence()
+      await readCoreStartupProjection(reader.evidence, () => stopping)
       await ownCoreLifecycle(config, { report: reportLifecycle, stopped: () => stopping, evidence: () => reader.evidence() })
       await writeCoreTunnelBootstrap(config)
       // Authority is a preflight read. No service intent or connection starts before it succeeds.
-      await reader.read()
+      const initial = await readCoreStartupProjection(async () => {
+        await reader.read()
+        return reader.policy()
+      }, () => stopping)
       const store = await openEventStore(`${config.private_dir}/core/a2a-inbox.sqlite3`, `${config.private_dir}/core/mcp-events.key`)
-      const initial = await reader.policy()
       const events = new CompanionEvents(config.peer_id, store, async () => (await reader.policy()).value,
         undefined, Date.now, initial.value.events?.poll_ms ?? initial.value.limits.catalog_poll_ms)
       try {
@@ -74,8 +87,15 @@ export async function coreContainerMain(args: string[]): Promise<void> {
     throw error
   }
 }
-if (import.meta.main) coreContainerMain(process.argv.slice(2)).catch(error => {
-  // The cause is a fixed code. It never holds a path or an upstream message.
-  process.stderr.write(`${JSON.stringify({ error: 'companion_core_preflight_failed', cause: serviceFailureCode(error, 'companion_core_failed') })}\n`)
-  process.exitCode = 1
-})
+if (import.meta.main) {
+  const args = process.argv.slice(2)
+  try {
+    await coreContainerMain(args)
+    // Probes are one-shot even if a library retained a timer or socket.
+    if (args[0] === '--health') process.exit(0)
+  } catch (error) {
+    const cause = serviceFailureCode(error, 'companion_core_failed')
+    writeSync(2, JSON.stringify({ error: 'companion_core_preflight_failed', cause }) + '\n')
+    process.exit(1)
+  }
+}
