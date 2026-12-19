@@ -28,7 +28,7 @@ jobs:
             src/runtime/runtime_config_projector.ts src/fusion/fusion_service.ts src/access/materialize_kai_token.ts
   companion:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Test the public install without inherited Docker credentials
         run: echo "DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/docker.XXXXXX")" >> "$GITHUB_ENV"
@@ -58,3 +58,7 @@ jobs:
           git archive HEAD | tar -x -C "$RUNNER_TEMP/companion-source"
           cd "$RUNNER_TEMP/companion-source"
           bin/alloyium companion smoke
+      - name: Repeat the clean install with the Companion core limited to a quarter CPU
+        run: |
+          cd "$RUNNER_TEMP/companion-source"
+          ALLOYIUM_COMPANION_SMOKE_SLOW=1 bin/alloyium companion smoke

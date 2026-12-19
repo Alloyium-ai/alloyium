@@ -24,6 +24,16 @@ services:
   companion: {image: $image}
 YAML
 files=(-f compose.yaml -f compose.companion.yaml -f "$scratch/offline.yaml")
+if [[ "${ALLOYIUM_COMPANION_SMOKE_SLOW:-0}" == 1 ]]; then
+  # Exercise the real start and health commands with limited CPU. Keep the
+  # authority and its signed renewal cadence independent from the slow reader.
+  cat > "$scratch/slow.yaml" <<'YAML'
+services:
+  companion-core:
+    cpus: 0.25
+YAML
+  files+=(-f "$scratch/slow.yaml")
+fi
 if [[ -n "${ALLOYIUM_COMPANION_BUILD_CA:-}" ]]; then
   files+=(-f compose.presets/companion-build-ca.yaml)
 fi
