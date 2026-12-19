@@ -18,6 +18,7 @@ Usage:
   bin/alloyium doctor [group] [--target core|full-codex] [--strict] [--json]
   bin/alloyium harness --help
   bin/alloyium companion help
+  bin/alloyium peers help
   bin/alloyium init
   bin/alloyium up [core|full-codex] [--replace]
   bin/alloyium launch full-codex [--replace]
@@ -331,6 +332,7 @@ main() {
       fi
       exec bun --no-env-file --no-install "$ROOT/src/doctor/cli.ts" "$@" ;;
     harness) shift; exec bun --no-env-file --no-install "$ROOT/src/harness/cli.ts" "$@" ;;
+    peers) shift; exec bash "$ROOT/bin/alloyium-peers" "$@" ;;
     companion)
       shift
       if [[ "${1:-}" == doctor ]]; then shift; main doctor companion "$@"; fi

@@ -1,0 +1,78 @@
+# Overlay ONLY for compose.yaml. No second bus, host credentials, launcher or published ports.
+x-isolated: &isolated
+  user: "1000:1000"
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:rw,nosuid,nodev,mode=1777,size=128m"]
+  pull_policy: never
+x-peer: &peer
+  <<: *isolated
+  networks: [fabric]
+  entrypoint: ["bun", "--no-env-file", "portable/integrated-peer.ts"]
+  command: [serve]
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "bun", "--no-env-file", "portable/integrated-peer.ts", "health"]
+    interval: 10s
+    timeout: 8s
+    retries: 10
+    start_period: 20s
+x-login: &login
+  <<: *isolated
+  profiles: [peer-login]
+  networks: [peer-login]
+  logging: {driver: none}
+  working_dir: /home/bun
+
+services:
+  codex-budget-init:
+    extends: {file: compose.presets/codex-budget.yaml, service: codex-budget-init}
+
+  peer-codex:
+    <<: *peer
+    image: &codex-image ${COMPOSE_PROJECT_NAME}-integrated-codex
+    build: {context: ., dockerfile: docker/peers/Dockerfile, target: codex}
+    depends_on:
+      codex-budget-init: {condition: service_completed_successfully}
+    environment:
+      A2A_AGENT_ID: integration-codex
+      ALLOYIUM_LOCAL_CODEX_BUDGET_DIR: /run/codex-budget
+      ALLOYIUM_LOCAL_CODEX_BUDGET_SCOPE: ${COMPOSE_PROJECT_NAME}
+      CODEX_GW_MODEL: ${ALLOYIUM_PEER_CODEX_MODEL:-}
+    volumes:
+      - peer-codex-state:/var/lib/alloyium
+      - peer-codex-home:/home/bun
+      - codex_budget:/run/codex-budget:ro
+  peer-claude:
+    <<: *peer
+    image: &claude-image ${COMPOSE_PROJECT_NAME}-integrated-claude
+    build: {context: ., dockerfile: docker/peers/Dockerfile, target: claude}
+    environment:
+      A2A_AGENT_ID: integration-claude
+    volumes:
+      - peer-claude-state:/var/lib/alloyium
+      - peer-claude-home:/home/bun
+
+  # Sign in from a private terminal. Login jobs never join the bus or receive peer state.
+  peer-login-codex:
+    <<: *login
+    image: *codex-image
+    volumes: [peer-codex-home:/home/bun]
+    entrypoint: [codex, login, --device-auth]
+  peer-login-claude:
+    <<: *login
+    image: *claude-image
+    volumes: [peer-claude-home:/home/bun]
+    entrypoint: [claude, auth, login]
+
+networks:
+  peer-login: {}
+volumes:
+  codex_budget: {}
+  codex_budget_signer: {}
+  peer-claude-state: {}
+  peer-codex-state: {}
+  peer-claude-home: {}
+  peer-codex-home: {}

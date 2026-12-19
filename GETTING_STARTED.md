@@ -130,10 +130,12 @@ The Brain database and content live in `brain` at `/data`. Vault uses `vault` at
 
 `bin/alloyium verify` checks that unauthorized Brain and Vault reads are denied, the bridge rejects unsigned requests, a durable consumer is registered, portal sending is enabled and catalog contents match their digests. Use `docker compose exec -T a2a-core bun portable/check.ts --write-test` only in a test project to write a sample skill and concept. After a stop and restart, pass `--read-test` to retrieve them without writing.
 
+To test real Claude and Codex inference on the same private bus as Companion, follow [the integrated peer guide](docs/integrated-peers.md). Its optional overlay uses separate test logins and signed, encrypted challenges.
+
 For a local provider deployment follow [the separate full node instructions](docs/full-codex-node.md). That mode mounts sensitive host resources. Inspect its config on a private terminal before enabling it.
 
 ## Optional native peers
 
-On a trusted host with a separately configured bus, set NATS_URL and REDIS_URL and run `bun install --frozen-lockfile`. Put the reviewed directory at ALLOYIUM_KNOWLEDGE_DIR. Use `./a2a-launch.sh peer-a claude --webhook` for an interactive host session or `./a2a-launch.sh peer-b codex --shim` with a local core socket and installed shim. Credentials for these CLI providers stay on the host. The default Compose deployment keeps both bus ports private.
+On a trusted host with a separately configured bus, set NATS_URL and REDIS_URL and run `bun install --frozen-lockfile`. Put the reviewed directory at ALLOYIUM_KNOWLEDGE_DIR. Before starting Codex, [enroll and verify its signed budget](docs/full-codex-node.md#native-budget-enrollment). Use `./a2a-launch.sh peer-a claude --webhook` for an interactive host session or `./a2a-launch.sh peer-b codex --shim` with a local core socket and installed shim. Credentials for these CLI providers stay on the host. The default Compose deployment keeps both bus ports private.
 
 The optional Kai profile requires a dedicated read-only Vault credential in the kai_reader field of a private JSON file selected by KAI_VAULT_TOKENS_FILE. Keep it outside the checkout. The default install leaves this integration off. The live integration tests require ALLOYIUM_TEST_KAI=1 and write to a test session.
