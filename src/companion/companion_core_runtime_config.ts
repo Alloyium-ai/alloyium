@@ -17,6 +17,25 @@ export type CompanionCoreReader = { readonly [VERIFIED]: true; readonly peerId: 
   read(): Promise<CompanionCoreSettings>; evidence(): Promise<LifecycleEvidence>; policy(): Promise<VerifiedTunnelPolicy>; close(): void }
 export const isVerifiedCompanionCoreReader = (value: CompanionCoreReader): boolean => value?.[VERIFIED] === true
 
+/**
+ * Only retry a read before boot, never a started operation or an authorization decision.
+ * Concurrent readers can advance the signed observation floor during a cold read. Each
+ * attempt must verify the current store again. A binding or scope error is terminal.
+ */
+export async function readCoreStartupProjection<T>(read: () => Promise<T>, stopped: () => boolean,
+  pause: (ms: number) => Promise<void> = ms => Bun.sleep(ms)): Promise<T> {
+  const delays = [250, 1000, 3000]
+  for (let attempt = 0; ; attempt++) {
+    if (stopped()) throw new Error('companion_core_start_cancelled')
+    try { return await read() } catch (error) {
+      const delay = delays[attempt]
+      if (!delay || !(error instanceof Error) ||
+        !['companion_core_projection_unavailable', 'tunnel_projection_unavailable'].includes(error.message)) throw error
+      await pause(delay)
+    }
+  }
+}
+
 /** Read the existing signed client profile through the core's separate enrolled consumer. */
 export async function openCompanionCoreReader(config: ContainerCoreBootstrap): Promise<CompanionCoreReader> {
   const context = await openTunnelBootstrapValue(await coreTunnelBootstrap(config), undefined,

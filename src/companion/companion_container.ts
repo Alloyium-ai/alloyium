@@ -213,7 +213,7 @@ export function renderContainerCompose(selection: ClientSelection, manifest: Ins
         ...(settings.core.receiver ? [mount(settings.core.receiver.signing_key_file, true)] : [])],
       // Process 1 must be the serving owner. The bootstrap lets health read the current signed evidence bounds.
       healthcheck: { test: ['CMD', 'bun', '/app/scripts/companion-core.ts', '--health', `${root}/state/core/lifecycle.json`,
-        '--bootstrap', `${root}/core/container-bootstrap.json`], interval: '5s', timeout: '2s', retries: 12 },
+        '--bootstrap', `${root}/core/container-bootstrap.json`], interval: '5s', timeout: '20s', start_period: '45s', retries: 6 },
     },
     client: { ...common(settings.client_resources), image: completion.client_image,
       environment: { COMPANION_SERVICE_BOOTSTRAP: `${root}/client/service-bootstrap.json` },

@@ -74,6 +74,12 @@ export async function readLifecycle(file: string): Promise<LifecycleState | null
   return (await readMarker(file))?.state ?? null
 }
 
+/** Safe for Docker health output. This snapshot alone is never proof of a live owner. */
+export async function lifecycleSummary(file: string) {
+  const marker = await readMarker(file)
+  return { state: marker?.state ?? 'absent', updated_at: marker ? markerTime(marker.updated_at).text : null }
+}
+
 export async function writeLifecycle(file: string, state: LifecycleState): Promise<void> {
   await safePath(file)
   // The established owner of this process writes its marker only while both lock paths still name its locked inodes.
