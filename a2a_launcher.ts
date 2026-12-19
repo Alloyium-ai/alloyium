@@ -11,7 +11,9 @@ import { launcherSecretToken } from './src/launch/launcher_secret.ts'
 // shared A2A bus connections; this service owns runtime provisioning for dev
 // Compose now and Kubernetes later.
 import { readRuntimeStandingAgentIds, resolveStandingAgentIds as importedResolveStandingAgentIds } from './src/launch/launcher_standing_ids.ts'
-import './src/agents/preamble.ts'
+// Importing launch helpers from another CLI must not install the bridge's
+// catch-all exception handler there. It would turn failed preflights into exit 0.
+if (import.meta.main) await import('./src/agents/preamble.ts')
 import http from 'node:http'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { chownSync, closeSync, fchmodSync, fchownSync, fstatSync, constants as fsConstants, openSync, existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
@@ -25,6 +27,7 @@ import { connect } from 'nats'
 import { buildProfileEnv, parseProfileIdentifier, parseProfileLaunchRefs } from './src/agents/agent_profile_refs.ts'
 import { onboard } from './onboard.ts'
 import { defaultCwdRefForAgent, isCwdRegistered, registerCwd } from './src/codex/codex_build_authz.ts'
+import { localBudgetScope } from './src/codex/local_codex_budget.ts'
 import { deploymentContractRequired, ensureNatsDeploymentSentinel, ensureRedisDeploymentSentinel, managedGpuPolicyIssue, resolveDeploymentContract } from './deployment_contract.ts'
 import {
   legacyCodexWriteRequesterDenied,
@@ -1402,12 +1405,17 @@ export function buildDockerContainerSpec(req: {
   const cwdRef = defaultCwdRefForAgent(req.agentId)
   const cwdRoots = req.worktreePlan?.cwdRoots ?? env.CODEX_BUILD_CWD_ROOTS ?? DEFAULT_CODEX_CWD_ROOTS
   const runtimePaths = workerRuntimeConfigPaths(req.agentId, managedContract)
+  // The project name comes from the launcher installation, never a launch request.
+  const budgetScope = env.A2A_LAUNCH_LOCAL_CODEX_BUDGET_SCOPE === undefined
+    ? undefined : localBudgetScope(env.A2A_LAUNCH_LOCAL_CODEX_BUDGET_SCOPE, env)
+  if (budgetScope && req.publicDeployment) throw new Error('local_codex_budget_authority_conflict')
   const inboxStorage = workerInboxStorage(req.agentId)
   const binds = [
     `${CORE_SOURCE}:/run/a2a-core`,
     `${CODEX_HOST_HOME}:/home/bun/.codex`,
     `${WORKSPACES_VOLUME}:/workspaces`,
   ]
+  if (budgetScope) binds.push(`${budgetScope}_codex_budget:/run/codex-budget:ro`)
   if (inboxStorage) binds.push(`${inboxStorage.hostDir}:${inboxStorage.target}`)
   if (runtimePaths) {
     binds.push(`${runtimePaths.trustHostFile}:/run/runtime-config/trust.json:ro`)
@@ -1447,6 +1455,8 @@ export function buildDockerContainerSpec(req: {
     envPair('A2A_ENABLED', '1'),
     envPair('A2A_AGENT_ID', req.agentId),
     envPair('CODEX_GW_STARTUP_CONFIG_SOURCE', 'launcher-request'),
+    envPair('ALLOYIUM_LOCAL_CODEX_BUDGET_DIR', budgetScope ? '/run/codex-budget' : undefined),
+    envPair('ALLOYIUM_LOCAL_CODEX_BUDGET_SCOPE', budgetScope),
     envPair('A2A_SIG_ALG', 'ed25519'),
     envPair('A2A_SIGNING_KEY', `/run/secrets/a2a/${req.agentId}.seed`),
     envPair('A2A_TRANSPORT_AUTH', 'none'),

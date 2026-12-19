@@ -1,0 +1,5 @@
+# Extra mount only for the public provider profile. Never select a personal SSH home.
+services:
+  codex-full:
+    volumes:
+      - ${CODEX_SSH_DIR:?Provide a minimal Vault-provisioned SSH directory}:/home/bun/.ssh:ro

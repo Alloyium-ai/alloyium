@@ -43,7 +43,7 @@ Optional full-codex provider setup (mounts host CLI logins and the Docker socket
 Provider overrides
   A2A_PORTAL_BIND=127.0.0.1 bin/alloyium up full-codex
   BRAIN_URL=http://brain-host:8787 bin/alloyium up full-codex
-  ALLOYIUM_FULL_CODEX_AGENT_ID=my-codex-node bin/alloyium launch full-codex --replace
+  ALLOYIUM_FULL_CODEX_AGENT_ID=my-codex-node bin/alloyium up full-codex
 EOF
 }
 
@@ -57,20 +57,29 @@ compose_core() {
 }
 
 compose_full() {
+  FULL_CODEX_AGENT_ID="${ALLOYIUM_FULL_CODEX_AGENT_ID:-$(get_env_value ALLOYIUM_FULL_CODEX_AGENT_ID)}"
+  FULL_CODEX_AGENT_ID="${FULL_CODEX_AGENT_ID:-codex-a2a-full-1}"
+  [[ "$FULL_CODEX_AGENT_ID" =~ ^[a-z0-9-]{1,64}$ ]] || die "invalid ALLOYIUM_FULL_CODEX_AGENT_ID"
+  local primary="${CODEX_GW_AGENT_ID:-$(get_env_value CODEX_GW_AGENT_ID)}"
+  case "$FULL_CODEX_AGENT_ID" in
+    "${primary:-codex-gw}"|codex-gw-b|a2a-portal|claude-gw|claude-agent|claude-agent-b|alloyium-cortex)
+      die "select a distinct Codex identity" ;;
+  esac
+  export ALLOYIUM_FULL_CODEX_AGENT_ID="$FULL_CODEX_AGENT_ID"
   local token
   token="${A2A_LAUNCHER_TOKEN:-$(get_env_value A2A_LAUNCHER_TOKEN)}"
   local -a files=(-f compose.providers.yaml -f "$FULL_PRESET")
   if [[ -n "${CODEX_SSH_DIR:-}" ]]; then
     [[ "$CODEX_SSH_DIR" = /* && -d "$CODEX_SSH_DIR" && "$(realpath "$CODEX_SSH_DIR")" != "$(realpath -m "$HOME/.ssh")" ]] ||
       die "Select a dedicated absolute CODEX_SSH_DIR, separate from your login keys"
-    files+=(-f compose.presets/ssh.yaml)
+    files+=(-f compose.presets/ssh.yaml -f compose.presets/standing-ssh.yaml)
   fi
   if [[ -n "${CLAUDE_SSH_DIR:-}" ]]; then
     [[ "$CLAUDE_SSH_DIR" = /* && -d "$CLAUDE_SSH_DIR" && "$(realpath "$CLAUDE_SSH_DIR")" != "$(realpath -m "$HOME/.ssh")" ]] ||
       die "Select a dedicated absolute CLAUDE_SSH_DIR, separate from your login keys"
     files+=(-f compose.presets/claude-ssh.yaml)
   fi
-  A2A_LAUNCHER_TOKEN="$token" docker compose "${files[@]}" --profile launcher --profile fleet --profile fusion "$@"
+  A2A_LAUNCHER_TOKEN="$token" docker compose "${files[@]}" --profile launcher --profile fleet --profile fusion --profile full-codex "$@"
 }
 
 generate_token() {
@@ -179,51 +188,14 @@ cmd_init() {
   printf 'initialized Alloyium local config\n'
 }
 
-delete_presence() {
-  local agent_id="$1"
-  compose_full exec -T redis redis-cli DEL "alloyium:a2a:presence:$agent_id" >/dev/null 2>&1 || true
-}
-
-replace_agent_container() {
-  local agent_id="$1"
-  docker rm -f "cc-agent-$agent_id" >/dev/null 2>&1 || true
-  delete_presence "$agent_id"
-}
-
 launch_full_codex() {
   local replace="${1:-0}"
   need_docker_compose
-  [ -f "$FULL_PRESET" ] || die "missing $FULL_PRESET"
-
   if [ "$replace" = "1" ]; then
-    replace_agent_container "$FULL_CODEX_AGENT_ID"
+    compose_full up -d --wait --force-recreate --no-deps codex-full
+  else
+    compose_full up -d --wait codex-full
   fi
-
-  compose_full exec -T -e ALLOYIUM_FULL_CODEX_AGENT_ID="$FULL_CODEX_AGENT_ID" a2a-launcher sh -lc 'bun -e '\''
-const agentId = process.env.ALLOYIUM_FULL_CODEX_AGENT_ID || "codex-a2a-full-1";
-const token = process.env.A2A_LAUNCHER_TOKEN;
-if (!token) {
-  console.error("A2A_LAUNCHER_TOKEN is not set inside a2a-launcher");
-  process.exit(2);
-}
-const request = {
-  agent_id: agentId,
-  created_by: "codex-gw",
-  mode: "shim",
-  label: "full-a2a-launcher",
-  policy: { allow_write: true },
-};
-const res = await fetch("http://127.0.0.1:8910/v1/agents/codex", {
-  method: "POST",
-  headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-  body: JSON.stringify(request),
-});
-const text = await res.text();
-console.log(text);
-let body;
-try { body = JSON.parse(text); } catch { body = null; }
-if (!res.ok || !body?.ok) process.exit(1);
-'\'''
 }
 
 portal_url() {
@@ -251,11 +223,16 @@ cmd_verify() {
   tmp="$(mktemp)"
 
   curl -fsS "$url/api/presence" >"$tmp" || die "portal API is not reachable at $url"
-  grep -q '"codex-gw"' "$tmp" || die "codex-gw is missing from presence"
+  local primary="${CODEX_GW_AGENT_ID:-$(get_env_value CODEX_GW_AGENT_ID)}"
+  grep -Fq "\"${primary:-codex-gw}\"" "$tmp" || die "primary Codex gateway missing from presence"
   grep -q '"claude-gw"' "$tmp" || die "claude-gw is missing from presence"
   if [ "$target" = "full-codex" ]; then
-    grep -q "\"$FULL_CODEX_AGENT_ID\"" "$tmp" || die "$FULL_CODEX_AGENT_ID is missing from presence"
-    docker inspect "cc-agent-$FULL_CODEX_AGENT_ID" >/dev/null 2>&1 || die "cc-agent-$FULL_CODEX_AGENT_ID container is missing"
+    local standing="${ALLOYIUM_FULL_CODEX_AGENT_ID:-$(get_env_value ALLOYIUM_FULL_CODEX_AGENT_ID)}"
+    grep -Fq "\"${standing:-codex-a2a-full-1}\"" "$tmp" || die "${standing:-codex-a2a-full-1} is missing from presence"
+    local peer
+    for peer in codex-gw codex-gw-b codex-full; do
+      compose_full exec -T "$peer" bun codex_gateway.ts --check-budget-config || die "$peer budget preflight failed"
+    done
   fi
   rm -f "$tmp"
   printf 'verified %s at %s\n' "$target" "$url"
@@ -286,8 +263,8 @@ cmd_up() {
     full|full-codex)
 
       cmd_init
-      compose_full up -d --build
-      launch_full_codex "$replace"
+      compose_full up -d --build --wait
+      if [ "$replace" = "1" ]; then launch_full_codex "$replace"; fi
       ;;
     *) die "unknown up target: $target" ;;
   esac
@@ -313,7 +290,6 @@ cmd_down() {
       compose_core down
       ;;
     full|full-codex)
-      docker rm -f "cc-agent-$FULL_CODEX_AGENT_ID" >/dev/null 2>&1 || true
       compose_full down
       ;;
     *) die "unknown down target: $target" ;;

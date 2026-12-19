@@ -1,0 +1,19 @@
+# Isolated offline signer. Only the public policy volume is shared with readers.
+services:
+  codex-budget-init:
+    build:
+      context: ..
+      dockerfile: docker/bun/Dockerfile
+    user: root
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+    environment:
+      ALLOYIUM_LOCAL_CODEX_BUDGET_SCOPE: ${COMPOSE_PROJECT_NAME:?A Compose project is required}
+    volumes:
+      - codex_budget_signer:/signer
+      - codex_budget:/budget
+    entrypoint: ["bun", "--no-env-file", "scripts/local-codex-budget.ts"]
+    command: ["init", "/signer", "/budget"]

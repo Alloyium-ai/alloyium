@@ -39,6 +39,9 @@ x-build-bun: &build-bun
     <<: *cc-build-args
 
 services:
+  codex-budget-init:
+    extends: {file: compose.presets/codex-budget.yaml, service: codex-budget-init}
+
   nats:
     # Core path (no profile = started by a plain `docker compose up`).
     image: nats:2.11.9-alpine@sha256:777787bbb4c7c4083ec2213b0b8b14151617610a3e0d85776bd995cd46599c73
@@ -225,6 +228,7 @@ services:
     user: root
     environment:
       <<: *cc-env
+      ONBOARD_ID: ${CODEX_GW_AGENT_ID:-codex-gw}
     networks:
       - a2a-net
     volumes:
@@ -239,7 +243,7 @@ services:
       - |
         mkdir -p /run/secrets/a2a
         chown -R bun:bun /run/secrets/a2a
-        exec su bun -s /bin/sh -c 'bun onboard.ts codex-gw --unmanaged --transport none --dir /run/secrets/a2a --redis "$${REDIS_URL}" --nats "$${NATS_URL}"'
+        exec su bun -s /bin/sh -c 'bun onboard.ts "$${ONBOARD_ID}" --unmanaged --transport none --dir /run/secrets/a2a --redis "$${REDIS_URL}" --nats "$${NATS_URL}"'
 
   onboard-claude-gw:
     build: *build-bun
@@ -355,6 +359,7 @@ services:
       <<: *cc-env
       A2A_LAUNCH_SECRETS_DIR: /run/secrets/a2a
       A2A_LAUNCH_PROVIDER: docker
+      A2A_LAUNCH_LOCAL_CODEX_BUDGET_SCOPE: ${COMPOSE_PROJECT_NAME}
       A2A_LAUNCHER_PORT: "8910"
       # Bind all interfaces so codex-gw / a2a-core can reach the launcher cross-container.
       # a2a_launcher.ts defaults HOSTNAME to 127.0.0.1 (loopback) since 7dbaf00 ("launcher auth"),
@@ -406,6 +411,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - a2a_secrets:/run/secrets/a2a
     depends_on:
+      codex-budget-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       a2a-core:
@@ -518,7 +525,8 @@ services:
       A2A_MAX_SEND_BYTES: ${A2A_MAX_SEND_BYTES:-8192}
       CODEX_GW_EFFORT: ${CODEX_GW_EFFORT:-}
       CODEX_GW_MODEL: ${CODEX_GW_MODEL:-}
-      CODEX_GW_BUDGET_MAX_PCT: ${CODEX_GW_BUDGET_MAX_PCT:-92}
+      ALLOYIUM_LOCAL_CODEX_BUDGET_DIR: /run/codex-budget
+      ALLOYIUM_LOCAL_CODEX_BUDGET_SCOPE: ${COMPOSE_PROJECT_NAME}
       CODEX_GW_ALLOW_WRITE: ${CODEX_GW_ALLOW_WRITE:-1}
       CODEX_GW_WRITE_ALLOWLIST: ${CODEX_GW_WRITE_ALLOWLIST:-dev-pm}
       CODEX_GW_CODEX_SANDBOX: ${CODEX_GW_CODEX_SANDBOX:-workspace-write}
@@ -541,6 +549,7 @@ services:
     networks:
       - a2a-net
     volumes:
+      - codex_budget:/run/codex-budget:ro
       - a2a_secrets:/run/secrets/a2a:ro
       - *a2a-core-run-bind
       - ${CODEX_HOST_HOME:-${HOME}/.codex}:/home/bun/.codex
@@ -548,6 +557,8 @@ services:
       - codex_workspaces:/workspaces
       - *workspace-bind
     depends_on:
+      codex-budget-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       onboard-codex-gw:
@@ -561,6 +572,23 @@ services:
       retries: 18
       start_period: 20s
     command: ["bun", "codex_gateway.ts"]
+
+  # Owner-defined standing peer. Dynamic creation still requires a signed
+  # creator assertion and a grant from the runtime ACL service.
+  onboard-codex-full:
+    profiles: [full-codex]
+    extends: {service: onboard-codex-gw}
+    environment:
+      ONBOARD_ID: ${ALLOYIUM_FULL_CODEX_AGENT_ID:-codex-a2a-full-1}
+
+  codex-full:
+    profiles: [full-codex]
+    extends: {service: codex-gw}
+    environment:
+      A2A_AGENT_ID: ${ALLOYIUM_FULL_CODEX_AGENT_ID:-codex-a2a-full-1}
+      A2A_SIGNING_KEY: /run/secrets/a2a/${ALLOYIUM_FULL_CODEX_AGENT_ID:-codex-a2a-full-1}.seed
+    depends_on:
+      onboard-codex-full: {condition: service_completed_successfully}
 
   claude-gw:
     build:
@@ -807,7 +835,8 @@ services:
       A2A_MAX_SEND_BYTES: ${A2A_MAX_SEND_BYTES:-8192}
       CODEX_GW_EFFORT: ${CODEX_GW_EFFORT:-}
       CODEX_GW_MODEL: ${CODEX_GW_MODEL:-}
-      CODEX_GW_BUDGET_MAX_PCT: ${CODEX_GW_BUDGET_MAX_PCT:-92}
+      ALLOYIUM_LOCAL_CODEX_BUDGET_DIR: /run/codex-budget
+      ALLOYIUM_LOCAL_CODEX_BUDGET_SCOPE: ${COMPOSE_PROJECT_NAME}
       CODEX_GW_ALLOW_WRITE: "0"
       CODEX_GW_ENABLE_A2A_TOOLS: ${CODEX_GW_ENABLE_A2A_TOOLS:-1}
       CODEX_GW_A2A_TOOLS_MODE: ${CODEX_GW_A2A_TOOLS_MODE:-shim}
@@ -820,12 +849,15 @@ services:
     networks:
       - a2a-net
     volumes:
+      - codex_budget:/run/codex-budget:ro
       - a2a_secrets:/run/secrets/a2a:ro
       - *a2a-core-run-bind
       - ${CODEX_HOST_HOME:-${HOME}/.codex}:/home/bun/.codex
       - codex_workspaces:/workspaces
       - *workspace-bind
     depends_on:
+      codex-budget-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       onboard-codex-gw-b:
@@ -1031,6 +1063,8 @@ networks:
   a2a-net:
 
 volumes:
+  codex_budget_signer:
+  codex_budget:
   queue_data:
   nats_data:
   redis_data:

@@ -63,6 +63,7 @@ import { AgentLauncherTools, allocateChildAgentId } from './src/launch/agent_lau
 import { workerTerminalOutcomeForStatus, type WorkerJobPhase, type WorkerReadinessResult, type WorkerTerminalFault } from './src/workers/worker_lifecycle.ts'
 import type { WorkerReplyRouteInput } from './src/workers/worker_reply_routes.ts'
 import { readWorkerRecoveryPolicy, withErrorBackoffBase } from './src/workers/worker_recovery_policy.ts'
+import { openLocalCodexBudget } from './src/codex/local_codex_budget.ts'
 import { awaitCodexBudgetConfig, preflightRetryPolicyFrom } from './src/codex/codex_budget_preflight.ts'
 import { currentProcessIncarnation } from './src/runtime/process_incarnation.ts'
 import { codexLayers } from './src/harness/registry.ts'
@@ -136,6 +137,10 @@ import {
 // Managed standing gateways must enter through codex_gateway_boot.ts, which installs the
 // signed startup snapshot before this module binds settings. Fail before any identity state.
 assertCodexStartupLoaded()
+const localBudget = (() => {
+  try { return openLocalCodexBudget() }
+  catch { throw new Error('local_codex_budget_enrollment_invalid') }
+})()
 // Public entrypoints resolve the enrolled topology before any identity-scoped state is created.
 const publicPeer = import.meta.main
   ? await (await import('./src/runtime/public_peer_runtime.ts')).openPublicPeerRuntime('codex', process.env.RUNTIME_CONFIG_BOOTSTRAP_FILE, process.env.A2A_AGENT_ID)
@@ -1691,13 +1696,14 @@ export type CodexBudgetAdmission = {
 export function codexBudgetAdmission(
   rateLimit: CodexPrimaryRateLimit | null,
   budgetMax: number | null,
-  opts: { minCreditBalance: number; allowCredits: boolean },
+  opts: { minCreditBalance: number; allowCredits: boolean; strict?: boolean },
 ): CodexBudgetAdmission {
   if (parseCodexBudgetMaxPct(budgetMax) === null) return { admit: false, reason: 'budget-config-unavailable' }
   const used = rateLimit?.usedPercent ?? null
+  if (opts.strict && (used === null || !Number.isFinite(used) || used < 0)) return { admit: false, reason: 'unknown' }
   if (used === null) return { admit: true, reason: 'unknown' }
   if (!codexOverBudget(used, budgetMax)) return { admit: true, reason: 'under-budget' }
-  if (opts.allowCredits && codexCreditsCover(rateLimit?.credits ?? null, opts.minCreditBalance)) {
+  if (!opts.strict && opts.allowCredits && codexCreditsCover(rateLimit?.credits ?? null, opts.minCreditBalance)) {
     return { admit: true, reason: 'credits-available' }
   }
   return { admit: false, reason: 'budget-shed' }
@@ -1716,6 +1722,9 @@ export async function resolveCodexBudgetMaxPct(
   publicBudgetMax?: number,
 ): Promise<number | null> {
   // Public peers use their signed live worker settings and cannot raise that ceiling.
+  if (localBudget) {
+    try { publicBudgetMax = localBudget() } catch { return null }
+  }
   if (publicBudgetMax !== undefined) {
     const ceiling = parseCodexBudgetMaxPct(publicBudgetMax)
     const override = jobBudgetMax === undefined ? ceiling : parseCodexBudgetMaxPct(jobBudgetMax)
@@ -1735,7 +1744,7 @@ export async function resolveCodexBudgetMaxPct(
 /** Verify the same signed policy used by admissions without starting a model or joining A2A. */
 export async function requireCodexBudgetConfig(resolver: RuntimeConfigResolver | null, agentId: string): Promise<number> {
   const ceiling = await resolveCodexBudgetMaxPct(resolver, agentId)
-  if (ceiling === null) throw new Error(`budget-config-unavailable:${CODEX_BUDGET_MAX_PCT_CONFIG_KEY}; run bin/alloyium init with authenticated runtime-config bootstrap connections and secret files`)
+  if (ceiling === null) throw new Error(`budget-config-unavailable:${CODEX_BUDGET_MAX_PCT_CONFIG_KEY}; check signed policy enrollment in docs/full-codex-node.md`)
   return ceiling
 }
 
@@ -2677,7 +2686,10 @@ export class CodexAppServer {
     }
     Object.assign(turn, cyberTurnSelection('standard'))
     turn.effort = settings?.effort ?? this.effort
-    try { await opts.beforeStart?.() }
+    try {
+      if (localBudget) await this.checkLocalTurnBudget()
+      await opts.beforeStart?.()
+    }
     catch (error) {
       if (describeGatewayError(error) !== 'cwd-lease-turn-unconfirmed') await opts.onStopped?.()
       throw error
@@ -2769,7 +2781,7 @@ export class CodexAppServer {
     }
   }
 
-  async runTurn(prompt: string, opts: { onTimeout?: (timeoutMs: number) => Promise<boolean>; onStopped?: () => Promise<void>; beforeStart?: () => Promise<void>; threadKey?: string; owner?: string; jobId?: string; sandbox?: string; approvalPolicy?: string; cwd?: string; profileRevision?: string; profile?: ResolvedAgentProfile | null; cyberAccessProgram?: CyberAccessProgram; signal?: AbortSignal; onThread?: (threadId: string) => void; onReady?: () => void; timeoutMs?: number; buildPrompt?: (state: { threadId: string; reused: boolean }) => string; onDelta?: (s: string) => void } = {}): Promise<{ text: string; status: string; timedOut: boolean; timeoutMs: number; error?: string; errorInfo?: string; effectiveModel?: string }> {
+  async runTurn(prompt: string, opts: { budgetMax?: number | null; onTimeout?: (timeoutMs: number) => Promise<boolean>; onStopped?: () => Promise<void>; beforeStart?: () => Promise<void>; threadKey?: string; owner?: string; jobId?: string; sandbox?: string; approvalPolicy?: string; cwd?: string; profileRevision?: string; profile?: ResolvedAgentProfile | null; cyberAccessProgram?: CyberAccessProgram; signal?: AbortSignal; onThread?: (threadId: string) => void; onReady?: () => void; timeoutMs?: number; buildPrompt?: (state: { threadId: string; reused: boolean }) => string; onDelta?: (s: string) => void } = {}): Promise<{ text: string; status: string; timedOut: boolean; timeoutMs: number; error?: string; errorInfo?: string; effectiveModel?: string }> {
     // One record follows this invocation through preparation and turn/start. Cleanup cannot erase a successor.
     const active = { threadId: '', turnId: '', acceptingInput: false, cancelled: false, signal: opts.signal }
     if (opts.jobId && this.jobTurns.has(opts.jobId)) throw new Error('job_instance_conflict')
@@ -2854,7 +2866,10 @@ export class CodexAppServer {
     let trackRejected = false
     let startGuardRejected = false
     try {
-      try { await opts.beforeStart?.() }
+      try {
+        if (localBudget) await this.checkLocalTurnBudget(opts.budgetMax)
+        await opts.beforeStart?.()
+      }
       catch (error) { startGuardRejected = describeGatewayError(error) === 'cwd-lease-turn-unconfirmed'; throw error }
       if (cancelled()) {
         return { text: '', status: 'interrupted', timedOut: false, timeoutMs: TURN_TIMEOUT_MS }
@@ -2949,6 +2964,14 @@ export class CodexAppServer {
     } catch { return false }
   }
 
+  // Recheck after queuing and for turns that do not pass through batch admission
+  // (realtime, HTTP and heartbeat). Interrupts must remain available at all times.
+  private async checkLocalTurnBudget(jobBudget?: number | null) {
+    const usage = await this.primaryRateLimit()
+    const ceiling = await resolveCodexBudgetMaxPct(null, AGENT_ID, jobBudget)
+    const decision = codexBudgetAdmission(usage, ceiling, { strict: true, allowCredits: false, minCreditBalance: 0 })
+    if (!decision.admit) throw new Error('local_codex_budget_denied:' + decision.reason)
+  }
   async primaryRateLimit(): Promise<CodexPrimaryRateLimit | null> {
     try { return normalizeCodexPrimaryRateLimit(await this.req('account/rateLimits/read')) } catch { return null }
   }
@@ -4374,11 +4397,11 @@ async function onInbound(content: string, attrs: any) {
   }
   // Prepaid credits keep an over-budget job running; `allow_credits: false` restores the strict shed.
   // The credit floor is read from live config only when the plan budget is exhausted.
-  const allowCredits = job.budget_policy?.allow_credits !== false
+  const allowCredits = !localBudget && job.budget_policy?.allow_credits !== false
   const minCreditBalance = budgetMax !== null && allowCredits && codexOverBudget(used, budgetMax)
     ? await resolveCodexCreditMinBalance(runtimeConfigResolverFromRedis(getRedis()), AGENT_ID)
     : CODEX_CREDIT_MIN_BALANCE_NONE
-  const budgetAdmission = codexBudgetAdmission(primaryRateLimit, budgetMax, { minCreditBalance, allowCredits })
+  const budgetAdmission = codexBudgetAdmission(primaryRateLimit, budgetMax, { minCreditBalance, allowCredits, strict: !!localBudget })
   if (!budgetAdmission.admit) {
     const detail = budgetAdmission.reason === 'budget-config-unavailable'
       ? `budget-config-unavailable:${CODEX_BUDGET_MAX_PCT_CONFIG_KEY}`
@@ -4514,6 +4537,7 @@ async function onInbound(content: string, attrs: any) {
     let draftThreadId = ''
     let fallbackPrompt = prompt
     let { text, status, timedOut, timeoutMs, error: turnError, errorInfo: turnErrorInfo, effectiveModel: primaryEffectiveModel } = await codex.runTurn(prompt, {
+      budgetMax,
       onThread: (threadId) => { draftThreadId = threadId },
       onReady: () => peerInboxReady(inboxJob, initialInbox),
       threadKey: threadKeyForRun, owner: from, jobId: job_id, onTimeout, beforeStart: () => workerCwdLeases.verify(job_id), onStopped: () => workerCwdLeases.confirmStopped(job_id), sandbox, approvalPolicy, cwd: effectiveCwd, profileRevision: profile?.revision, profile, cyberAccessProgram: reviewSelection.program, signal: jobAbort.signal,
@@ -4529,6 +4553,7 @@ async function onInbound(content: string, attrs: any) {
         log(`LATE-INBOX-FOLLOWUP ${job_id}: ${LATE_A2A_INBOX_FOLLOWUP_MS}ms settle captured peer context`)
         fallbackPrompt = `${prompt}\n\n${buildCodexLateInboxPrompt({ threadId: '', draftThreadId, draft: text, inbox: lateInboxContext })}`
         const followup = await codex.runTurn('', {
+          budgetMax,
           onReady: () => peerInboxReady(inboxJob, lateInbox),
           threadKey: threadKeyForRun, owner: from, jobId: job_id, onTimeout, beforeStart: () => workerCwdLeases.verify(job_id), onStopped: () => workerCwdLeases.confirmStopped(job_id), sandbox, approvalPolicy, cwd: effectiveCwd, profileRevision: profile?.revision, profile, cyberAccessProgram: reviewSelection.program, signal: jobAbort.signal,
           buildPrompt: ({ threadId }) => buildCodexRuntimeTurnPrompt(buildCodexLateInboxPrompt({
@@ -4966,7 +4991,8 @@ async function recoverEndedCwdLeases(): Promise<void> {
 }
 
 export async function main() {
-  if (!publicPeer) await awaitCodexBudgetConfig(CODEX_BUDGET_MAX_PCT_CONFIG_KEY, {
+  if (localBudget) await requireCodexBudgetConfig(null, AGENT_ID)
+  else if (!publicPeer) await awaitCodexBudgetConfig(CODEX_BUDGET_MAX_PCT_CONFIG_KEY, {
     read: () => resolveCodexBudgetMaxPct(runtimeConfigResolverFromRedis(getRedis()), AGENT_ID),
     policy: preflightRetryPolicyFrom(() => readWorkerRecoveryPolicy(runtimeConfigResolverFromRedis(getRedis()), AGENT_ID)),
     log: line => console.error(line),
@@ -5078,7 +5104,7 @@ export async function codexGatewayEntrypoint(argv: readonly string[] = process.a
   if (argv.includes('--check-budget-config')) {
     try {
       const value = publicPeer ? (await publicPeer.readCodexWorkerSettings()).budgetMaxPct
-        : await requireCodexBudgetConfig(runtimeConfigResolverFromRedis(getRedis()), AGENT_ID)
+        : await requireCodexBudgetConfig(localBudget ? null : runtimeConfigResolverFromRedis(getRedis()), AGENT_ID)
       process.stdout.write(`${JSON.stringify({ ok: true, agent_id: AGENT_ID, key: CODEX_BUDGET_MAX_PCT_CONFIG_KEY, value })}\n`)
     } finally {
       _redis?.close()

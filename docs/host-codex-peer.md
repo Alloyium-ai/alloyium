@@ -13,7 +13,7 @@ Start the full local stack first:
 
 ```bash
 bin/alloyium up full-codex
-bin/alloyium verify
+bin/alloyium verify full-codex
 ```
 
 Confirm the e2e core socket is host-visible:
@@ -27,6 +27,10 @@ The host user also needs a working Codex CLI login:
 ```bash
 codex
 ```
+
+Complete [native budget enrollment](full-codex-node.md#native-budget-enrollment)
+on each gateway host and verify the signed ceiling before starting the wrapper.
+The examples below use the scope and public directory from that procedure.
 
 ## Onboard The Host Peer
 
@@ -93,7 +97,8 @@ export CODEX_GW_A2A_TOOLS_TOOL_TIMEOUT_SEC=600
 
 export BRAIN_URL="${BRAIN_URL:-}"
 export CODEX_GW_EFFORT="${CODEX_GW_EFFORT:-xhigh}"
-export CODEX_GW_BUDGET_MAX_PCT="${CODEX_GW_BUDGET_MAX_PCT:-92}"
+export ALLOYIUM_LOCAL_CODEX_BUDGET_SCOPE=native-test
+export ALLOYIUM_LOCAL_CODEX_BUDGET_DIR=/etc/alloyium/codex-budget
 export CODEX_GW_ALLOW_WRITE="${CODEX_GW_ALLOW_WRITE:-1}"
 export CODEX_GW_WRITE_ALLOWLIST="${CODEX_GW_WRITE_ALLOWLIST:-dev-pm,agent-1,a2a-portal}"
 export CODEX_GW_CODEX_SANDBOX="${CODEX_GW_CODEX_SANDBOX:-workspace-write}"
@@ -269,7 +274,8 @@ export CODEX_GW_A2A_TOOLS_TOOL_TIMEOUT_SEC=600
 
 export BRAIN_URL="${BRAIN_URL:-}"
 export CODEX_GW_EFFORT="${CODEX_GW_EFFORT:-xhigh}"
-export CODEX_GW_BUDGET_MAX_PCT="${CODEX_GW_BUDGET_MAX_PCT:-92}"
+export ALLOYIUM_LOCAL_CODEX_BUDGET_SCOPE=native-test
+export ALLOYIUM_LOCAL_CODEX_BUDGET_DIR=/etc/alloyium/codex-budget
 export CODEX_GW_ALLOW_WRITE="${CODEX_GW_ALLOW_WRITE:-1}"
 export CODEX_GW_WRITE_ALLOWLIST="${CODEX_GW_WRITE_ALLOWLIST:-dev-pm,agent-1,a2a-portal}"
 export CODEX_GW_CODEX_SANDBOX="${CODEX_GW_CODEX_SANDBOX:-workspace-write}"
@@ -320,6 +326,10 @@ curl -fsS http://127.0.0.1:8901/api/dm/host-ops-gw-e2e-node-b | grep PONG_NODE_B
 ```
 
 ## Remote Host Launcher
+
+This optional configuration requires signed creator assertions and a separate
+runtime ACL authority. The standalone provider preset cannot authorize dynamic
+creation using a bearer token or environment allowlist alone.
 
 A remote host peer can also launch container peers on that remote host while those peers
 join the node-a A2A bus. Keep this isolated from any legacy stack on the remote server:

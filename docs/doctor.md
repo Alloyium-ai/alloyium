@@ -17,7 +17,7 @@ Omit the group to check the installation. The default target is the integrated w
 | --- | --- |
 | `source` | The selected layout has its entry points. The reviewed knowledge catalog and learning manifest match their file digests. Verify the full distribution separately with `sha256sum --quiet -c SHA256SUMS` in a clean release. |
 | `host` | The local Docker Engine responds and the Compose and Buildx plugins report versions. |
-| `services` | Setup jobs exited successfully and the selected application or provider services report healthy. TEI has only a running-state check. Use `bin/alloyium verify full-codex` separately to inspect the launched peer. |
+| `services` | Setup jobs exited successfully and the selected application or provider services report healthy. TEI has only a running-state check. Use `bin/alloyium verify full-codex` separately to verify peer presence and the signed Codex policy inside each standing gateway. |
 | `fabric` | Docker reports healthy NATS, registry Redis, core and portal. A signed message exchange needs separate evidence. |
 | `storage` | Docker reports healthy Brain and Vault. Use `bin/alloyium verify` separately for the integrated authorization tests. |
 | `review` | The core bridge and reviewer have Docker health checks. Progress remains unverified. See [queue recovery](../GETTING_STARTED.md#queue-recovery) for the internal readiness and parked-work checks. |
@@ -25,7 +25,7 @@ Omit the group to check the installation. The default target is the integrated w
 | `learning` | The [manifest](fleet-prompts/self-learning/manifest.json) verifies and the requested portable profile resolves. |
 | `prompts` | The explicitly selected local Codex profile resolves or the Claude append file is readable. Provider acceptance stays unverified. |
 | `history` | The workspace history reader source exists. Task coverage requires an authorized view in My work. |
-| `budgets` | The public distribution has no fleet-wide enforcement authority. A focused check fails. |
+| `budgets` | The public distribution has no fleet-wide spending authority. A focused check fails. The [signed Codex quota ceiling](full-codex-node.md#signed-codex-budget) is a separate per-account check. |
 | `companion` | Local settings pass structural checks and Docker reports successful init and healthy overlay services. Workspace discovery and the active settings generation remain unverified. |
 
 `review` and `companion` apply only to core. `bin/alloyium companion doctor` is an alias. Run `bin/alloyium companion verify` for a fresh check of the existing client lease and poll. Confirm tools and permitted peers independently in the [intended workspace](companion.md#connect-your-workspace). Neither an offline smoke result nor Docker health proves hosted access.
