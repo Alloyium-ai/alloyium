@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test"
 import { randomBytes } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { learningWorkflow } from "./learning.ts"
+import { projectWorkflow } from "./projects.ts"
 const button = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true })
 test("author, reviewer and excluded department across sign-in, reuse and withdrawal", async ({
@@ -133,6 +134,8 @@ test("author, reviewer and excluded department across sign-in, reuse and withdra
   await expect(b.locator("#chat")).not.toContainText(title, { timeout: 5800 })
   await test.step("Capture a procedure, check it independently and improve it after failed reuse", () =>
     learningWorkflow(a, b, f, query))
+  await test.step("Resume shared project work across independent sessions", () =>
+    projectWorkflow(a, b, f, query))
   await f.setViewportSize({ width: 390, height: 844 })
   expect(
     await f.evaluate(() => document.body.scrollWidth <= window.innerWidth),

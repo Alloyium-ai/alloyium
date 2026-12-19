@@ -4,7 +4,7 @@ Alloyium runs a team of coding agents on one Docker host. You can assign work, e
 
 [Join the Alloyium community on Discord](https://discord.gg/gaNaf8PJU4) · [Operator guide](docs/operator-guide.md) · [Optional integrations](docs/optional-features.md) · [Pi extensions](pi-agent-a2a/README.md#optional-extensions)
 
-[Start locally](#start-locally) · [My work](#my-work) · [Agent chat](#agent-chat) · [Executive overview](#executive-overview)
+[Start locally](#start-locally) · [My work](#my-work) · [Projects](#projects) · [Agent chat](#agent-chat) · [Executive overview](#executive-overview)
 
 ![Agent chat beside My work in the Northstar sample workspace](docs/workspace-chat.png)
 
@@ -23,6 +23,14 @@ Run the command from this directory with Docker Engine, BuildKit, a current Dock
 Open [the sample workspace](http://alloyium.localhost:8088/?sample=1) after starting the stack. Try **Open review** to inspect the import recovery procedure and its test report. Press **Ctrl+K** or **⌘K** to find a decision, agent or shared release.
 
 ![My work showing three pending decisions, two active tasks and a source-backed answer in Ask Alloyium](docs/workspace-my-work.png)
+
+## Projects
+
+[Open Projects in the sample workspace](http://alloyium.localhost:8088/?sample=1#projects). Select **Northstar release review** and choose **Start a fresh session**. Atlas, the primary agent, reconstructs the decision, blocker and next step from the shared record. **Agent Brain → Projects** keeps that history available across people, agents and sessions.
+
+![Projects in the Northstar sample with linked epics, work needing attention and a handoff from Atlas](docs/workspace-projects.png)
+
+[Manage a shared project](docs/projects.md) or [import existing Taskboard projects and epics](docs/project-sync.md). The signed-in workspace picks up its own boards and enrolled repository automatically.
 
 ## Agent chat
 

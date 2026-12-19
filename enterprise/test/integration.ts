@@ -12,6 +12,11 @@ import { example } from "../src/seed.ts"
 import { access, connect, transaction, scoped, tenants } from "../src/store.ts"
 import { get, hash, id, must, token } from "../src/model.ts"
 import { dispatch } from "../src/actions.ts"
+import {
+  reconcileProjects,
+  projectView,
+  operateProject,
+} from "../src/projects.ts"
 import { submit, review } from "../src/knowledge.ts"
 import { operate } from "../src/workspace.ts"
 import { catalogDigest } from "../src/compute.ts"
@@ -165,12 +170,125 @@ try {
     assert.equal(second.releases.length, 0),
   )
   console.log("Two organizations, RLS, collision and membership checks passed")
+  // Import an existing project and race two independent editors on the
+  // original version. Row locking must allow exactly one of them to commit.
+  const projectId = await access(db, s.id, (space) => {
+    reconcileProjects(space, {
+      source: "trial",
+      unit,
+      projects: [{ id: 14, name: "Readiness", updated: Date.UTC(2015, 1, 1) }],
+      epics: [{ id: 99, projectId: 14, title: "Replay", state: "Open" }],
+    })
+    return space.portfolio!.projects.find((p) => p.source === "trial")!.id
+  })
+  const competing = await Promise.allSettled(
+    ["Primary", "Alternate"].map((body) =>
+      access(db, s.id, (space) =>
+        operateProject(space, a, "projectNote", {
+          id: projectId,
+          version: 1,
+          kind: "decision",
+          body,
+        }),
+      ),
+    ),
+  )
+  assert.equal(competing.filter((r) => r.status === "fulfilled").length, 1)
+  const rejected = competing.find((r) => r.status === "rejected")
+  assert.equal(rejected?.reason.status, 409)
+  const decision = await access(
+    db,
+    s.id,
+    (space) => {
+      const view = projectView(space, b, projectId)
+      assert.equal(view.version, 2)
+      assert.equal(view.epics[0].externalId, 99)
+      assert.ok(view.latestDecision)
+      return view.latestDecision
+    },
+    false,
+  )
+  await access(
+    db,
+    other.id,
+    (second) =>
+      assert.throws(() =>
+        projectView(second, { member: second.members[0].id }, projectId),
+      ),
+    false,
+  )
+  console.log(
+    "Project import, competing edits, cross-reader recovery and tenant isolation passed",
+  )
   const request = (data: object) =>
     fetch(origin + "/api/agent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     })
+  const worker = generateKeyPairSync("ed25519", {
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  })
+  const grant = await access(db, s.id, (space) => {
+    const registered = operate(space, a, {
+      op: "register",
+      name: "Recovery worker",
+      publicKey: worker.publicKey,
+    }) as { id: string }
+    const assigned = operate(space, a, {
+      op: "task",
+      unit,
+      projectId,
+      title: "Owner instructions",
+      agent: registered.id,
+    }) as { id: string }
+    const grant = operate(space, a, {
+      op: "delegate",
+      task: assigned.id,
+      units: [unit],
+      resources: [projectId],
+      actions: ["project.read", "project.checkpoint", "task.complete"],
+      purpose: "Recover project",
+      minutes: 5,
+    }) as { id: string }
+    return { id: grant.id, task: assigned.id }
+  })
+  const signed = (op: string, body = {}) =>
+    request(envelope(s.id, grant.id, op, body, worker.privateKey))
+  const initial = await signed("projectBrief")
+  assert.equal(initial.status, 200)
+  const brief = await initial.json()
+  assert.equal(brief.id, projectId)
+  assert.equal(brief.latestDecision.id, decision.id)
+  assert.equal(brief.epics[0].title, "Replay")
+  assert.ok(!JSON.stringify(brief).includes("Owner instructions"))
+  const handoff = {
+    kind: "handoff",
+    version: brief.version,
+    body: "Confirm replay totals.",
+  }
+  assert.equal((await signed("projectCheckpoint", handoff)).status, 200)
+  assert.equal((await signed("projectCheckpoint", handoff)).status, 409)
+  assert.equal(
+    (await signed("finish", { id: grant.task, result: "Private result" }))
+      .status,
+    200,
+  )
+  assert.equal((await signed("projectBrief")).status, 404)
+  await access(
+    db,
+    s.id,
+    (space) => {
+      const shared = projectView(space, b, projectId)
+      assert.equal(shared.latestHandoff?.body, handoff.body)
+      assert.ok(!JSON.stringify(shared).includes("Private result"))
+    },
+    false,
+  )
+  console.log(
+    "Signed project brief, checkpoint, conflict and task closure passed",
+  )
   const proof = envelope(s.id, delegation, "query", {}, privateKey)
   assert.equal((await request(proof)).status, 200)
   assert.equal((await request(proof)).status, 404)
@@ -310,6 +428,7 @@ try {
   const restored = restore(data, key)
   assert.equal(get(restored.releases, candidate.id).digest, candidate.digest)
   assert.equal(restored.delegations.length, 0)
+  assert.deepEqual(projectView(restored, b, projectId).latestDecision, decision)
   assert.deepEqual(
     swarmHistory(restored, b, historyQuery.parse(filter)),
     together,

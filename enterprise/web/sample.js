@@ -1,3 +1,6 @@
+import { samplePortfolio } from "./sample-projects.js"
+export { sampleProjectAction, sampleProjectAnswer } from "./sample-projects.js"
+
 // Opt-in Northstar example. A new workspace is generated for each visit.
 // Each sequence is a department's monthly closing inventory, June to November.
 function sampleCharts() {
@@ -222,6 +225,7 @@ export function sampleWorkspace() {
   return {
     session,
     data: {
+      portfolio: samplePortfolio(),
       fleetChat: true,
       id,
       name,

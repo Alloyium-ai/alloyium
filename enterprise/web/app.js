@@ -12,6 +12,7 @@ import {
   select,
 } from "./workspace.js"
 import { createFleetChat } from "./fleet-chat.js"
+import * as projects from "./projects.js"
 import { learningSummary, overview } from "./overview.js"
 import {
   captureForm,
@@ -28,6 +29,16 @@ import {
 
 const sample = new URLSearchParams(location.search).get("sample") === "1"
 const demo = sample ? await import("./sample.js") : null
+const currentPage = () =>
+  location.hash === "#rooms"
+    ? "Rooms"
+    : location.hash === "#projects"
+      ? "Projects"
+      : "My work"
+let projectView = projects.projectSession()
+const projectBrain = () => page === "Agent Brain" && filter === "Projects"
+const projectPage = () => page === "Projects" || projectBrain()
+const projectById = (id) => data.portfolio?.projects.find((p) => p.id === id)
 let context = "Current view"
 let questionDraft = ""
 let pinned = null
@@ -51,7 +62,7 @@ const date = (d) =>
   })
 let session,
   data,
-  page = location.hash === "#rooms" ? "Rooms" : "My work",
+  page = currentPage(),
   filter = "Shared",
   search = "",
   kind = "All",
@@ -162,6 +173,7 @@ function closeEditor() {
 }
 function login() {
   generation++
+  projectView = projects.projectSession()
   resetFleet()
   sourceVersion = undefined
   closeEditor()
@@ -171,8 +183,10 @@ function login() {
   context = "Current view"
   chat = ""
   session = null
-  const rooms = location.hash === "#rooms"
-  root.innerHTML = `<div class="center"><div class="login card">${brand}<h1>Welcome back</h1><p>Find shared knowledge, review your team’s work and manage your agents.</p><a class="primary" href="/auth/login${rooms ? "?view=rooms" : ""}">Sign in with ${location.hostname === "alloyium.localhost" ? "Authentik" : "Keycloak"} →</a><a href="/?sample=1${rooms ? "#rooms" : ""}">Explore a sample workspace →</a></div></div>`
+  const view = ["#rooms", "#projects"].includes(location.hash)
+    ? location.hash.slice(1)
+    : ""
+  root.innerHTML = `<div class="center"><div class="login card">${brand}<h1>Welcome back</h1><p>Find shared knowledge, review your team’s work and manage your agents.</p><a class="primary" href="/auth/login${view ? "?view=" + view : ""}">Sign in with ${location.hostname === "alloyium.localhost" ? "Authentik" : "Keycloak"} →</a><a href="/?sample=1${view ? "#" + view : ""}">Explore a sample workspace →</a></div></div>`
 }
 let fleet,
   docked = false,
@@ -214,6 +228,9 @@ function sidePanel() {
     approvals().length,
     data.charts.length,
     data.fleetChat && (page !== "Rooms" || teamRooms),
+    projectPage()
+      ? projects.projectPanel(data, projectView, projectBrain(), chat?.fresh)
+      : undefined,
   )
 }
 function pinnedAgents() {
@@ -243,11 +260,24 @@ function shell() {
   $("#ask textarea").value = questionDraft
   render()
 }
+function resetAnswer() {
+  generation++
+  chat = ""
+  context = "Current view"
+}
 function goTo(next) {
-  const hash = next === "Rooms" ? "#rooms" : ""
+  if (
+    projectPage() ||
+    next === "Projects" ||
+    context === "All projects" ||
+    chat?.result?.primary
+  )
+    resetAnswer()
+  const hash =
+    next === "Rooms" ? "#rooms" : next === "Projects" ? "#projects" : ""
   if (location.hash !== hash)
     history.pushState(null, "", location.pathname + location.search + hash)
-  if (next === "Rooms") docked = false
+  if (next === "Rooms" || next === "Projects") docked = false
   askOpen = false
   page = next
   shell()
@@ -256,7 +286,8 @@ function goTo(next) {
 window.addEventListener("hashchange", () => {
   if (!data) return
   closeEditor()
-  page = location.hash === "#rooms" ? "Rooms" : "My work"
+  resetAnswer()
+  page = currentPage()
   askOpen = docked = teamRooms = false
   shell()
   window.scrollTo(0, 0)
@@ -275,6 +306,15 @@ function findWork(term = "") {
     ...data.agents
       .filter((a) => a.enabled)
       .map((g) => [g.name, "pin", g.id, "Agent"]),
+    ...(data.portfolio?.projects ?? []).map((p) => [
+      p.name,
+      "project",
+      p.id,
+      "Project · " +
+        unit(p.unit) +
+        (p.source === "local" ? "" : " · " + projects.sourceLabel(p)),
+    ]),
+    ...(needle ? projects.epicMatches(data, needle) : []),
     ...data.tasks.map((t) => [t.title, "work", t.id, "Task"]),
     ...data.candidates.map((r) => [r.title, "candidate", r.id, "Review"]),
     ...data.releases.map((r) => [r.title, "read", r.id, "Agent Brain"]),
@@ -436,16 +476,39 @@ function presentAnswer() {
   if (focused) $("#ask textarea").focus({ preventScroll: true })
 }
 
-async function ask(question) {
+function projectQuestion(question, freshProject) {
+  if (freshProject) return { project: freshProject, fresh: true }
+  if (context === "All projects") return { portfolio: true }
+  if (context !== "Current view") return
+  const across =
+    /\b(projects|portfolio|across the fleet|since my last visit)\b/i.test(
+      question,
+    )
+  const aboutProject = /\b(project|epics?|handoffs?|gone quiet)\b/i.test(
+    question,
+  )
+  if (across) return { portfolio: true }
+  if (projectPage()) {
+    const selected = projects.currentProject(data, projectView, projectBrain())
+    return selected?.epics ? { project: selected.id } : { portfolio: true }
+  }
+  if (aboutProject) return { portfolio: true }
+}
+async function ask(question, freshProject) {
   showAssistant()
   const seq = ++generation
-  chat = { question }
+  const options = projectQuestion(question, freshProject)
+  chat = { question, portfolio: options?.portfolio }
   presentAnswer()
   try {
     let result
     const prompt =
       context === "Current view" ? question : context + " — " + question
-    if (sample) result = demo.sampleAnswer(prompt, data)
+    if (options) {
+      result = sample
+        ? demo.sampleProjectAnswer(data.portfolio, question, options)
+        : await api("ask", { question, ...options })
+    } else if (sample) result = demo.sampleAnswer(prompt, data)
     else if (
       context === "Current view" &&
       /which .*decision|prioriti[sz]e|pending reviews?|my decisions?/i.test(
@@ -469,7 +532,12 @@ async function ask(question) {
         : { answer: "There are no outstanding decisions assigned to you." }
     } else result = await api("ask", { question: prompt })
     if (seq !== generation) return
-    chat = { question, result }
+    chat = {
+      question,
+      result,
+      portfolio: options?.portfolio,
+      fresh: options?.fresh,
+    }
   } catch (error) {
     if (seq !== generation) return
     chat = {
@@ -695,10 +763,22 @@ function home() {
     date,
     sample,
     project: reviewQueue(data.project),
-    completed: privateSuggestions() + completed,
+    completed:
+      privateSuggestions() + completed + projects.projectSpotlight(data),
   })
 }
 function library() {
+  const head =
+    heading(
+      "Agent Brain",
+      filter === "Projects"
+        ? "Shared project records keep decisions, handoffs and evidence together."
+        : "Your drafts stay private through review. Shared releases have a recorded decision.",
+      btn("+ New draft", "draft", "", "primary"),
+    ) +
+    `<div class="tabs">${["Shared", "Private", "Reviews", "Projects"].map((t) => btn(t, "filter", t, t === filter ? "active" : "")).join("")}</div>`
+  if (filter === "Projects")
+    return head + projects.projectList(data, projectView, true)
   const list = (
     filter === "Shared"
       ? data.releases
@@ -711,13 +791,8 @@ function library() {
       (x.title + " " + x.body).toLowerCase().includes(search.toLowerCase()),
   )
   return (
-    heading(
-      "Agent Brain",
-      "Your drafts stay private through review. Shared releases have a recorded decision.",
-      btn("+ New draft", "draft", "", "primary"),
-    ) +
-    `<div class="tabs">${["Shared", "Private", "Reviews"].map((t) => btn(t, "filter", t, t === filter ? "active" : "")).join("")}</div>
- <div class="flex"><input id="search" placeholder="Search titles and content…" aria-label="Search knowledge" value="${esc(search)}">${select("kindFilter", "", ["All", ...kinds], kind)}</div>` +
+    head +
+    `<div class="flex"><input id="search" placeholder="Search titles and content…" aria-label="Search knowledge" value="${esc(search)}">${select("kindFilter", "", ["All", ...kinds], kind)}</div>` +
     card(
       filter + " · " + list.length,
       list
@@ -855,6 +930,7 @@ function insights() {
 function render() {
   const pages = {
     "My work": home,
+    Projects: () => projects.projectList(data, projectView),
     "Agent Brain": library,
     Insights: insights,
     Agents: () =>
@@ -1188,6 +1264,7 @@ function taskEditor(template, release, title) {
     (template ? field("name", "Template name") : "") +
       field("title", "Task", title ?? "") +
       select("unit", "Working unit", units("seat")) +
+      `<div id="task-project">${projects.taskProjectChoice(data, units("seat")[0]?.[0])}</div>` +
       select("agent", "Assigned agent", agents()) +
       developmentEditor() +
       select(
@@ -1200,6 +1277,7 @@ function taskEditor(template, release, title) {
       const execution = requested({ backend, model, endpoint, effort })
       return api(template ? "template" : "task", {
         ...f,
+        projectId: f.projectId || undefined,
         agent: f.agent || undefined,
         release: f.release || undefined,
         execution: execution ?? undefined,
@@ -1207,6 +1285,200 @@ function taskEditor(template, release, title) {
     },
     template ? "Save template" : "Create task",
   )
+}
+// Keep writes bound to the exact revision displayed when the editor opened.
+// Forms use the shared submit handler to refresh after a successful save.
+async function saveProject(op, body) {
+  const active = session
+  let result
+  try {
+    result = sample
+      ? demo.sampleProjectAction(data.portfolio, op, body)
+      : await api(op, body)
+  } catch (error) {
+    if ([403, 404, 409].includes(error.status) && active === session)
+      await refresh(true)
+    if (error.status === 409 && body.version)
+      throw Error(
+        "This record changed. Copy your edits, then open the latest version and try again.",
+      )
+    throw error
+  }
+  if (!active || active !== session)
+    throw Error("Workspace changed. Open the project again.")
+  resetAnswer()
+  return result
+}
+function selectProject(id, tab = "active") {
+  projectView = { ...projects.projectSession(), id, tab }
+}
+async function projectAction(action, id) {
+  const portfolio = data.portfolio ?? projects.emptyPortfolio
+  const p = projectById(id)
+  const e = portfolio.unlinked.find((item) => item.id === id)
+  switch (action) {
+    case "projectTab":
+      selectProject("", id)
+      break
+    case "projectChanged":
+      projectView = {
+        ...projectView,
+        id: "",
+        limit: 25,
+        changed: !projectView.changed,
+      }
+      break
+    case "projectMore":
+      projectView.limit += 25
+      render()
+      return document
+        .querySelectorAll(".project-row")
+        [projectView.limit - 25]?.focus({ preventScroll: true })
+    case "projectSeen": {
+      const items = projects
+        .projectItems(data, projectView, projectBrain())
+        .slice(0, Math.min(500, projectView.limit))
+        .map(({ id, version }) => ({ id, version }))
+      if (!items.length) return
+      await saveProject("projectSeen", { items })
+      if (sample) shell()
+      else await refresh()
+      return toast("Marked " + items.length + " as seen")
+    }
+    case "project":
+    case "projectFindEpic":
+      if (!p && !e) return
+      closeEditor()
+      selectProject(id, p ? p.state : "unlinked")
+      goTo("Projects")
+      if (p) return show(p.name, projects.projectRecord(data, p))
+      return showAssistant()
+    case "projectSwitch": {
+      if (!p) return
+      const brain = projectBrain()
+      resetAnswer()
+      selectProject(id, p.state)
+      filter = brain ? "Shared" : "Projects"
+      goTo(brain ? "Projects" : "Agent Brain")
+      return showAssistant()
+    }
+    case "projectOpen":
+    case "projectEpic":
+      if (!p && !e) return
+      projectView.id = id
+      resetAnswer()
+      docked = false
+      shell()
+      showAssistant()
+      if (askOpen) $("aside [data-act=ask]")?.focus()
+      else $(".project-row[aria-pressed=true]")?.focus({ preventScroll: true })
+      return
+    case "projectFresh":
+      if (!p) return
+      closeEditor()
+      resetAnswer()
+      $("#ask textarea").value = ""
+      return ask("Start a fresh session", id)
+    case "projectRecord":
+      if (p) show(p.name, projects.projectRecord(data, p))
+      return
+    case "projectHistory": {
+      const record = modal.querySelector(".project-record")
+      const key = record?.dataset.record
+      if (!key || !projectById(key) || sample) return
+      const batch = await api("projectHistory", { id: key, before: id })
+      if (!record.isConnected || !modal.open || !projectById(key)) return
+      record.querySelector("[data-act=projectHistory]")?.remove()
+      record
+        .querySelector("#project-history")
+        .insertAdjacentHTML("beforeend", projects.historyBatch(data, batch))
+      return
+    }
+    case "projectCreate":
+      if ((id && !e) || !portfolio.units.some((u) => !e || u.id === e.unit))
+        return
+      return show(
+        "New project",
+        projects.projectForm(data, null, e),
+        async (f, form) => {
+          const saved = await saveProject(
+            "projectCreate",
+            projects.projectFields(f, form, null, e),
+          )
+          selectProject(saved.id)
+        },
+        "Create project",
+      )
+    case "projectEdit":
+      if (!p?.canEdit) return
+      return show(
+        "Edit project",
+        projects.projectForm(data, p),
+        async (f, form) => {
+          await saveProject("projectEdit", projects.projectFields(f, form, p))
+          selectProject(id, f.state)
+        },
+        "Save project",
+      )
+    case "projectNote":
+      if (!p?.canEdit || p.canCheckpoint === false) return
+      return show(
+        "Add update",
+        projects.updateForm(data, p),
+        async ({ kind, body, release }) => {
+          if (!body.trim()) throw Error("Enter a summary.")
+          await saveProject("projectNote", {
+            id,
+            version: p.version,
+            kind,
+            body: body.trim(),
+            release: release || undefined,
+          })
+          projectView.id = id
+        },
+        "Save update",
+      )
+    case "projectLink": {
+      if (!e) return
+      const available = projects.targets(data, e)
+      if (!available.length) return
+      return show(
+        "Link epic to project",
+        projects.linkForm(e, available),
+        async (f) => {
+          const target = available.find((x) => x.id === f.id)
+          if (!target) throw Error("Choose a project.")
+          await saveProject("projectLink", {
+            id: target.id,
+            version: target.version,
+            epicId: id,
+          })
+          selectProject(target.id, target.state)
+        },
+        "Link epic",
+      )
+    }
+    case "projectPause": {
+      if (!p?.canEdit || !["active", "paused"].includes(p.state)) return
+      const state = p.state === "active" ? "paused" : "active"
+      await saveProject("projectEdit", { id, version: p.version, state })
+      selectProject(state === "active" ? id : "")
+      askOpen = false
+      if (sample) shell()
+      else await refresh()
+      return toast(state === "paused" ? "Project paused" : "Project resumed")
+    }
+    default:
+      return
+  }
+  resetAnswer()
+  askOpen = false
+  shell()
+  $(
+    action === "projectTab"
+      ? ".project-tabs [aria-pressed=true]"
+      : "[data-act=projectChanged]",
+  )?.focus({ preventScroll: true })
 }
 // Only local interactions are available in the sample.
 function blockedInSample(action) {
@@ -1242,10 +1514,12 @@ function blockedInSample(action) {
   )
 }
 async function click(action, id) {
+  if (action.startsWith("project")) return projectAction(action, id)
   const d = lookup("drafts", id),
     r = lookup("candidates", id),
     x = lookup("releases", id),
-    task = lookup("tasks", id)
+    task = lookup("tasks", id),
+    linked = task?.projectId && projectById(task.projectId)
   if (blockedInSample(action))
     return show(
       "Sample workspace",
@@ -1362,13 +1636,22 @@ async function click(action, id) {
       return ask(id)
     case "nav":
     case "brain":
-      page = action === "brain" ? "Agent Brain" : id
+      if (projectBrain()) resetAnswer()
       filter = action === "brain" ? "Private" : "Shared"
       search = ""
       kind = "All"
-      goTo(page)
+      if (id === "Projects") projectView = projects.projectSession()
+      goTo(action === "brain" ? "Agent Brain" : id)
       return
     case "filter":
+      if (filter === "Projects" || id === "Projects") {
+        projectView = projects.projectSession()
+        resetAnswer()
+        askOpen = docked = false
+        filter = id
+        shell()
+        return
+      }
       filter = id
       render()
       return
@@ -1626,6 +1909,9 @@ async function click(action, id) {
       return show(
         task.title,
         note(unit(task.unit) + " · " + task.state) +
+          (linked
+            ? btn("Project · " + linked.name, "project", linked.id, "link")
+            : "") +
           (task.agent
             ? `<button type="button" class="link" data-act="toggleHistory" data-id="${esc(id)}" aria-expanded="false" aria-controls="task-history">Report history</button><div id="task-history" hidden></div>`
             : "") +
@@ -1710,6 +1996,9 @@ async function click(action, id) {
             [
               ...resources(),
               ...data.drafts.map((v) => [v.id, "Private · " + v.title]),
+              ...(linked?.canEdit
+                ? [[linked.id, "Project · " + linked.name]]
+                : []),
             ],
             [task.release],
             true,
@@ -1726,6 +2015,12 @@ async function click(action, id) {
               "script.run",
               "task.complete",
               "learning.propose",
+              ...(linked?.canEdit ? ["project.read"] : []),
+              ...(linked?.canEdit &&
+              linked.canCheckpoint !== false &&
+              linked.state === "active"
+                ? ["project.checkpoint"]
+                : []),
             ],
             ["knowledge.read", "knowledge.discover"],
             true,
@@ -1733,9 +2028,30 @@ async function click(action, id) {
           note(
             "Select both task.complete and learning.propose to let this agent suggest a private skill on completion.",
           ) +
+          (linked?.canEdit
+            ? note(
+                "To share this project, select its unit, the project and project.read." +
+                  (linked.canCheckpoint !== false && linked.state === "active"
+                    ? " Add project.checkpoint to allow shared updates."
+                    : ""),
+              )
+            : "") +
           field("minutes", "Minutes", 15, "number"),
         async (f, form) => {
           const actions = form.getAll("actions")
+          const read = actions.includes("project.read")
+          const selected = form.getAll("resources")
+          if (actions.includes("project.checkpoint") && !read)
+            throw Error("Also select project.read to allow project updates.")
+          if (
+            read &&
+            (!linked?.canEdit ||
+              !form.getAll("units").includes(task.unit) ||
+              !selected.includes(linked.id))
+          )
+            throw Error(
+              "Select the task unit and linked project to allow project access.",
+            )
           if (
             actions.includes("learning.propose") &&
             !actions.includes("task.complete")
@@ -1749,7 +2065,7 @@ async function click(action, id) {
             purpose: f.purpose,
             units: form.getAll("units"),
             actions,
-            resources: form.getAll("resources"),
+            resources: selected.filter((r) => read || r !== task.projectId),
           })
           show(
             "Delegation created",
@@ -1916,6 +2232,7 @@ document.addEventListener("submit", async (e) => {
       if (f.question.trim().length < 2) return toast("Enter a question.")
       if (
         context !== "Current view" &&
+        context !== "All projects" &&
         context.length + 3 + f.question.length > 1200
       )
         return toast("Shorten your question to include this context.")
@@ -1942,6 +2259,15 @@ document.addEventListener("submit", async (e) => {
 })
 document.addEventListener("input", (e) => {
   if (e.target.id === "finder") findWork(e.target.value)
+  if (e.target.id === "project-search") {
+    const { value, selectionStart, selectionEnd } = e.target
+    projectView = { ...projectView, text: value, id: "", limit: 25 }
+    resetAnswer()
+    render()
+    presentAnswer()
+    $("#project-search").focus({ preventScroll: true })
+    $("#project-search").setSelectionRange(selectionStart, selectionEnd)
+  }
   if (e.target.name === "required") {
     const dirty = e.target.value !== e.target.defaultValue
     const approve = modal.querySelector("[data-act=approve]")
@@ -1958,6 +2284,8 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", async (e) => {
   const { name, value } = e.target
   if (name === "context") context = value
+  if (name === "unit" && $("#task-project"))
+    $("#task-project").innerHTML = projects.taskProjectChoice(data, value)
   const panel =
     name === "cancel" ? $("#capture") : name === "ok" ? $("#timing") : null
   if (panel) {
@@ -1991,11 +2319,19 @@ async function refresh(background = false) {
     // A poll that started before an action may finish after the resulting
     // refresh. Never replace the newer review and its evidence in that case.
     const active = session
-    const next = await api("query", {})
+    const cached = background && data?.portfolio && data.portfolioVersion
+    const next = await api("query", cached ? { portfolioVersion: cached } : {})
     if (!active || active !== session || request !== queryNumber) return
     const boundary =
       data &&
       (next.id !== data.id || next.me !== data.me || next.epoch !== data.epoch)
+    if (
+      !boundary &&
+      cached &&
+      next.portfolioVersion === cached &&
+      !Object.hasOwn(next, "portfolio")
+    )
+      next.portfolio = data.portfolio
     if (boundary || !next.fleetChat) resetFleet()
     if (boundary) {
       closeEditor()
@@ -2003,6 +2339,7 @@ async function refresh(background = false) {
       pinned = null
       questionDraft = ""
       context = "Current view"
+      projectView = projects.projectSession()
     }
     const checks = $("#checks")
     if (background && checks && !checks.querySelector("button").disabled) {
@@ -2033,23 +2370,34 @@ async function refresh(background = false) {
       next.rooms.map((r) => r.messages.length),
       next.charts,
       next.tasks.map((t) => [t.id, t.state]),
+      next.portfolioVersion ?? next.portfolio,
     ])
     if (
       background &&
       version === sourceVersion &&
-      JSON.stringify(data) === JSON.stringify(next)
+      JSON.stringify({ ...data, portfolio: undefined }) ===
+        JSON.stringify({ ...next, portfolio: undefined })
     )
       return
     if (sourceVersion !== version) {
       generation++
       chat = ""
+      if (
+        background &&
+        modal.open &&
+        data &&
+        projects.editorAccessChanged(modal, data, next)
+      ) {
+        closeEditor()
+        toast("Project access changed. Open the record again to continue.")
+      }
       // Preserve drafts and self-refreshing reports across unrelated changes.
       if (
         background &&
         modal.open &&
         !modal.querySelector("form, [data-act=cancelRun], #report-history")
       )
-        modal.close()
+        closeEditor()
     }
     sourceVersion = version
     const focused =
@@ -2071,7 +2419,8 @@ async function init() {
       session = snapshot.session
       const question =
         "Which of my three decisions should I handle first, and why?"
-      chat = { question, result: demo.sampleAnswer(question, data) }
+      if (!projectPage())
+        chat = { question, result: demo.sampleAnswer(question, data) }
       shell()
       return
     }

@@ -84,14 +84,22 @@ export async function authorization(db: Pool, c: Config) {
     res.writeHead(303, { Location: url })
     res.end()
   }
-  async function login(res: ServerResponse, rooms = false) {
+  async function login(res: ServerResponse, view: string | null) {
     const state = oidc.randomState(),
       nonce = oidc.randomNonce(),
       verifier = oidc.randomPKCECodeVerifier(),
       binding = token()
     await db.query(
       "INSERT INTO logins VALUES ($1,$2,now()+interval '5 minutes')",
-      [hash(state + binding), { nonce, verifier, rooms }],
+      [
+        hash(state + binding),
+        {
+          nonce,
+          verifier,
+          rooms: view === "rooms",
+          projects: view === "projects",
+        },
+      ],
     )
     const url = oidc.buildAuthorizationUrl(client, {
       scope: "openid profile",
@@ -157,7 +165,14 @@ export async function authorization(db: Pool, c: Config) {
       [hash(key), subject, claims.sid ?? null, data],
     )
     set(res, name, key, 28800)
-    redirect(res, row.data.rooms === true ? "/#rooms" : "/")
+    redirect(
+      res,
+      row.data.rooms === true
+        ? "/#rooms"
+        : row.data.projects === true
+          ? "/#projects"
+          : "/",
+    )
   }
   async function session(req: IncomingMessage) {
     const key = hash(cookie(req, name))

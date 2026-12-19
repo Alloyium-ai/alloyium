@@ -33,6 +33,7 @@ CLAUDE_APPEND_SYSTEM_PROMPT_FILE="${CLAUDE_APPEND_SYSTEM_PROMPT_FILE-$CLAUDE_APP
 A2A_PROFILE="${A2A_PROFILE:-${ALLOYIUM_DEPLOYMENT_ID:-dev}}"
 AGENT_ID="${A2A_AGENT_ID:-}"
 STRICT_MCP=1
+PROJECT_AGENT=""
 ACTION="run"
 args=()
 
@@ -44,6 +45,7 @@ refuse() {
 usage() {
   cat <<'EOF'
 Usage: scripts/run-claude-a2a.sh [--dev|--prod] [--agent-id <id>]
+                                 [--project-agent /path/to/agent.json]
                                  [--no-strict-mcp-config] [--check|--print]
                                  [claude args...]
 
@@ -66,6 +68,8 @@ Signing seed:
 Options:
   --dev / --prod           Select the deployment profile (default: dev).
   --agent-id <id>          Peer identity for this host.
+  --project-agent <file>   Add project tools under a separate workspace
+                           delegation. See docs/project-agents.md.
   --no-strict-mcp-config   Also load ambient user/project MCP configs. The
                            default is --strict-mcp-config so `server:alloyium`
                            can only resolve to the shim configured here.
@@ -151,7 +155,7 @@ assert_json_safe() {
 }
 
 write_mcp_config() {
-  local tmp
+  local tmp project_entry=""
   assert_json_safe A2A_SHIM_BIN "$SHIM"
   assert_json_safe A2A_AGENT_ID "$AGENT_ID"
   assert_json_safe A2A_SIGNING_KEY "$SIGNING_KEY"
@@ -161,6 +165,13 @@ write_mcp_config() {
   assert_json_safe ALLOYIUM_DEPLOYMENT_ID "$ALLOYIUM_DEPLOYMENT_ID"
   assert_json_safe ALLOYIUM_BUS_ID "$ALLOYIUM_BUS_ID"
   assert_json_safe ALLOYIUM_HOST_ID "$ALLOYIUM_HOST_ID"
+
+  if [[ -n "$PROJECT_AGENT" ]]; then
+    project_entry="$(node "$CHANNELS/enterprise/src/mcp.ts" --configure-claude "$PROJECT_AGENT")" ||
+      refuse "project agent preflight failed. See docs/project-agents.md"
+    [[ -n "$project_entry" ]] || refuse "missing project MCP configuration"
+    project_entry=', "alloyium_project": '"$project_entry"
+  fi
 
   install -d -m 700 -- "$STATE_DIR"
   tmp="$(mktemp -- "$MCP_CONFIG.XXXXXX")"
@@ -190,7 +201,7 @@ write_mcp_config() {
         "ALLOYIUM_BUS_ID": "$ALLOYIUM_BUS_ID",
         "ALLOYIUM_HOST_ID": "$ALLOYIUM_HOST_ID"
       }
-    }
+    }$project_entry
   }
 }
 JSON
@@ -234,6 +245,11 @@ while (($#)); do
       ;;
     --agent-id)
       AGENT_ID="${2:?--agent-id requires a value}"
+      shift 2
+      ;;
+    --project-agent)
+      [[ -z "$PROJECT_AGENT" && "${2:-}" == /* ]] || refuse "--project-agent needs one absolute path"
+      PROJECT_AGENT="$2"
       shift 2
       ;;
     --no-strict-mcp-config)
@@ -337,6 +353,12 @@ fi
 
 STATE_DIR="${ALLOYIUM_STATE_DIR:-${XDG_STATE_HOME:-${HOME:-/home/dev}/.local/state}/alloyium}/$AGENT_ID"
 MCP_CONFIG="$STATE_DIR/claude-a2a-mcp.json"
+if [[ -n "$PROJECT_AGENT" ]]; then
+  # A later --check, --print, or launch for another assignment must not
+  # reconfigure a Claude session that still references its own MCP file.
+  project_hash="$(printf '%s' "$PROJECT_AGENT" | sha256sum | awk '{print $1}')"
+  MCP_CONFIG="$STATE_DIR/claude-a2a-project-$project_hash.json"
+fi
 
 preflight
 bun "$CHANNELS/deployment_contract.ts" verify >/dev/null || {
