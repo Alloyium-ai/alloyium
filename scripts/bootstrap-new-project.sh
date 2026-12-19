@@ -44,7 +44,8 @@ API="$FORGEJO_URL/api/v1"
 CORE_ENV="${CORE_ENV:-$HOME/.config/alloyium/dev/core.env}"
 ADMIN_TOKEN_FILE="${ADMIN_TOKEN_FILE:-$HOME/git/OPS/forgejo.home.token}"
 
-NAME=""; ORG=""; DESCRIPTION=""; EPIC_TITLE=""; DRY_RUN=0
+NAME=""; ORG=""; DESCRIPTION=""; DRY_RUN=0
+EPIC_TITLE="M0 — Specification: scope, interfaces, acceptance criteria"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --name)
@@ -68,7 +69,15 @@ done
 [[ -n "$DESCRIPTION" ]] || die "--description is required"
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "--name contains unsupported characters"
 [[ "$ORG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "--org contains unsupported characters"
-EPIC_TITLE="${EPIC_TITLE:-M0 — Specification: scope, interfaces, acceptance criteria}"
+# Use the same title for lookup, creation and read-back. Taskboard trims
+# before storing and limits titles to 512 UTF-16 units for workspace clients.
+EPIC_TITLE="$(unset FORGEJO_ADMIN_TOKEN TASKBOARD_API_TOKEN TASKBOARD_BEARER_TOKEN; python3 -c '
+import sys
+title = sys.argv[1].strip()
+if not title or len(title.encode("utf-16-le")) > 1024:
+    raise SystemExit(1)
+print(title)
+' "$EPIC_TITLE")" || die "--epic-title must contain 1 to 512 UTF-16 units after trimming"
 
 # ── ROLE ACCESS MATRIX ────────────────────────────────────────────────────────
 # These identities move work through the delivery gates.
@@ -502,7 +511,9 @@ for row in rows:
         require(not project or row.get("project_id") == int(project))
         last = row["id"]
     if project:
-        found = row["title"] == label and row.get("project_id") == int(project)
+        found = row["title"].strip() == label
+        if found:
+            require(type(row.get("project_id")) is int and row["project_id"] == int(project))
     else:
         found = row["name"].strip().casefold() == label.casefold()
     if found:
@@ -591,6 +602,8 @@ taskboard_request "$TASKBOARD_BASE/api/epics/$eid"
 printf '%s' "$HTTP_BODY" | python3 -c '
 import json, sys
 e = json.load(sys.stdin)
+if isinstance(e.get("title"), str):
+    e["title"] = e["title"].strip()
 expected = {
     "id": int(sys.argv[1]),
     "project_id": int(sys.argv[2]),
