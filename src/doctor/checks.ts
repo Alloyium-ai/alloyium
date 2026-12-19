@@ -51,7 +51,7 @@ export const actions = {
 }
 const localGroups = new Set<Group>(['source', 'learning', 'prompts', 'budgets', 'history'])
 const coreSetup = ['core-setup', 'setup', 'identity', 'forge-init', 'project', 'migrate']
-const providers = ['codex-gw', 'claude-gw', 'claude-agent', 'claude-agent-b', 'codex-gw-b', 'alloyium-cortex']
+const providers = ['codex-full', 'codex-gw', 'claude-gw', 'claude-agent', 'claude-agent-b', 'codex-gw-b', 'alloyium-cortex']
 function catalogEntry(root: string, kind: string, name: string) {
   const entry = catalog({ kind, name }, runtimePaths({ ALLOYIUM_KNOWLEDGE_DIR: join(root, 'knowledge') }))
   return 'content' in entry && !!entry.content
@@ -159,7 +159,7 @@ export function diagnose(options: Options, root: string, env: Env, docker: Docke
   if (selected('source')) {
     const files = core
       ? ['compose.yaml', 'portable/check.ts', 'enterprise/sdlc/compose.yaml']
-      : ['compose.providers.yaml', 'compose.presets/full-codex.yaml', 'a2a_launcher.ts']
+      : ['compose.providers.yaml', 'compose.presets/full-codex.yaml', 'compose.presets/codex-budget.yaml', 'scripts/local-codex-budget.ts', 'a2a_launcher.ts']
     validate(
       'source.layout',
       () => [...files, 'a2a_core.ts', 'a2a_portal.ts', 'portable/launch.ts'].every((p) => regular(join(root, p))),
@@ -310,13 +310,12 @@ export function diagnose(options: Options, root: string, env: Env, docker: Docke
       else add(id, 'fail', 'healthcheck_failed', 'service', true, scope)
     }
     if (selected('services')) {
-      const setup = core ? coreSetup : ['a2a-portal', ...providers].map((x) => 'onboard-' + x)
+      const setup = core ? coreSetup : ['codex-budget-init', ...['a2a-portal', ...providers].map((x) => 'onboard-' + x)]
       for (const name of setup) service('services', name, true)
       for (const name of core
         ? ['db', 'idp-db', 'authentik', 'worker', 'forgejo', 'alloyium']
         : ['a2a-launcher', ...providers, 'tei'])
         service('services', name, false, name !== 'tei')
-      if (!core) add('services.dynamic_peer', 'unverified', 'launched_peer_not_in_compose', 'service', false)
     }
     if (selected('fabric')) for (const name of ['nats', 'redis', 'a2a-core', 'a2a-portal']) service('fabric', name)
     if (selected('storage')) for (const name of ['brain', 'vault']) service('storage', name)
