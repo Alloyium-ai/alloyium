@@ -7,6 +7,7 @@ AGENT_ID="${A2A_AGENT_ID:-codex-operator-nodeb}"
 SIGNING_KEY="${A2A_SIGNING_KEY:-$CHANNELS/a2a/$AGENT_ID.seed}"
 CODEX_CWD="${CODEX_CWD:-$CHANNELS}"
 MODE="${A2A_SHIM_MODE:-tool-only}"
+PROJECT_AGENT=""
 A2A_PROFILE="${A2A_PROFILE:-${ALLOYIUM_DEPLOYMENT_ID:-dev}}"
 ACTION="run"
 args=()
@@ -75,7 +76,8 @@ preflight() {
 
 usage() {
   cat <<'EOF'
-Usage: scripts/run-codex-a2a.sh [--dev|--prod] [--tool-only|--peer] [--check|--print] [codex args...]
+Usage: scripts/run-codex-a2a.sh [--dev|--prod] [--tool-only|--peer] [--check|--print]
+                                [--project-agent /path/to/agent.json] [codex args...]
 
 Modes:
   --tool-only  Load A2A tools without claiming a durable inbox. This is the default and
@@ -86,6 +88,8 @@ Modes:
                on durable peer presence.
 
 Actions:
+  --project-agent <file>   Add project tools under a separate workspace
+                           delegation. See docs/project-agents.md.
   --check      Run Codex MCP list with this A2A configuration.
   --print      Print the Codex launch command instead of executing it.
 EOF
@@ -108,6 +112,14 @@ while (($#)); do
     --peer)
       MODE="peer"
       shift
+      ;;
+    --project-agent)
+      if [[ -n "$PROJECT_AGENT" || "${2:-}" != /* ]]; then
+        echo "REFUSE: --project-agent needs one absolute path" >&2
+        exit 2
+      fi
+      PROJECT_AGENT="$2"
+      shift 2
       ;;
     --check)
       ACTION="check"
@@ -225,6 +237,14 @@ bun "$CHANNELS/deployment_contract.ts" verify >/dev/null || {
   exit 2
 }
 preflight
+if [[ -n "$PROJECT_AGENT" ]]; then
+  project_entry="$(node "$CHANNELS/enterprise/src/mcp.ts" --configure-codex "$PROJECT_AGENT")" || {
+    echo "REFUSE: project agent preflight failed. See docs/project-agents.md" >&2
+    exit 2
+  }
+  [[ -n "$project_entry" ]] || { echo "REFUSE: missing project MCP configuration" >&2; exit 2; }
+  config_args+=(-c "mcp_servers.alloyium_project=$project_entry")
+fi
 if [[ "$interactive_peer" == true ]]; then
   cmd=(bun "$CHANNELS/scripts/codex-tui-peer.ts" "$CODEX_BIN" "$SHIM" "$CODEX_CWD"
     "$AGENT_ID" "$SIGNING_KEY" "$SOCK" "$SUBS_KEY_VALUE" "${config_args[@]}" -- "${args[@]}")

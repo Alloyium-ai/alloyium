@@ -1,0 +1,345 @@
+/* The registry shares the workspace shell, its accessible drawer and composer. */
+.portfolio {
+  container-type: inline-size;
+}
+.portfolio .sub {
+  margin-bottom: 14px;
+}
+.project-tabs,
+.project-tools,
+.project-heading,
+.project-select,
+.project-row,
+.project-title,
+.project-facts,
+.project-panel-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.project-tabs,
+.project-tools,
+.project-heading,
+.project-select,
+.project-facts,
+.project-panel-tools {
+  flex-wrap: wrap;
+}
+.project-heading,
+.project-tools,
+.project-title,
+.project-select {
+  justify-content: space-between;
+}
+.project-select {
+  margin-top: 14px;
+}
+.project-select [aria-pressed="true"] {
+  background: #143b39;
+  color: var(--mint);
+  border-color: #467e73;
+}
+.project-select input {
+  flex: 1;
+  min-width: min(175px, 100%);
+}
+.portfolio input,
+.portfolio select {
+  padding: 8px 11px;
+  font-size: 13px;
+}
+.project-tabs {
+  border-bottom: 1px solid var(--line);
+  column-gap: clamp(12px, 3cqi, 27px);
+  row-gap: 2px;
+}
+.project-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 10px 0;
+  background: none;
+  color: var(--muted);
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.project-tabs button:hover,
+.project-tabs button[aria-pressed="true"] {
+  color: var(--mint);
+  border-color: currentColor;
+}
+.project-tabs button[aria-pressed="true"] {
+  font-weight: 650;
+}
+.portfolio .tag {
+  margin-left: 5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  vertical-align: 1px;
+}
+.project-tabs .tag {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.portfolio h2 {
+  font-size: 17px;
+  margin: 21px 0 10px;
+}
+.project-row {
+  gap: 13px;
+  width: 100%;
+  padding: 14px;
+  border-radius: 13px;
+  text-align: left;
+  font-weight: 400;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.project-row + .project-row {
+  margin-top: 8px;
+}
+.project-row[aria-pressed="true"] {
+  border-color: #467e73;
+  background: #143b39;
+}
+.project-row:focus-visible {
+  outline-offset: 1px;
+}
+.project-row > .indicator {
+  align-self: flex-start;
+}
+.indicator.violet {
+  color: #c4b5fd;
+  background: #2e2f48;
+}
+.project-row > svg {
+  width: 15px;
+  color: var(--muted);
+}
+.project-row[aria-pressed="true"] > svg {
+  color: var(--mint);
+}
+.project-title {
+  align-items: baseline;
+  font-size: 15px;
+  letter-spacing: -0.22px;
+}
+.project-title b {
+  font-weight: 650;
+}
+.project-title time,
+.project-facts {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.project-title time {
+  flex: none;
+  font-weight: 400;
+}
+.project-facts {
+  gap: 2px 7px;
+  margin-top: 3px;
+}
+.project-facts > span + span:before {
+  content: "·";
+  padding-right: 7px;
+  color: var(--muted);
+}
+.project-attention {
+  color: var(--gold);
+  font-weight: 600;
+}
+.project-next {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.project-tools {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.project-home {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 16px;
+}
+.project-home .grow {
+  min-width: min(160px, 100%);
+}
+.project-home p {
+  margin: 3px 0 0;
+}
+.project-chat .byline {
+  margin-bottom: 14px;
+}
+.project-chat .answer {
+  font-weight: 500;
+  font-size: 14px;
+}
+.project-epic summary {
+  cursor: pointer;
+  font-size: 13px;
+  padding: 7px 0;
+}
+.project-epic summary svg {
+  width: 16px;
+  vertical-align: middle;
+  color: var(--mint);
+}
+.project-epic p {
+  font-size: 12px;
+  padding: 0 0 6px 14px;
+}
+.project-epic summary:hover {
+  color: var(--mint);
+}
+.project-tip {
+  margin-top: 14px;
+  padding-left: 12px;
+  border-left: 2px solid #4e8d7f;
+}
+#chat .project-tip small {
+  color: var(--mint);
+  margin: 0 0 4px;
+}
+#chat .project-tip p {
+  color: var(--ink);
+  font-size: 13px;
+}
+.project-panel-tools {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding: 13px 0 4px;
+  gap: 5px 14px;
+}
+.project-panel-tools .primary {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.project-panel-tools .link {
+  font-size: 13px;
+}
+.project-record,
+.project-form {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.project-record {
+  max-height: none;
+  display: grid;
+  gap: 12px;
+}
+.project-record .actions {
+  gap: 6px 12px;
+}
+.project-form > *,
+.project-record > *,
+.project-form .grid > * {
+  min-width: 0;
+}
+.project-check {
+  display: flex;
+  align-items: center;
+}
+.project-check input {
+  width: auto;
+  accent-color: var(--mint);
+}
+.project-record p {
+  white-space: pre-wrap;
+}
+.project-record small {
+  display: block;
+  margin-bottom: 4px;
+}
+.project-record h3 {
+  font-size: 16px;
+}
+.project-events {
+  list-style: none;
+  margin: 0 0 0 4px;
+  padding: 0 0 0 18px;
+  border-left: 1px solid var(--line);
+}
+.project-events li {
+  position: relative;
+  padding-bottom: 14px;
+}
+.project-events li:last-child {
+  padding-bottom: 0;
+}
+.project-events li:before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: -22px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+.project-events b {
+  font-size: 13px;
+}
+.project-events p {
+  margin-top: 3px;
+  font-size: 13px;
+}
+@container (max-width:510px) {
+  .project-tabs {
+    column-gap: 14px;
+  }
+  .project-tabs button {
+    font-size: 12px;
+  }
+  .project-tabs .tag {
+    padding: 1px 4px;
+    margin-left: 3px;
+  }
+  .project-row {
+    gap: 8px;
+    padding: 11px;
+  }
+  .project-row .indicator {
+    width: 29px;
+    height: 29px;
+  }
+  .project-row .indicator svg {
+    width: 16px;
+  }
+  .project-row > svg {
+    width: 13px;
+  }
+  .project-title {
+    font-size: 14px;
+  }
+}
+@container (max-width:365px) {
+  .project-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 16px;
+  }
+  .project-row .indicator {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .portfolio button,
+  .project-chat button,
+  .project-record button {
+    min-height: 44px;
+  }
+  .portfolio input,
+  .portfolio select {
+    font-size: 16px;
+  }
+}

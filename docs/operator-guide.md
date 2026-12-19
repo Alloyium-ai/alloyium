@@ -28,6 +28,10 @@ Use a private terminal for the last command. It consumes the one-time handoff fo
 
 On hosts using software emulation, the first Authentik database migration can outlast the health checks. If startup reports an unhealthy worker or server, inspect `docker compose ps -a` and check migration progress in the service logs in a private terminal. If migrations are progressing, let both services become healthy and repeat `docker compose up -d --wait` in the same project. Keep the volumes. Investigate persistent errors before retrying.
 
+## Existing projects and epics
+
+Sign in and open [Projects](http://alloyium.localhost:8088/#projects) to review the enrolled repository or native boards. For a separate Taskboard, [preview an approved inventory](project-sync.md#preview-apply-and-refresh) before publishing it to a workspace unit. See [project access and storage](projects.md#access-storage-and-scale) and [host agent setup](project-agents.md).
+
 ## Optional ChatGPT access
 
 See [Companion setup](companion.md) for the separate tunnel key, peer permissions and test procedure. If enabled, use `bin/alloyium companion stop` before stopping the base project. Preserve the [Companion volumes](runbooks/companion-registry-service.md) with the installation.

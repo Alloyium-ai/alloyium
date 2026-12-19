@@ -1,3 +1,4 @@
+import type { Portfolio } from "./project-types.ts"
 import type { Development } from "./development.ts"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import roles from "../config/roles.json" with { type: "json" }
@@ -166,6 +167,7 @@ export interface Release extends Snapshot {
   publisher?: string
 }
 export interface Task extends Development {
+  projectId?: string
   id: string
   title: string
   owner: string
@@ -191,6 +193,7 @@ export interface Room {
   }>
 }
 export interface Template extends Development {
+  projectId?: string
   id: string
   name: string
   unit: string
@@ -281,6 +284,7 @@ export interface Run {
   epoch: number
 }
 export interface Space {
+  portfolio?: Portfolio
   directoryRevision?: number
   unavailable?: boolean
   directoryUntil?: number

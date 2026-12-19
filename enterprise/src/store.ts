@@ -36,7 +36,7 @@ export function settings() {
     clientSecret: string
     database: string
     sdlc?: Installation
-    model?: { url: string; name: string; token?: string }
+    model?: { url: string; name: string; token?: string; projects?: boolean }
   }
 }
 export function connect() {

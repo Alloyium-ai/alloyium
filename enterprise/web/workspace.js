@@ -7,6 +7,14 @@ export const esc = (x) =>
       ],
   )
 const glyphs = {
+  Projects:
+    "M3 18V6a2 2 0 0 1 2-2h5l2.6 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18",
+  epic: "M13 2 4 14h7l-1 8 10-13h-8l1-7Z",
+  forward: "M9 5l7 7-7 7",
+  paused: "M8 5v14M16 5v14",
+  done: "M4 12l5 5L20 6",
+  projectBox:
+    "M12 2l9 5v10l-9 5-9-5V7l9-5Zm0 10L3 7m9 5 9-5m-9 5v10M7.5 4.5l9 5",
   "My work": "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   Agents: "M5 6h14q2 0 2 2v10H3V8q0-2 2-2 M12 2v4 M8 11v2 M16 11v2 M6 21h12",
   Rooms: "M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 4v-4H3V6q0-2 2-2Z",
@@ -55,6 +63,7 @@ const meta = (values) =>
 export function navigation(data, sample) {
   return [
     "My work",
+    "Projects",
     "Agents",
     "Rooms",
     "Agent Brain",
@@ -125,7 +134,16 @@ function topbar(data, session, sample) {
   </header>`
 }
 
-export function assistant(chat, page, open, scope, pending, charts, canChat) {
+export function assistant(
+  chat,
+  page,
+  open,
+  scope,
+  pending,
+  charts,
+  canChat,
+  project,
+) {
   const result = chat?.result
   const sources = result?.sources || []
   const primary = sources[0]
@@ -138,7 +156,7 @@ export function assistant(chat, page, open, scope, pending, charts, canChat) {
   const messages = chat
     ? `
     <p class="bubble">${esc(chat.question)}</p>
-    <h3 class="byline">${icon("Ask")} Alloyium${result?.mode === "model" ? " · Model" : ""}</h3>
+    <h3 class="byline">${icon("Ask")} ${result?.primary ? esc(result.primary) + " · Primary agent" : "Alloyium"}${result?.mode === "model" ? " · Model" : ""}</h3>
     ${
       result
         ? `<div class="answer">${esc(result.answer)}</div>${result.detail ? note(result.detail) : ""}
@@ -147,13 +165,14 @@ export function assistant(chat, page, open, scope, pending, charts, canChat) {
         : note("Checking your sources…")
     }
   `
-    : `<div class="stack"><h3>What would you like to know?</h3>${prompts.map((q) => btn(q, "prompt", q)).join("")}</div>`
+    : (project?.body ??
+      `<div class="stack"><h3>What would you like to know?</h3>${prompts.map((q) => btn(q, "prompt", q)).join("")}</div>`)
   return `<aside class="${open ? "open" : ""}" aria-label="Ask Alloyium">
     <div class="line"><h2>${icon("Ask")} Ask Alloyium</h2>
     ${canChat ? `<button class="plain" data-act="dockChat" aria-label="Open agent chat" title="Open agent chat">${icon("Rooms")} <span>Chat</span></button>` : ""}
     <button class="plain" data-act="clear" aria-label="New conversation" title="New conversation">${icon("add")}</button>${btn("Close", "ask", "", "mobile")}</div>
-    ${meta([page, primary?.title || "Private answer"])}
-    <div id="chat" aria-live="polite">${messages}</div>
+    ${meta([page, chat?.portfolio ? "All projects" : project?.title || primary?.title || "Private answer"])}
+    <div id="chat" aria-live="polite"${project ? ' class="project-chat"' : ""}>${messages}${chat?.portfolio && project?.selected ? btn("Back to " + project.title, "clear", "", "link") : (project?.actions ?? "")}</div>
     ${
       result?.suggest
         ? btn("Preview task", "propose", result.suggest.title, "primary")
@@ -162,11 +181,11 @@ export function assistant(chat, page, open, scope, pending, charts, canChat) {
           : ""
     }
     <form id="ask" class="ask">
-      <textarea name="question" minlength="2" maxlength="1200" aria-label="Ask Alloyium" placeholder="${chat ? "Ask a follow-up…" : "Ask about your workspace…"}" rows="2" required></textarea>
+      <textarea name="question" minlength="2" maxlength="1200" aria-label="Ask Alloyium" placeholder="${project ? "Ask about your projects…" : chat ? "Ask a follow-up…" : "Ask about your workspace…"}" rows="2" required></textarea>
       <div class="line">
         <button type="button" class="plain" aria-label="Reference a shared release" title="Reference a shared release" data-act="attach">${icon("attach")}</button>
         <label class="ask-scope"><select name="context" aria-label="Question context">
-          ${["Current view", "Shared knowledge", ...(charts ? ["Knowledge growth"] : [])].map((s) => `<option ${s === scope ? "selected" : ""}>${s}</option>`).join("")}
+          ${["Current view", ...(project ? ["All projects"] : []), "Shared knowledge", ...(charts ? ["Knowledge growth"] : [])].map((s) => `<option value="${s}" ${s === scope ? "selected" : ""}>${s === "Current view" && project?.selected ? "This project" : s}</option>`).join("")}
         </select>${icon("down")}</label>
         <button type="submit" class="primary" aria-label="Send question">${icon("send")}</button>
       </div>

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { key, must, type Actor, type Space } from "./model.ts"
+import { hash, key, must, type Actor, type Space } from "./model.ts"
 import {
   evaluate,
   knowledge,
@@ -16,11 +16,30 @@ import { code, descriptors } from "./compute.ts"
 import { historyQuery, swarmHistory } from "./history.ts"
 import { live } from "./policy.ts"
 import { prepareChecks, runChecks } from "./skill-checks.ts"
+import { operateProject, projectActions, projectPortfolio } from "./projects.ts"
+import {
+  projectWorker,
+  projectWorkerActions,
+  projectToolDescriptors,
+} from "./project-worker.ts"
 export const actions = {
+  ...projectActions,
+  ...projectWorkerActions,
   runChecks,
   ...knowledge,
   ...workspace,
-  ask: z.strictObject({ question: z.string().trim().min(2).max(1200) }),
+  query: workspace.query.extend({
+    portfolioVersion: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+  }),
+  ask: z.strictObject({
+    question: z.string().trim().min(2).max(1200),
+    project: key.optional(),
+    portfolio: z.boolean().optional(),
+    fresh: z.boolean().optional(),
+  }),
   feedback: knowledge.feedback,
   swarmHistory: historyQuery,
   code: z.strictObject({
@@ -31,8 +50,44 @@ export const actions = {
 export type Action = keyof typeof actions
 export function dispatch(s: Space, a: Actor, op: Action, body: unknown) {
   must(live(s, a) && Object.hasOwn(actions, op))
-  if (a.delegation) must(["query", "finish", "code", "save"].includes(op))
+  if (a.delegation)
+    must(
+      [
+        "query",
+        "finish",
+        "code",
+        "save",
+        "projectBrief",
+        "projectCheckpoint",
+      ].includes(op),
+    )
   switch (op) {
+    case "query": {
+      const { portfolioVersion: previous, ...q } = actions.query.parse(body)
+      const data = operate(s, a, { op, ...q })
+      if (a.delegation) return data
+      // Recompute the authorized view even on a cache hit. Expiring grants,
+      // citations and health flags can change without a project version bump.
+      const portfolio = projectPortfolio(s, a)
+      const portfolioVersion = hash(
+        JSON.stringify([s.id, a.member, s.epoch, portfolio]),
+      )
+      return {
+        ...data,
+        portfolioVersion,
+        ...(portfolioVersion === previous ? {} : { portfolio }),
+      }
+    }
+    case "projectBrief":
+    case "projectCheckpoint":
+      return projectWorker(s, a, op, body)
+    case "projectCreate":
+    case "projectEdit":
+    case "projectLink":
+    case "projectSeen":
+    case "projectNote":
+    case "projectHistory":
+      return operateProject(s, a, op, body)
     case "swarmHistory":
       return swarmHistory(s, a, actions.swarmHistory.parse(body))
     case "save":
@@ -121,6 +176,6 @@ export function openapi() {
         csrf: { type: "apiKey", in: "header", name: "X-CSRF-Token" },
       },
     },
-    "x-mcp-tools": descriptors,
+    "x-mcp-tools": [...descriptors, ...projectToolDescriptors],
   }
 }

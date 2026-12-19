@@ -7,6 +7,9 @@ import { authorization } from "./auth.ts"
 import { access, connect, settings, tenants } from "./store.ts"
 import { actions, dispatch, openapi, type Action } from "./actions.ts"
 import { answer, ground } from "./assistant.ts"
+import { bindRepository, refreshWorkspaceBoards } from "./project-catalog.ts"
+import { nightlyReview } from "./project-memory.ts"
+import { startProjectSync } from "./project-sync.ts"
 import { tick } from "./workspace.ts"
 import { prepareChecks } from "./skill-checks.ts"
 import { authenticate } from "./agent.ts"
@@ -65,7 +68,7 @@ const server = createServer(async (req, res) => {
       )
     }
     if (!post && path === "/auth/login")
-      return await auth.login(res, url.searchParams.get("view") === "rooms")
+      return await auth.login(res, url.searchParams.get("view"))
     if (!post && path === "/auth/callback")
       return await auth.complete(req, res, url)
     if (post && path === "/auth/backchannel") {
@@ -85,6 +88,7 @@ const server = createServer(async (req, res) => {
       const { tenant } = z.object({ tenant: z.uuid() }).parse(body)
       const result = await access(db, tenant, async (s, c) => {
         const { data, actor } = authenticate(s, body)
+        bindRepository(s, config.sdlc)
         must(
           (
             await c.query(
@@ -159,6 +163,7 @@ const server = createServer(async (req, res) => {
                 )
               ).rowCount,
           )
+          bindRepository(s, config.sdlc)
           return fn(s, { member: member.id })
         },
         write,
@@ -213,13 +218,14 @@ const server = createServer(async (req, res) => {
       return json(await invoke(commit))
     }
     if (op === "ask") {
-      const q = actions.ask.parse(body).question
-      const g = await invoke((s, a) => ground(s, a, q), false)
+      const options = actions.ask.parse(body)
+      const q = options.question
+      const g = await invoke((s, a) => ground(s, a, q, options), false)
       const output = await answer(q, g, config.model)
       return json(
         await invoke((s, a) => {
           must(
-            ground(s, a, q).version === g.version,
+            ground(s, a, q, options).version === g.version,
             "Access or sources changed. Retry.",
             409,
           )
@@ -230,7 +236,7 @@ const server = createServer(async (req, res) => {
     return json(
       await invoke(
         (s, a) => dispatch(s, a, op, body),
-        !["query", "insights", "swarmHistory"].includes(op),
+        !["query", "insights", "swarmHistory", "projectHistory"].includes(op),
       ),
     )
   } catch (e) {
@@ -258,6 +264,11 @@ async function work() {
       rows,
       (tenant) =>
         access(db, tenant, (s) => {
+          bindRepository(s, config.sdlc)
+          if (steps % 40 === 0) {
+            refreshWorkspaceBoards(s)
+            nightlyReview(s)
+          }
           tick(s)
           expireRuns(s)
           return s.runs
@@ -279,9 +290,12 @@ async function work() {
     busy = false
   }
 }
+const stopSync = startProjectSync(db)
 const timer = setInterval(work, 1500)
+void work()
 server.listen(Number(process.env.PORT ?? 8080), process.env.BIND ?? "127.0.0.1")
 process.on("SIGTERM", () => {
   clearInterval(timer)
+  stopSync()
   server.close(() => db.end())
 })

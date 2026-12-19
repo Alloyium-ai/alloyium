@@ -19,6 +19,10 @@ In a signed-in workspace, **My work** lists pending reviews in submission order.
 
 In the sample, open **Rooms → Agent chat** or select **Chat** beside **Ask Alloyium**. Messages reset when the tab reloads. Live agent chat uses the [integrated stack and its operator permissions](../docs/operator-guide.md#fleet-portal). The standalone workspace retains its scoped team rooms.
 
+## Shared projects
+
+[Explore Projects](http://localhost:8080/?sample=1#projects) or sign in and choose **Projects**. Atlas answers questions about the selected project or all accessible projects. **Start a fresh session** rebuilds context from the shared record. In **Agent Brain → Projects**, record decisions, handoffs and lessons. The [project guide](../docs/projects.md) covers permissions, upgrades, optional model access and [external Taskboard sync](../docs/project-sync.md).
+
 ## Start on a development machine
 
 Use Docker with the Compose v2 plugin, a working internet connection for the first build, and free loopback ports 8080 and 8180. From the directory with this README, run the following commands.
@@ -107,7 +111,7 @@ openssl pkey -in agent.key -pubout -out agent.pub
 
 Create a task assigned to that agent, open it and choose **Delegate**. Select exact resources, units, purpose, duration and actions. Copy the resulting JSON to an agent-local file and add the absolute `keyFile` path to the private key. The workload signs each request. The browser never sends its cookie to the worker. A new signed request needs a unique nonce within 30 seconds of portal time. A task has one human recipient. A delegation cannot grant more authority than its owner. Reissue work after a policy change.
 
-Use Node 24.12 or later with `npm ci --ignore-scripts` for the optional stdio client. Configure the MCP client command as `node src/mcp.ts /absolute/path/to/agent.json`. The four tools search, run, check and cancel. For the bundled blocker example, submit the exact script in alex's drafts and record a passing independent evaluation. Grant `knowledge.read`, `knowledge.discover`, `compute.read` and `script.run` on that revision in Engineering. Use project 1 and epic 1. The run requires the catalog digest from search and the approved revision ID and digest. The supported program is exactly `src/blockers.mjs`. Only IDs, enumerated statuses and typed edges enter the child process. The script reads a local example board, while code and snippet releases are text. Arbitrary generated programs and live external tools are disabled.
+Use Node 24.12 or later with `npm ci --ignore-scripts` for the optional stdio client. Configure the MCP client command as `node src/mcp.ts /absolute/path/to/agent.json`. The four compute tools search, run, check and cancel. An explicit project delegation also enables [project briefs and checkpoints](../docs/project-agents.md). For the bundled blocker example, submit the exact script in alex's drafts and record a passing independent evaluation. Grant `knowledge.read`, `knowledge.discover`, `compute.read` and `script.run` on that revision in Engineering. Use project 1 and epic 1. The run requires the catalog digest from search and the approved revision ID and digest. The supported program is exactly `src/blockers.mjs`. Only IDs, enumerated statuses and typed edges enter the child process. The script reads a local example board, while code and snippet releases are text. Arbitrary generated programs and live external tools are disabled.
 
 ### Workspace report history
 

@@ -41,6 +41,15 @@ import { recipe } from "./knowledge.ts"
 import { canLearn, learnTask, procedure } from "./learning.ts"
 import { automatic, canCheck, checksCurrent } from "./skill-checks.ts"
 import { learningMetrics } from "./learning-metrics.ts"
+import {
+  checkProjectGrant,
+  projectBrief,
+  taskMilestone,
+  taskProjectIndex,
+  taskProjectVisible,
+  visibleTask,
+  type ProjectIndex,
+} from "./project-worker.ts"
 
 const developmentFields = {
   development_mode: z.enum(["self", "queued"]).optional(),
@@ -64,6 +73,7 @@ const taskFields = {
   title: label,
   agent: key.optional(),
   release: key.optional(),
+  projectId: key.optional(),
 }
 export const workspace = {
   unit: z.strictObject({
@@ -108,6 +118,8 @@ export const workspace = {
           "script.run",
           "task.complete",
           "learning.propose",
+          "project.read",
+          "project.checkpoint",
         ]),
       )
       .min(1),
@@ -144,10 +156,12 @@ type Request = {
 function checkTask(
   s: Space,
   a: Actor,
-  t: Pick<Task, "unit" | "release" | "agent">,
+  t: Pick<Task, "unit" | "release" | "agent" | "projectId">,
+  viewing?: ProjectIndex,
 ) {
   return (
     teammate(s, a, t.unit) &&
+    taskProjectVisible(s, a, t, viewing) &&
     (!t.agent ||
       s.agents.some(
         (g) => g.id === t.agent && g.enabled && g.owner === a.member,
@@ -160,7 +174,13 @@ function createTask(
   a: Actor,
   t: Pick<
     Task,
-    "title" | "unit" | "release" | "agent" | "execution" | "development_mode"
+    | "title"
+    | "unit"
+    | "release"
+    | "agent"
+    | "execution"
+    | "development_mode"
+    | "projectId"
   >,
   template?: string,
 ) {
@@ -175,12 +195,14 @@ function createTask(
     agent: t.agent,
     unit: t.unit,
     release: t.release,
+    projectId: t.projectId,
     state: "open",
     created: Date.now(),
     template,
   }
   s.tasks.push(row)
   audit(s, a, "task.created", row.id, t.unit)
+  taskMilestone(s, a, row, "created")
   return row
 }
 function next(cron: string, zone: string, from: number) {
@@ -361,7 +383,14 @@ export function projection(s: Space, a: Actor, text = "") {
   if (a.delegation) {
     const task = get(s.tasks, a.delegation.task)
     must(!task.release || canRead(s, a, get(s.releases, task.release)))
-    return { releases, drafts, task }
+    return {
+      releases,
+      drafts,
+      task: visibleTask(s, a, task),
+      ...(a.delegation.actions.includes("project.read")
+        ? { projectBrief: projectBrief(s, a) }
+        : {}),
+    }
   }
   const m = human(s, a)
   // These indexes are local to the current transaction. They narrow the input
@@ -433,8 +462,11 @@ export function projection(s: Space, a: Actor, text = "") {
     }))
   const canSee = (r: { release?: string }) =>
     !r.release || releases.some((x) => x.id === r.release)
+  // A query needs the identity and unit only. Avoid synchronizing every
+  // workspace board once per linked task when rendering a long work list.
+  const projects = taskProjectIndex(s)
   const templates = s.templates.filter(
-    (t) => t.owner === m.id && checkTask(s, a, t),
+    (t) => t.owner === m.id && checkTask(s, a, t, projects),
   )
   const rooms = s.rooms
     .filter((r) => teammate(s, a, r.unit))
@@ -470,9 +502,9 @@ export function projection(s: Space, a: Actor, text = "") {
     drafts,
     candidates,
     agents: s.agents.filter((g) => g.owner === m.id),
-    tasks: s.tasks.filter(
-      (t) => t.owner === m.id && teammate(s, a, t.unit) && canSee(t),
-    ),
+    tasks: s.tasks
+      .filter((t) => t.owner === m.id && teammate(s, a, t.unit) && canSee(t))
+      .map((t) => visibleTask(s, a, t, projects)),
     rooms,
     templates,
     schedules: s.schedules.filter((v) =>
@@ -508,10 +540,14 @@ export function operate(s: Space, a: Actor, q: Request) {
       must(!q.cancel, "Cancelled tasks cannot propose a skill", 422)
       learnTask(s, a, t, q.procedure)
     }
+    // A completed task invalidates its delegation. Check and record its
+    // project milestone before closing the task, in the same transaction.
+    taskMilestone(s, a, t, q.cancel ? "cancelled" : "completed")
+    const result = visibleTask(s, a, t)
     t.state = q.cancel ? "cancelled" : "done"
     t.result = q.result
     audit(s, a, "task." + t.state, t.id, t.unit)
-    return t
+    return { ...result, state: t.state, result: t.result }
   }
   human(s, a)
   const admin = (unit: string) => must(has(s, a, "role_grant.manage", unit))
@@ -633,9 +669,11 @@ export function operate(s: Space, a: Actor, q: Request) {
           (!t.release || q.resources.includes(t.release)),
       )
       for (const u of q.units) get(s.units, u)
+      checkProjectGrant(s, a, t, q)
       for (const ref of q.resources)
         must(
-          s.releases.some((r) => r.id === ref && canRead(s, a, r)) ||
+          ref === t.projectId ||
+            s.releases.some((r) => r.id === ref && canRead(s, a, r)) ||
             s.drafts.some((r) => r.id === ref && privateRead(s, a, r)),
         )
       const d = {
@@ -656,10 +694,12 @@ export function operate(s: Space, a: Actor, q: Request) {
       for (const ref of q.resources) {
         const acting = { member: a.member, delegation: d }
         must(
-          s.releases.some((r) => r.id === ref && canRead(s, acting, r)) ||
+          ref === t.projectId ||
+            s.releases.some((r) => r.id === ref && canRead(s, acting, r)) ||
             s.drafts.some((r) => r.id === ref && privateRead(s, acting, r)),
         )
       }
+      taskMilestone(s, a, t, "delegated")
       return log(d.id, t.unit)
     }
     case "task":
@@ -706,6 +746,7 @@ export function operate(s: Space, a: Actor, q: Request) {
         execution: q.execution,
         owner: who.id,
         release: q.release,
+        projectId: q.projectId,
         agent: q.agent,
       }
       s.templates.push(t)
