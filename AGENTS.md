@@ -46,7 +46,7 @@ contents into commits.
 
 ### Start the full-codex preset
 
-Use a separate provider checkout and review [the host access requirements](docs/full-codex-node.md) first. This setup gives the launcher access to the Docker socket.
+Use a separate provider checkout and review [the host access requirements](docs/full-codex-node.md) first. This setup gives the launcher access to the Docker socket. Use a dedicated machine. Full gateway turns can run with unrestricted command access.
 
 ```bash
 # Start in the Alloyium source directory.
@@ -60,8 +60,8 @@ bin/alloyium verify full-codex
 `data/workspace`.
 
 `bin/alloyium up full-codex` layers `compose.presets/full-codex.yaml` over
-`compose.providers.yaml`, starts the `launcher`, `fleet`, and `fusion` profiles, and launches
-`codex-a2a-full-1`.
+`compose.providers.yaml`, enables the `launcher`, `fleet`, `fusion` and `full-codex` profiles, and starts
+`codex-a2a-full-1` as the Compose service `codex-full`.
 
 Expected long-running services include:
 
@@ -79,9 +79,9 @@ Expected long-running services include:
 - `claude-agent-b`
 - `codex-gw-b`
 - `alloyium-cortex`
-- launcher-spawned container `cc-agent-codex-a2a-full-1`
+- `codex-full`
 
-The `onboard-*` containers are one-shot setup jobs. It is normal for them to show
+The `codex-budget-init` and `onboard-*` containers are one-shot setup jobs. It is normal for them to show
 `Exited (0)` after the stack is healthy.
 
 The base stack owns the default Agent Brain and Vault services. Fresh clones should
@@ -91,8 +91,7 @@ not require a manual clone of `alloyium-brain` or a host KeePassXC install. Over
 
 ## Full Codex A2A Node
 
-`codex-a2a-full-1` is the standard full-node peer for local/e2e testing. It is launched
-by `a2a-launcher`, not managed directly by Compose.
+`codex-a2a-full-1` is the standard full-node peer for local/e2e testing. Compose enrolls the standing peer and mounts the project’s signed budget read-only. Keep the private signing volume separate from the gateways. Follow [the enrollment guide](docs/full-codex-node.md) to renew an expired policy.
 
 Expected properties:
 
@@ -100,18 +99,12 @@ Expected properties:
 - Shared workspace mounted at `/workspace`.
 - Write-enabled policy (`CODEX_GW_ALLOW_WRITE=1`).
 - `CODEX_BUILD_CWD_ROOTS` includes `/workspace`.
-- Launch authority for `a2a_launch_codex_agent`.
 
-Two allowlists must stay in sync:
+Dynamic launches require both a signed creator assertion and a runtime ACL grant.
+The launcher allowlists alone cannot authorize a new worker. The standing peer
+starts through the owner’s explicit Compose configuration.
 
-- `A2A_AGENT_LAUNCH_ALLOWED_IDS` on `a2a-core`: controls which peers see the launch tool.
-- `A2A_LAUNCH_ALLOWED_IDS` on `a2a-launcher`: controls which `created_by` values the
-  launcher API accepts.
-
-The full-codex preset defaults both to include `codex-a2a-full-1`. If you rename the
-full node with `ALLOYIUM_FULL_CODEX_AGENT_ID`, update both allowlists in `.env`.
-
-To recreate the dynamic node after changing launcher-provided environment:
+Run the following to recreate just the enrolled standing peer after changing its configuration.
 
 ```bash
 bin/alloyium launch full-codex --replace
@@ -174,6 +167,7 @@ Important profiles:
 
 | Profile | Services | Purpose |
 | --- | --- | --- |
+| `full-codex` | `onboard-codex-full`, `codex-full` | Creates and starts the standing Codex peer. |
 | `launcher` | `a2a-launcher` | Enables runtime worker launch endpoints. Requires `A2A_LAUNCHER_TOKEN`. |
 | `fleet` | `claude-agent-b`, `codex-gw-b`, plus onboarding jobs | Adds second Claude/Codex peers for multi-agent tests. |
 | `fusion` | `alloyium-cortex`, plus onboarding job | Fans a prompt to Claude and Codex and synthesizes a result. |
@@ -194,7 +188,7 @@ Raw Compose equivalent:
 
 ```bash
 docker compose -f compose.providers.yaml -f compose.presets/full-codex.yaml \
-  --profile launcher --profile fleet --profile fusion up -d --build
+  --profile launcher --profile fleet --profile fusion --profile full-codex up -d --build
 ```
 
 ## Portal UI
@@ -236,14 +230,13 @@ shim env, but that does not override a running core. If `BRAIN_URL` changes on a
 stack, restart `a2a-core` during an idle window so existing shim sessions reconnect to
 the core with the new brain configuration.
 
-Use `--replace` when changing `BRAIN_URL` because launcher-spawned containers inherit
-that value only when they are created.
+Use `--replace` to force a new `codex-full` container with the current configuration.
 
 Read-only probe from inside the stack:
 
 ```bash
 docker compose -f compose.providers.yaml -f compose.presets/full-codex.yaml \
-  --profile launcher --profile fleet --profile fusion \
+  --profile launcher --profile fleet --profile fusion --profile full-codex \
   exec -T a2a-core bun -e \
   'import { BrainTools } from "./src/knowledge/brain_tools.ts"; const bt = new BrainTools({ timeoutMs: 5000 }); console.log(JSON.stringify(await bt.callTool("a2a_recall", { query: "alloyium", limit: 1 })));'
 ```
@@ -261,7 +254,7 @@ Manual checks:
 ```bash
 curl -fsS http://127.0.0.1:8901/api/send-status
 curl -fsS http://127.0.0.1:8901/api/presence
-docker inspect cc-agent-codex-a2a-full-1
+bin/alloyium ps full-codex
 ```
 
 Expected presence should include at least:
@@ -284,37 +277,19 @@ Use the wrapper for the full stack:
 bin/alloyium down full-codex
 ```
 
-This removes `cc-agent-codex-a2a-full-1` before `docker compose down`, which prevents a
-launcher-spawned container from keeping the Compose network in use.
-
-If doing raw Compose shutdown, include the same profiles used at startup and remove any
-launcher-spawned containers:
-
-```bash
-docker rm -f cc-agent-codex-a2a-full-1
-docker compose -f compose.providers.yaml -f compose.presets/full-codex.yaml \
-  --profile launcher --profile fleet --profile fusion down
-```
-
-If `docker compose down` reports that `alloyium_a2a-net` is still in use:
-
-```bash
-docker ps -a --filter network=alloyium_a2a-net \
-  --format '{{.Names}} {{.Status}} service={{.Label "com.docker.compose.service"}}'
-```
-
-Remove launcher-spawned `cc-agent-*` containers or rerun `down` with the missing
-profiles.
+The wrapper stops the standing peer with the rest of the provider project.
+For manual Compose operations use the same project and profiles as at startup.
+If a network remains in use, check the project labels of the attached containers
+before stopping any separate workers. Retain the signing and policy volumes together.
 
 ## Common Gotchas
 
-- `docker compose up` alone does not start `launcher`, `fleet`, or `fusion`.
+- `docker compose up` alone does not start `launcher`, `fleet`, `fusion` or `full-codex`.
 - `docker compose ps` must be run from the repo directory, or with explicit `-f` files.
 - If a custom project name was used, include `-p <project>` in later `ps`, `up`, and
   `down` commands.
 - The portal default bind is loopback-only.
 - `codex-gw` and `claude-gw` depend on host CLI login state.
-- Launcher-spawned containers do not automatically pick up changed environment; recreate
-  them with `bin/alloyium launch full-codex --replace`.
+- Use `bin/alloyium up full-codex` to enroll a new `ALLOYIUM_FULL_CODEX_AGENT_ID`.
 - Do not delete named volumes casually; they contain generated bus/secrets/state. Use
   `down -v` only when intentionally resetting the stack.
