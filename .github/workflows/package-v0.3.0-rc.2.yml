@@ -13,9 +13,9 @@ jobs:
     permissions:
       contents: write
     env:
-      SOURCE: f7e798d8480327dfc1eebad568b1529435c153e0
-      TREE: 54c3f9de31c4727fc67f9c1b1d3a064bc49e99b3
-      ARCHIVE_SHA256: 298394aaf51232ee9bdb9fff3408289bf2e48427a60d6a4de6efd25ebcce09a0
+      SOURCE: 0ee378b8da4d0a35268b1b5fbfb42a4e4d009b47
+      TREE: 8b03aa1ab163b2ab4af9525229e0076c0556b72c
+      ARCHIVE_SHA256: da9330aeaa8d5a37832184a37fca350904a39d4add7af5c8f4eab44492008000
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
